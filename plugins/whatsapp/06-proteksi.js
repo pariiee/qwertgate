@@ -164,6 +164,8 @@ const FITUR_INFO = {
   // Global scope — dikelola engine, toggle via .on/.off diteruskan ke engine
   nyimak:      { emoji: '🤫', label: 'Nyimak',      desc: 'Bot diam total, tidak balas command',           scope: 'global' },
   autoread:    { emoji: '👀', label: 'Autoread',    desc: 'Centang biru semua pesan otomatis',            scope: 'global' },
+  gconly:      { emoji: '👥', label: 'Gconly',      desc: 'Bot hanya merespon di grup, abaikan chat pribadi', scope: 'global' },
+  pconly:      { emoji: '💬', label: 'Pconly',      desc: 'Bot hanya merespon di chat pribadi, abaikan grup',  scope: 'global' },
   didyoumean:  { emoji: '💡', label: 'Didyoumean',  desc: 'Saran command saat user typo (.meni → .menu)', scope: 'global' },
   fakemsg:     { emoji: '😁', label: 'Fakemsg',     desc: 'Owner react pesan pakai 😁 → pesan itu berubah jadi promosi', scope: 'global' },
   // Fitur wajib ON — cuma buat kenal nama & kasih pesan yang ngerti, TIDAK
@@ -549,6 +551,8 @@ module.exports.statusFitur = async function statusFitur(botId, jid) {
   const cfg      = getSetting(jid);
   const nyimak   = getBotGlobalSetting(botId, 'nyimak');
   const autoread = getBotGlobalSetting(botId, 'autoread');
+  const gconly   = getBotGlobalSetting(botId, 'gconly');
+  const pconly   = getBotGlobalSetting(botId, 'pconly');
   const st    = (v) => v ? '✅' : '❌';
   const baris = (k, on) => {
     const i = FITUR_INFO[k];
@@ -578,6 +582,8 @@ module.exports.statusFitur = async function statusFitur(botId, jid) {
     `\n*── Global (bot) ──*\n` +
     baris('nyimak',      nyimak) +
     baris('autoread',    autoread) +
+    baris('gconly',      gconly) +
+    baris('pconly',      pconly) +
     baris('didyoumean',  getBotGlobalSetting(botId, 'didyoumean')) +
     baris('fakemsg',     getBotGlobalSetting(botId, 'fakemsg'))
   );

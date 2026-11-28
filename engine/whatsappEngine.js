@@ -899,6 +899,13 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       return;
     }
 
+    // ── Gconly / Pconly — batasi bot hanya di grup atau hanya di chat pribadi ──
+    // Owner dikecualikan supaya masih bisa .off kalau salah set.
+    if (ctx.isCmd && !ctx.isOwner) {
+      if (getBotGlobalSetting(botId, 'gconly') && !ctx.isGroup) return;
+      if (getBotGlobalSetting(botId, 'pconly') && ctx.isGroup) return;
+    }
+
     // ── Grup dibisukan (`.mute`) — bot diam total di grup itu ──────────────────
     // Dicek SEBELUM dispatch plugin, jadi kena semua pesan (command maupun
     // obrolan) termasuk antispam/welcome yang jalan sendiri. `.unmute` dan
