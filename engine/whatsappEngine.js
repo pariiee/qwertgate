@@ -188,6 +188,10 @@ function loadPlugins(platform = 'whatsapp') {
   // 1. Load semua plugin fitur lengkap (00-game, 01-info, 03-sticker, 04-tools, 05-owner, dll)
   if (fs.existsSync(mainDir)) {
     const files = fs.readdirSync(mainDir).filter(f => f.endsWith('.js') && !f.includes('button')).sort();
+    // 07-button dimuat TERPISAH: handler-nya jaga klik tombol (interactiveResponse/
+    // buttonsResponse/listResponse). Tanpa ini, klik tombol menu tak pernah diproses
+    // (perbaikan klik-tombol-tak-respons, diexclude sejak commit 0018b94).
+    files.unshift('07-button.js');
     for (const file of files) {
       try {
         const mod = require(path.join(mainDir, file));
@@ -559,10 +563,6 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   client.on('message', async (event) => {
     try {
       const { key, message } = event;
-
-    // Skip pesan tanpa isi
-    if (!message) return;
-
     const msgType = Object.keys(message)[0];
     const isDeleteEvent = msgType === 'protocolMessage' && message.protocolMessage?.type === 0;
 
