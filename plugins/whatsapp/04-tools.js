@@ -563,23 +563,30 @@ module.exports = async function toolsHandler(ctx) {
       return true;
     }
 
-    // ── tovn / 2vo — convert audio/video ke voice note PTT ───────────────
+    // ── tovn / 2vo / tomp3 — convert audio/video ke VN atau MP3 ────────────
     case 'tovn':
-    case '2vo': {
-      const rawMsg     = msg.message || {};
-      const msgType    = Object.keys(rawMsg)[0] || '';
-      const quoted     = rawMsg?.extendedTextMessage?.contextInfo?.quotedMessage;
+    case '2vo':
+    case 'tomp3': {
+      const mauMp3   = command === 'tomp3';
+      const rawMsg   = msg.message || {};
+      const msgType  = Object.keys(rawMsg)[0] || '';
+      const quoted   = rawMsg?.extendedTextMessage?.contextInfo?.quotedMessage;
       const quotedType = quoted ? Object.keys(quoted)[0] : null;
 
-      const allowed    = ['audioMessage', 'videoMessage', 'documentMessage'];
-      const isDirect   = allowed.includes(msgType);
-      const isQuoted   = allowed.includes(quotedType);
+      // Hasil .sa = stickerMessage dengan audioMessage di dalamnya. Ambil
+      // audio tempelannya, bukan gambar stikernya.
+      const audioStikerLangsung = rawMsg?.stickerMessage?.audioMessage;
+      const audioStikerQuoted   = quoted?.stickerMessage?.audioMessage;
+      const allowed  = ['audioMessage', 'videoMessage', 'documentMessage'];
+      const isDirect = allowed.includes(msgType) || Boolean(audioStikerLangsung);
+      const isQuoted = allowed.includes(quotedType) || Boolean(audioStikerQuoted);
 
       if (!isDirect && !isQuoted) {
-        await reply(`Reply atau kirim audio/video dengan ${p}${command} untuk convert ke voice note`);
+        await reply(`Reply/kirim video, audio, atau stiker audio dengan ${p}${command} untuk convert ke ${mauMp3 ? 'MP3' : 'voice note'}`);
         return true;
       }
 
+      let tmpIn, tmpOut;
       try {
         await react(mess.reactLoading);
         const fs     = require('fs');
@@ -587,42 +594,76 @@ module.exports = async function toolsHandler(ctx) {
         const os     = require('os');
         const { spawn } = require('child_process');
 
-        const srcType   = isDirect ? msgType : quotedType;
-        const srcContent = isDirect ? rawMsg[srcType] : quoted[srcType];
-        const fixed     = Object.assign({}, srcContent);
+        let srcType, srcContent;
+        if (isDirect) {
+          srcType    = audioStikerLangsung ? 'audioMessage' : msgType;
+          srcContent = audioStikerLangsung || rawMsg[srcType];
+        } else {
+          srcType    = audioStikerQuoted ? 'audioMessage' : quotedType;
+          srcContent = audioStikerQuoted || quoted[srcType];
+        }
+        const fixed = Object.assign({}, srcContent);
         for (const f of ['mediaKey','fileSha256','fileEncSha256']) {
           if (typeof fixed[f] === 'string') fixed[f] = Buffer.from(fixed[f], 'base64');
         }
-        const inBuf  = Buffer.from(await client.message.downloadBytes({ [srcType]: fixed }));
-        const inExt  = srcType === 'audioMessage' ? (srcContent.mimetype?.includes('ogg') ? 'ogg' : 'mp3') : 'mp4';
-        const tmpIn  = path.join(os.tmpdir(), `tovn_in_${Date.now()}.${inExt}`);
-        const tmpOut = path.join(os.tmpdir(), `tovn_out_${Date.now()}.ogg`);
+        const inBuf = Buffer.from(await client.message.downloadBytes({ [srcType]: fixed }));
+        let inExt = mimeToExt(srcContent.mimetype || (srcType === 'videoMessage' ? 'video/mp4' : 'audio/mpeg'));
+        if (inExt === 'bin') inExt = srcType === 'videoMessage' ? 'mp4' : 'mp3';
+        const outExt = mauMp3 ? 'mp3' : 'ogg';
+        tmpIn  = path.join(os.tmpdir(), `audio_in_${Date.now()}.${inExt}`);
+        tmpOut = path.join(os.tmpdir(), `audio_out_${Date.now()}.${outExt}`);
         fs.writeFileSync(tmpIn, inBuf);
 
+        // Deteksi jalur audio dulu. Video bisu sebelumnya cuma menghasilkan
+        // "ffmpeg exit 1", padahal penyebabnya bisa dijelaskan ke user.
+        const probe = await new Promise((resolve) => {
+          const pr = spawn('ffprobe', ['-v', 'error', '-select_streams', 'a:0',
+            '-show_entries', 'stream=codec_name:format=duration', '-of', 'json', tmpIn]);
+          let out = '';
+          pr.stdout.on('data', (d) => { out += d; });
+          pr.on('error', () => resolve({ codec: '', seconds: null }));
+          pr.on('close', () => {
+            try {
+              const j = JSON.parse(out);
+              resolve({
+                codec: j.streams?.[0]?.codec_name || '',
+                seconds: Math.max(1, Math.round(Number(j.format?.duration) || 0)) || null,
+              });
+            } catch { resolve({ codec: '', seconds: null }); }
+          });
+        });
+        if (!probe.codec) throw new Error('sumber tidak punya jalur audio (videonya bisu atau audionya tidak terbaca)');
+
         await new Promise((resolve, reject) => {
-          const ff = spawn('ffmpeg', [
-            '-y', '-i', tmpIn,
-            '-c:a', 'libopus', '-b:a', '64k', '-vn',
-            tmpOut,
-          ]);
+          const ffArgs = mauMp3
+            ? ['-y', '-i', tmpIn, '-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', '-ar', '44100', tmpOut]
+            : ['-y', '-i', tmpIn, '-map', '0:a:0', '-vn', '-c:a', 'libopus', '-b:a', '64k', '-ar', '48000', '-ac', '1', tmpOut];
+          const ff = spawn('ffmpeg', ffArgs);
+          let err = '';
+          ff.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
           ff.on('error', reject);
-          ff.on('close', code => code !== 0 ? reject(new Error(`ffmpeg exit ${code}`)) : resolve());
+          ff.on('close', code => code !== 0
+            ? reject(new Error(`ffmpeg exit ${code}: ${err.split('\n').filter(Boolean).pop() || 'unknown'}`))
+            : resolve());
         });
 
         const outBuf = fs.readFileSync(tmpOut);
-        try { fs.unlinkSync(tmpIn); } catch {}
-        try { fs.unlinkSync(tmpOut); } catch {}
-
         await client.message.send(jid, {
           type: 'audio',
           media: outBuf,
-          mimetype: 'audio/ogg; codecs=opus',
-          ptt: true,
+          mimetype: mauMp3 ? 'audio/mpeg' : 'audio/ogg; codecs=opus',
+          ptt: !mauMp3,
+          ...(probe.seconds ? { seconds: probe.seconds } : {}),
         });
         await react(mess.reactSuccess);
       } catch (e) {
+        console.error('[TOVN/TOMP3] gagal:', e?.message || e);
         await react(mess.reactError);
-        await reply(`❌ Gagal convert ke voice note: ${rapikanError(e)}`);
+        await reply(`❌ Gagal convert ke ${mauMp3 ? 'MP3' : 'voice note'}: ${rapikanError(e)}`);
+      } finally {
+        const fs = require('fs');
+        if (tmpIn) { try { fs.unlinkSync(tmpIn); } catch {} }
+        if (tmpOut) { try { fs.unlinkSync(tmpOut); } catch {} }
       }
       return true;
     }
@@ -6266,7 +6307,7 @@ module.exports.limitedCmds = new Set([
   'sticker','s','wm','poll','readmore','base64','kalkulator','removebg','rbg',
   'market','saham','crypto','koin','forex','kurs','emas','gold','xau','silver',
   'pick','tourl','upload','pay','rvo','readviewonce','readvo',
-  'tovn','2vo','todoc',
+  'tovn','2vo','tomp3','todoc',
   'tanyaimg','ailyrics','buatlirik','chatgpt','gpt','resetgpt','gemini','resetgemini','toghibli','ghibli','ai','deepai','resetdeepai',
   // downloader commands
   'mediafire','mfdl',
