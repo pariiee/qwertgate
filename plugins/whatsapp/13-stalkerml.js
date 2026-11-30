@@ -89,12 +89,8 @@ module.exports = async function stalkerMlHandler(ctx) {
     if (prof.lastLoginAtWib) text += `🕐 *Login terakhir:* ${prof.lastLoginAtWib}\n`;
     if (prof.signature) text += `✍️ *Bio:* ${String(prof.signature).slice(0, 80)}\n`;
 
-    // Kirim teks DULUAN: API card=true sendiri ±6 dtk; jangan bikin user
-    // menunggu download poster beberapa detik lagi tanpa output apa pun.
-    await reply(text.trim());
-
-    // Poster menyusul sebagai pesan terpisah. Dikonversi ke JPEG karena PNG
-    // dari API bisa ~4,8MB — jauh lebih lambat diunduh dan diunggah ke WA.
+    // Satu bubble: poster + seluruh info sebagai caption. Kompres dan thumbnail
+    // tetap dipakai supaya gambar cepat dan preview-nya langsung muncul.
     const poster = r?.poster;
     if (poster) {
       try {
@@ -106,8 +102,7 @@ module.exports = async function stalkerMlHandler(ctx) {
           console.warn('[ML] kompres poster gagal, kirim ukuran asli:', e.message);
         }
         // zapo hanya membuat thumbnail kalau processor-nya dikonfigurasi; di
-        // deploy ini tidak ada, jadi sediakan sendiri agar WA langsung punya
-        // preview (bukan kotak kosong yang baru kelihatan setelah dibuka).
+        // deploy ini tidak ada, jadi sediakan sendiri agar preview WA muncul.
         const meta = await require('sharp')(buf).metadata();
         const jpegThumbnail = await require('sharp')(buf)
           .resize(100, 100, { fit: 'inside', withoutEnlargement: true })
@@ -119,12 +114,14 @@ module.exports = async function stalkerMlHandler(ctx) {
           width: meta.width,
           height: meta.height,
           jpegThumbnail,
-          caption: `🎮 *MLBB Stalker* — ${typeof prof.nameDisplay === 'string' ? prof.nameDisplay : (prof.name || '-')}`,
+          caption: text.trim(),
         });
       } catch (e) {
-        // Data teks sudah terkirim; poster opsional, jangan duplikat teks/error.
-        console.warn('[ML] poster gagal dikirim:', e?.message || e);
+        console.warn('[ML] poster gagal, kirim teks:', e?.message || e);
+        await reply(text.trim());
       }
+    } else {
+      await reply(text.trim());
     }
     await react(mess.reactSuccess);
   } catch (e) {
