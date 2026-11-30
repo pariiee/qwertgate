@@ -89,22 +89,42 @@ module.exports = async function stalkerMlHandler(ctx) {
     if (prof.lastLoginAtWib) text += `🕐 *Login terakhir:* ${prof.lastLoginAtWib}\n`;
     if (prof.signature) text += `✍️ *Bio:* ${String(prof.signature).slice(0, 80)}\n`;
 
-    // Kirim kartu (poster) kalau ada — teks sebagai caption
+    // Kirim teks DULUAN: API card=true sendiri ±6 dtk; jangan bikin user
+    // menunggu download poster beberapa detik lagi tanpa output apa pun.
+    await reply(text.trim());
+
+    // Poster menyusul sebagai pesan terpisah. Dikonversi ke JPEG karena PNG
+    // dari API bisa ~4,8MB — jauh lebih lambat diunduh dan diunggah ke WA.
     const poster = r?.poster;
     if (poster) {
       try {
-        const { buf, mimetype } = await unduhPosterMl(axios, poster);
+        let { buf, mimetype } = await unduhPosterMl(axios, poster);
+        try {
+          buf = await require('sharp')(buf).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+          mimetype = 'image/jpeg';
+        } catch (e) {
+          console.warn('[ML] kompres poster gagal, kirim ukuran asli:', e.message);
+        }
+        // zapo hanya membuat thumbnail kalau processor-nya dikonfigurasi; di
+        // deploy ini tidak ada, jadi sediakan sendiri agar WA langsung punya
+        // preview (bukan kotak kosong yang baru kelihatan setelah dibuka).
+        const meta = await require('sharp')(buf).metadata();
+        const jpegThumbnail = await require('sharp')(buf)
+          .resize(100, 100, { fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 70 }).toBuffer();
         await client.message.send(jid, {
           type: 'image',
           media: buf,
           mimetype,
-          caption: text.trim(),
+          width: meta.width,
+          height: meta.height,
+          jpegThumbnail,
+          caption: `🎮 *MLBB Stalker* — ${typeof prof.nameDisplay === 'string' ? prof.nameDisplay : (prof.name || '-')}`,
         });
-      } catch {
-        await reply(text.trim());
+      } catch (e) {
+        // Data teks sudah terkirim; poster opsional, jangan duplikat teks/error.
+        console.warn('[ML] poster gagal dikirim:', e?.message || e);
       }
-    } else {
-      await reply(text.trim());
     }
     await react(mess.reactSuccess);
   } catch (e) {
