@@ -193,25 +193,70 @@ module.exports = async function toolsHandler(ctx) {
 
     const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 
-    // 1) Cari kandidat + saring kompilasi/full album/live loop
+    // 1) Cari kandidat lewat API yts; yt-dlp tetap jalan sebagai cadangan.
+    // API mengembalikan hasil dalam urutan relevansi, jadi jangan lagi memilih
+    // video terpendek saat skornya seri (itu bisa memilih remix, bukan aslinya).
     let pick = null;
-    const srch = await runYtDlp(['--flat-playlist', '--no-warnings', '-J', `ytsearch10:${kueri}`], 90000);
-    if (srch.ok) {
-      let list = [];
-      try { list = JSON.parse(srch.out)?.entries || []; } catch {}
+    const srchLokal = runYtDlp(['--flat-playlist', '--no-warnings', '-J', `ytsearch10:${kueri}`], 90000);
+    try {
+      const axios = require('axios');
+      const res = await axios.get(`${process.env.BASE_API}api/search/yts`, {
+        params: { q: kueri },
+        headers: { 'X-API-Key': process.env.KEY_API },
+        timeout: 15000,
+        validateStatus: () => true,
+      });
+      const items = res.status === 200 && Array.isArray(res.data?.results?.items)
+        ? res.data.results.items
+        : [];
+      const keDetik = (value) => {
+        const parts = String(value || '').split(':').map(Number);
+        return parts.length && parts.every(Number.isFinite)
+          ? parts.reduce((total, n) => total * 60 + n, 0)
+          : NaN;
+      };
       const tokens = norm(kueri).split(' ').filter(t => t.length > 1);
-      const scored = list
-        .filter(e => e && e.id && !e.is_live && Number.isFinite(e.duration))
-        .filter(e => e.duration >= 30 && e.duration <= 600)
+      pick = items
+        .map((e, index) => ({
+          id: e.videoId || e.id,
+          title: e.judul || e.title,
+          uploader: e.channel || e.uploader,
+          url: e.url,
+          duration: keDetik(e.durasi || e.duration),
+          duration_string: e.durasi || e.duration_str,
+          is_live: e.isLive ?? e.is_live,
+          _index: index,
+        }))
+        .filter(e => e.id && !e.is_live && e.duration >= 30 && e.duration <= 600)
         .map(e => {
-          const t = norm(e.title);
-          const hit = tokens.filter(tk => t.includes(tk)).length;
+          const title = norm(e.title);
+          const hit = tokens.filter(token => title.includes(token)).length;
           return { ...e, _ratio: tokens.length ? hit / tokens.length : 0 };
         })
-        .sort((a, b) => (b._ratio - a._ratio) || (a.duration - b.duration));
-      pick = scored[0]
-          || list.find(e => e && e.id && Number.isFinite(e.duration) && e.duration <= 3600)
-          || null;
+        .sort((a, b) => (b._ratio - a._ratio) || (a._index - b._index))[0] || null;
+    } catch (e) {
+      console.error('[PLAY] pencarian API yts gagal:', e.message);
+    }
+
+    if (!pick) {
+      const srch = await srchLokal;
+      if (srch.ok) {
+        let list = [];
+        try { list = JSON.parse(srch.out)?.entries || []; } catch {}
+        const tokens = norm(kueri).split(' ').filter(t => t.length > 1);
+        const scored = list
+          .filter(e => e && e.id && !e.is_live && Number.isFinite(e.duration))
+          .filter(e => e.duration >= 30 && e.duration <= 600)
+          .map(e => {
+            const t = norm(e.title);
+            const hit = tokens.filter(tk => t.includes(tk)).length;
+            return { ...e, _ratio: tokens.length ? hit / tokens.length : 0 };
+          })
+          .sort((a, b) => (b._ratio - a._ratio) || (a.duration - b.duration));
+        pick = scored[0]
+            || list.find(e => e && e.id && Number.isFinite(e.duration) && e.duration <= 3600)
+            || null;
+      }
     }
 
     const CACHE_DIR = path.resolve(__dirname, '../../data/audio_cache');
@@ -243,22 +288,88 @@ module.exports = async function toolsHandler(ctx) {
     }
 
     if (!pick) {
-      // yt-dlp nggak ada (mis. lokal Windows) → jalur API lama (yt-search + ytmp3)
-      const axios = require('axios');
+      // API pencarian dan yt-dlp sama-sama gagal → coba peta hasil yt-search
+      // ke jalur unduh API yang sama. Jangan kembali ke ytmp3 yang diblokir.
       const search = require('yt-search');
       const look = await search(kueri);
       const conv = (look.videos || []).filter(v => v.seconds >= 30 && v.seconds <= 600)[0] || look.videos?.[0];
       if (!conv) return { ok: false, alasan: 'Lagu tidak ditemukan' };
-      const mp3 = await axios.get(`${process.env.BASE_API}api/download/ytmp3`, {
-        params: { url: conv.url }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 60000,
+      return await unduhAudioViaApi({
+        id: conv.videoId,
+        url: conv.url,
+        title: conv.title,
+        uploader: conv.author?.name || conv.channel,
+        duration: conv.seconds,
+        duration_string: conv.timestamp,
       });
-      const d = mp3.data?.results;
-      if (!d?.audio?.url) return { ok: false, alasan: 'Tidak ada audio dari konverter' };
-      const chosen = (Array.isArray(d.audios) ? d.audios.find(a => a.format === 'm4a') : null) || d.audio;
-      const res = await axios.get(`${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(chosen.url)}`, { responseType: 'arraybuffer', timeout: 120000, headers: { 'X-API-Key': process.env.KEY_API } });
+    }
+
+    async function ubahKeMp3(rawBuf) {
+      const tmpIn  = path.join(os.tmpdir(), `play_in_${Date.now()}`);
+      const tmpOut = path.join(os.tmpdir(), `play_out_${Date.now()}.mp3`);
+      fs.writeFileSync(tmpIn, rawBuf);
+      let finalBuf = rawBuf, ffOk = false;
+      try {
+        await new Promise((resolve, reject) => {
+          const ff = spawn('ffmpeg', ['-y', '-i', tmpIn, '-vn', '-codec:a', 'libmp3lame', '-b:a', '128k', tmpOut]);
+          ff.on('error', reject);
+          ff.on('close', code => code !== 0 ? reject(new Error(`ffmpeg exit ${code}`)) : resolve());
+        });
+        finalBuf = fs.readFileSync(tmpOut);
+        ffOk = true;
+      } catch { /* kirim apa adanya */ }
+      try { fs.unlinkSync(tmpIn); } catch {}
+      try { fs.unlinkSync(tmpOut); } catch {}
+      return { finalBuf, ffOk };
+    }
+
+    // yt-dlp bisa diblokir YouTube walau pencarian berhasil. Endpoint youtube
+    // menyediakan MP4 yang sudah bersuara; ytfile mem-proxy unduhannya supaya
+    // URL googlevideo yang terikat IP tidak ditolak saat diambil bot.
+    async function unduhAudioViaApi(target) {
+      const axios = require('axios');
+      const url = target.url || `https://www.youtube.com/watch?v=${target.id}`;
+      const meta = await axios.get(`${process.env.BASE_API}api/download/youtube`, {
+        params: { url },
+        headers: { 'X-API-Key': process.env.KEY_API },
+        timeout: 90000,
+        validateStatus: () => true,
+      });
+      if (meta.status !== 200 || meta.data?.success === false) {
+        const error = new Error(meta.data?.message || 'Metadata YouTube tidak bisa diambil dari API.');
+        error.response = meta;
+        throw error;
+      }
+
+      const d = meta.data?.results;
+      const videos = Array.isArray(d?.videos) ? d.videos : [];
+      const video = videos.find(v => v.has_audio && /360|480/.test(String(v.quality || '')))
+        || videos.find(v => v.has_audio);
+      const audios = Array.isArray(d?.audios) ? d.audios : [];
+      const audio = audios.find(a => String(a.bitrate || '').includes('128')) || d?.audio;
+      const rawUrl = audio?.url || video?.url || video?.download_url;
+      if (!rawUrl) throw new Error('Tidak ada media bersuara dari API YouTube.');
+
+      const file = await axios.get(`${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(rawUrl)}`, {
+        responseType: 'arraybuffer',
+        timeout: 120000,
+        maxContentLength: 100 * 1024 * 1024,
+        maxBodyLength: 100 * 1024 * 1024,
+        headers: { 'X-API-Key': process.env.KEY_API },
+        validateStatus: () => true,
+      });
+      if (file.status !== 200) throw new Error('File audio tidak bisa diambil dari server.');
+      const rawBuf = Buffer.from(file.data);
+      if (rawBuf.length < 1000) throw new Error('File audio dari server kosong atau tidak valid.');
+
+      const { finalBuf, ffOk } = await ubahKeMp3(rawBuf);
       return {
-        ok: true, buf: Buffer.from(res.data), mime: chosen.format === 'm4a' ? 'audio/mp4' : 'audio/mpeg',
-        title: d.title || conv.title, artist: d.channel || conv.author?.name, dur: d.duration_str || conv.timestamp,
+        ok: true,
+        buf: finalBuf,
+        mime: ffOk ? 'audio/mpeg' : 'audio/mp4',
+        title: d?.title || target.title,
+        artist: d?.channel || target.uploader,
+        dur: d?.duration_str || target.duration_string || '',
       };
     }
 
@@ -275,21 +386,7 @@ module.exports = async function toolsHandler(ctx) {
         try { fs.unlinkSync(filePath); } catch {}
 
         // 3) Convert ke MP3 biar pasti playable di WA
-        const tmpIn  = path.join(os.tmpdir(), `play_in_${Date.now()}`);
-        const tmpOut = path.join(os.tmpdir(), `play_out_${Date.now()}.mp3`);
-        fs.writeFileSync(tmpIn, rawBuf);
-        let finalBuf = rawBuf, ffOk = false;
-        try {
-          await new Promise((resolve, reject) => {
-            const ff = spawn('ffmpeg', ['-y', '-i', tmpIn, '-vn', '-codec:a', 'libmp3lame', '-b:a', '128k', tmpOut]);
-            ff.on('error', reject);
-            ff.on('close', code => code !== 0 ? reject(new Error(`ffmpeg exit ${code}`)) : resolve());
-          });
-          finalBuf = fs.readFileSync(tmpOut);
-          ffOk = true;
-        } catch { /* kirim apa adanya */ }
-        try { fs.unlinkSync(tmpIn); } catch {}
-        try { fs.unlinkSync(tmpOut); } catch {}
+        const { finalBuf, ffOk } = await ubahKeMp3(rawBuf);
 
         const fmtDur = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
         const durStr = pick.duration_string || (pick.duration ? fmtDur(pick.duration) : '');
@@ -316,26 +413,9 @@ module.exports = async function toolsHandler(ctx) {
           title: pick.title, artist: pick.uploader, dur: durStr,
         };
       } catch (eYt) {
-        // yt-dlp lokal gagal (diblokir/rate-limit/format berubah) → jalur API lama,
-        // jangan langsung nyerah: yt-search cari, /api/download/ytmp3 konversi.
-        const axios  = require('axios');
-        const search = require('yt-search');
-        const look   = await search(kueri);
-        const conv   = (look.videos || []).filter(v => v.seconds >= 30 && v.seconds <= 600)[0] || look.videos?.[0];
-        if (!conv) return { ok: false, alasan: 'Lagu tidak ditemukan' };
-        const mp3 = await axios.get(`${process.env.BASE_API}api/download/ytmp3`, {
-          params: { url: conv.url }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 90000,
-        });
-        const d = mp3.data?.results;
-        const audios = Array.isArray(d?.audios) ? d.audios : [];
-        const chosen = audios.find(a => (a.bitrate || '').includes('128')) || d?.audio;
-        if (!chosen?.url) return { ok: false, alasan: 'Tidak ada audio dari konverter' };
-        const res = await axios.get(`${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(chosen.url)}`, { responseType: 'arraybuffer', timeout: 120000, headers: { 'X-API-Key': process.env.KEY_API } });
-        return {
-          ok: true, buf: Buffer.from(res.data),
-          mime: chosen.ext === 'm4a' || chosen.ext === 'mp4' ? 'audio/mp4' : 'audio/mpeg',
-          title: conv.title, artist: conv.author?.name || conv.channel, dur: conv.timestamp,
-        };
+        // yt-dlp lokal diblokir/rate-limit → endpoint youtube + ytfile.
+        console.error(`[PLAY] yt-dlp gagal untuk ${pick?.id || kueri}: ${eYt.message}`);
+        return await unduhAudioViaApi(pick);
       }
     };
 
