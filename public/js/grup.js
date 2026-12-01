@@ -1,4 +1,4 @@
-/* public/js/grup.js — halaman manajemen grup WhatsApp per bot. */
+/* public/js/grup.js — halaman manajemen ruang (grup WhatsApp) per bot. */
 (function () {
   'use strict';
 
@@ -43,7 +43,7 @@
       const hidup = String(b.status || b.state || '').toLowerCase();
       $('hdr-dot').style.background = (hidup.indexOf('connect') >= 0 || hidup === 'online') ? '#22c55e' : '#f59e0b';
       $('hdr-dot').style.boxShadow = '0 0 0 3px rgba(34,197,94,.15)';
-      document.title = 'Grup ' + nama + ' — qwertygate';
+      document.title = 'Ruang ' + nama + ' — qwertygate';
       $('back-link').href = '/bot/' + encodeURIComponent(botId);
       $('btn-config').href = '/config/' + encodeURIComponent(botId);
     } catch {
@@ -59,11 +59,11 @@
     const isi = daftar.filter((g) => !q || g.nama.toLowerCase().includes(q) || g.jid.includes(q));
     $('jml-grup').textContent = '(' + daftar.length + ')';
     if (!daftar.length) {
-      $('daftar').innerHTML = '<div class="kosong">Belum ada grup terdeteksi.<br>Kirim satu pesan di grup mana pun, lalu tekan ↻.</div>';
+      $('daftar').innerHTML = '<div class="kosong">Belum ada ruang terdeteksi.<br>Kirim satu pesan di grup mana pun, lalu tekan ↻.</div>';
       return;
     }
     if (!isi.length) {
-      $('daftar').innerHTML = '<div class="kosong">Tidak ada grup yang cocok.</div>';
+      $('daftar').innerHTML = '<div class="kosong">Tidak ada ruang yang cocok.</div>';
       return;
     }
     $('daftar').innerHTML = isi.map((g) =>
@@ -78,7 +78,7 @@
   }
 
   async function muatDaftar(refresh) {
-    $('daftar').innerHTML = '<div class="loader">Memuat grup…</div>';
+    $('daftar').innerHTML = '<div class="loader">Memuat ruang…</div>';
     try {
       const j = await api(API + (refresh ? '?refresh=1' : ''));
       daftar = j.groups || [];
@@ -92,7 +92,7 @@
   async function bukaGrup(jid) {
     aktif = jid;
     gambarDaftar();
-    $('detail').innerHTML = '<div class="loader">Mengambil data grup dari WhatsApp…</div>';
+    $('detail').innerHTML = '<div class="loader">Mengambil data ruang dari WhatsApp…</div>';
     try {
       const j = await api(API + '/' + encodeURIComponent(jid));
       meta = j.group;
@@ -100,7 +100,7 @@
       gambarDetail(j.requests || [], j.invite || null);
     } catch (e) {
       $('detail').innerHTML =
-        '<div class="gcard-body"><div class="kosong">Gagal membuka grup.<br>' + esc(e.message) +
+        '<div class="gcard-body"><div class="kosong">Gagal membuka ruang.<br>' + esc(e.message) +
         '<br><br><button class="btn btn-outline" onclick="location.reload()">Coba lagi</button></div></div>';
     }
   }
@@ -133,13 +133,13 @@
         '</div>' +
         '<div class="dact">' +
           '<button class="btn btn-outline btn-sm" id="btn-undang">Salin link undangan</button>' +
-          '<button class="btn btn-danger btn-sm" id="btn-keluar">Keluar grup</button>' +
+          '<button class="btn btn-danger btn-sm" id="btn-keluar">Keluar ruang</button>' +
         '</div>' +
       '</div>' +
       '<div class="gcard-body">' +
 
         '<div class="sect"><h3>Nama & deskripsi</h3>' +
-          '<label class="lbl2">Nama grup</label>' +
+          '<label class="lbl2">Nama ruang</label>' +
           '<div class="flex-between" style="gap:8px">' +
             '<input class="inp" id="in-subjek" maxlength="100" value="' + esc(m.nama) + '" />' +
             '<button class="btn btn-sm" id="btn-subjek">Simpan</button>' +
@@ -149,9 +149,9 @@
           '<div style="margin-top:7px;text-align:right"><button class="btn btn-sm" id="btn-desk">Simpan deskripsi</button></div>' +
         '</div>' +
 
-        '<div class="sect"><h3>Buka / tutup grup</h3>' +
+        '<div class="sect"><h3>Buka / tutup ruang</h3>' +
           '<div class="row">' +
-            '<div class="lbl"><b>Hanya admin yang bisa kirim pesan</b><small>Aktifkan saat grup sedang "ditutup". WhatsApp langsung mengikuti.</small></div>' +
+            '<div class="lbl"><b>Hanya admin yang bisa kirim pesan</b><small>Aktifkan saat ruang sedang "ditutup". WhatsApp langsung mengikuti.</small></div>' +
             '<label class="sw"><input type="checkbox" id="sw-tutup"' + (m.batasKirim ? ' checked' : '') + ' /><span></span></label>' +
           '</div>' +
         '</div>' +
@@ -180,9 +180,9 @@
             '<div><label class="lbl2">Jam tutup</label><input class="inp" id="in-close" type="time" value="' + esc(setting.close_time || '') + '" /></div>' +
           '</div>' +
           '<label class="lbl2">Pesan saat buka</label>' +
-          '<input class="inp" id="in-openmsg" value="' + esc(setting.open_msg || '') + '" placeholder="Grup dibuka, silakan mulai chat." />' +
+          '<input class="inp" id="in-openmsg" value="' + esc(setting.open_msg || '') + '" placeholder="Ruang dibuka, silakan mulai chat." />' +
           '<label class="lbl2">Pesan saat tutup</label>' +
-          '<input class="inp" id="in-closemsg" value="' + esc(setting.close_msg || '') + '" placeholder="Grup ditutup sampai besok." />' +
+          '<input class="inp" id="in-closemsg" value="' + esc(setting.close_msg || '') + '" placeholder="Ruang ditutup sampai besok." />' +
           '<div style="margin-top:9px;text-align:right"><button class="btn" id="btn-teks">Simpan teks & jadwal</button></div>' +
         '</div>' +
 
@@ -287,7 +287,7 @@
     const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
 
     on('sw-tutup', 'change', (e) => {
-      aksi({ aksi: e.target.checked ? 'close' : 'open' }, { sukses: e.target.checked ? 'Grup ditutup' : 'Grup dibuka' });
+      aksi({ aksi: e.target.checked ? 'close' : 'open' }, { sukses: e.target.checked ? 'Ruang ditutup' : 'Ruang dibuka' });
     });
 
     ['sw-welcome:welcome_on', 'sw-bye:bye_on', 'sw-detect:detect', 'sw-autoacc:autoacc', 'sw-document:document'].forEach((pasangan) => {
@@ -297,8 +297,8 @@
 
     on('btn-subjek', 'click', (e) => {
       const v = $('in-subjek').value.trim();
-      if (!v) return toast('Nama grup tidak boleh kosong', true);
-      aksi({ aksi: 'subjek', subjek: v }, { btn: e.target, sukses: 'Nama grup diganti' });
+      if (!v) return toast('Nama ruang tidak boleh kosong', true);
+      aksi({ aksi: 'subjek', subjek: v }, { btn: e.target, sukses: 'Nama ruang diganti' });
     });
 
     on('btn-desk', 'click', (e) => {
@@ -308,9 +308,9 @@
     on('btn-undang', 'click', (e) => aksi({ aksi: 'undang' }, { btn: e.target }));
 
     on('btn-keluar', 'click', (e) => {
-      if (!confirm('Bot keluar dari grup "' + (meta.nama || '') + '"? Setting grup ini akan dihapus dari panel.')) return;
-      aksi({ aksi: 'keluar' }, { btn: e.target, sukses: 'Bot keluar dari grup' });
-      setTimeout(() => { aktif = null; meta = null; muatDaftar(); $('detail').innerHTML = '<div class="loader">Pilih grup di sebelah kiri.</div>'; }, 1200);
+      if (!confirm('Bot keluar dari ruang "' + (meta.nama || '') + '"? Setting ruang ini akan dihapus dari panel.')) return;
+      aksi({ aksi: 'keluar' }, { btn: e.target, sukses: 'Bot keluar dari ruang' });
+      setTimeout(() => { aktif = null; meta = null; muatDaftar(); $('detail').innerHTML = '<div class="loader">Pilih ruang di sebelah kiri.</div>'; }, 1200);
     });
 
     on('btn-tambah', 'click', (e) => {
@@ -349,7 +349,7 @@
     body.querySelectorAll('[data-demote]').forEach((b) => { b.onclick = () => aksi({ aksi: 'demote', peserta: [b.dataset.demote] }, { btn: b, sukses: 'Admin dicabut' }); });
     body.querySelectorAll('[data-kick]').forEach((b) => {
       b.onclick = () => {
-        if (!confirm('Keluarkan +' + nomorDariJid(b.dataset.kick) + ' dari grup?')) return;
+        if (!confirm('Keluarkan +' + nomorDariJid(b.dataset.kick) + ' dari ruang?')) return;
         aksi({ aksi: 'kick', peserta: [b.dataset.kick] }, { btn: b, sukses: 'Anggota dikeluarkan' });
       };
     });

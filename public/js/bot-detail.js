@@ -14,7 +14,7 @@
 
   // Tombol menuju manajemen grup (aksi grup dijalankan oleh nomor bot)
   const elGrup = document.getElementById('btn-grup');
-  if (elGrup) elGrup.href = '/grup/' + encodeURIComponent(botId);
+  if (elGrup) elGrup.href = '/ruang/' + encodeURIComponent(botId);
 
   async function api(path, opts = {}) {
     try {

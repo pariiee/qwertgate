@@ -35,7 +35,7 @@ async function botMilik(req, res) {
     return null;
   }
   if (bot.platform !== 'whatsapp') {
-    gagal(res, 400, 'Manajemen grup hanya tersedia untuk bot WhatsApp');
+    gagal(res, 400, 'Manajemen ruang hanya tersedia untuk bot WhatsApp');
     return null;
   }
   return bot;
@@ -145,7 +145,7 @@ async function listGroups(req, res) {
     return res.json({ ok: true, bot: { id: bot.id, nama: bot.bot_name, nomor: bot.bot_number }, groups: daftar });
   } catch (err) {
     console.error('[Grup] listGroups:', err);
-    return gagal(res, 500, 'Gagal memuat daftar grup');
+    return gagal(res, 500, 'Gagal memuat daftar ruang');
   }
 }
 
@@ -155,16 +155,16 @@ async function detailGroup(req, res) {
     const bot = await botMilik(req, res);
     if (!bot) return;
     const jid = jidGrup(req.params.jid);
-    if (!jid) return gagal(res, 400, 'JID grup tidak valid');
+    if (!jid) return gagal(res, 400, 'JID ruang tidak valid');
 
     const client = clientBot(bot);
-    if (!client) return gagal(res, 409, 'Bot sedang mati. Nyalakan bot dulu untuk mengelola grup.');
+    if (!client) return gagal(res, 409, 'Bot sedang mati. Nyalakan bot dulu untuk mengelola ruang.');
 
     const meta = await client.group.queryGroupMetadata(jid).catch((e) => {
       console.error('[Grup] metadata:', e.message);
       return null;
     });
-    if (!meta) return gagal(res, 502, 'Gagal mengambil data grup dari WhatsApp');
+    if (!meta) return gagal(res, 502, 'Gagal mengambil data ruang dari WhatsApp');
 
     const [rows] = await pool.execute('SELECT * FROM group_settings WHERE bot_id = ? AND group_jid = ? LIMIT 1', [bot.id, jid]);
     const s = rows[0] || {};
@@ -199,7 +199,7 @@ async function detailGroup(req, res) {
     return res.json({ ok: true, group: ringkasMeta(meta), setting, requests: permintaan, invite: linkUndangan });
   } catch (err) {
     console.error('[Grup] detailGroup:', err);
-    return gagal(res, 500, 'Gagal memuat detail grup');
+    return gagal(res, 500, 'Gagal memuat detail ruang');
   }
 }
 
@@ -212,7 +212,7 @@ async function simpanSetting(req, res) {
     const bot = await botMilik(req, res);
     if (!bot) return;
     const jid = jidGrup(req.params.jid);
-    if (!jid) return gagal(res, 400, 'JID grup tidak valid');
+    if (!jid) return gagal(res, 400, 'JID ruang tidak valid');
 
     const isi = req.body || {};
     const kolom = [];
@@ -240,7 +240,7 @@ async function simpanSetting(req, res) {
     return res.json({ ok: true });
   } catch (err) {
     console.error('[Grup] simpanSetting:', err);
-    return gagal(res, 500, 'Gagal menyimpan setting grup');
+    return gagal(res, 500, 'Gagal menyimpan setting ruang');
   }
 }
 
@@ -250,7 +250,7 @@ async function aksiGroup(req, res) {
     const bot = await botMilik(req, res);
     if (!bot) return;
     const jid = jidGrup(req.params.jid);
-    if (!jid) return gagal(res, 400, 'JID grup tidak valid');
+    if (!jid) return gagal(res, 400, 'JID ruang tidak valid');
 
     const client = clientBot(bot);
     if (!client) return gagal(res, 409, 'Bot sedang mati. Nyalakan bot dulu.');
@@ -308,7 +308,7 @@ async function aksiGroup(req, res) {
       }
       case 'subjek': {
         const s = String(subjek || '').trim().slice(0, 100);
-        if (!s) return gagal(res, 400, 'Nama grup kosong');
+        if (!s) return gagal(res, 400, 'Nama ruang kosong');
         await client.group.setSubject(jid, s);
         return res.json({ ok: true });
       }

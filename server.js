@@ -404,7 +404,8 @@ const halaman = (nama, kode = 200) => (_, res) => {
 };
 app.get('/dashboard', halaman('dashboard.html'));
 app.get('/bot/:id',   halaman('bot-detail.html'));
-app.get('/grup/:id',   halaman('grup.html'));
+app.get('/ruang/:id',  halaman('grup.html'));
+app.get('/grup/:id',   halaman('grup.html')); // alias lama
 app.get('/config/:id', halaman('config.html'));
 app.get('/command',    halaman('command.html'));
 app.get('/billing',    halaman('billing.html'));
