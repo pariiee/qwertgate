@@ -120,6 +120,9 @@ const isRawProto = (c) => !!c && typeof c === 'object' && !Buffer.isBuffer(c) &&
  */
 function attachMentions(content, mentions) {
   if (!mentions?.length || !content) return content;
+  // Spread pada string memecah teks menjadi objek indeks huruf. Zapo lalu tidak
+  // menemukan submessage saat memasang contextInfo. Pertahankan sebagai teks.
+  if (typeof content === 'string') return { type: 'text', text: content, mentions: [...mentions] };
   return { ...content, mentions: [...mentions] };
 }
 

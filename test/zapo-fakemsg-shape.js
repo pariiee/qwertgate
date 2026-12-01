@@ -44,6 +44,34 @@ async function bangun(contentPlugin, opts = {}) {
   });
   return ctx ? CI.applyContextInfo(built.message, ctx) : built.message;
 }
+async function bangunLewatAdapter(contentPlugin, opts = {}) {
+  let captured = null;
+  const fakeClient = {
+    on() {},
+    message: {
+      send: async (jid, body, options) => {
+        captured = { body, options };
+        return { id: 'MENTION1', key: { id: 'MENTION1', remoteJid: jid } };
+      },
+    },
+    group: {}, stores: {},
+  };
+  const { client: adapt } = A.createClient({ client: fakeClient, logger: { debug() {} } });
+  await adapt.message.send(JID, contentPlugin, opts);
+  const body = captured.body;
+  const o = captured.options || {};
+  const built = await M.buildMediaMessageContent(deps, body, { to: JID, recipientJid: JID });
+  const ctx = CI.resolveSendContextInfo({
+    contentLevel: body?.contextInfo,
+    optionsLevel: o,
+    quote: o.quote,
+    mentions: o.mentions,
+    meLid: '628111@s.whatsapp.net',
+    targetJid: JID,
+  });
+  return ctx ? CI.applyContextInfo(built.message, ctx) : built.message;
+}
+
 const sub = (m) => Object.keys(m || {}).filter((k) => k !== 'messageContextInfo');
 /** Byte proto: 0 = bubble kosong yang tetap "terkirim" (gagal senyap). */
 const byte = (m) => proto.Message.encode(m).finish().length;
@@ -89,6 +117,15 @@ it('`mentions` nyampe ke proto akhir UTUH sebagai JID (dulu dipotong jadi angka)
   const m2 = await bangun({ text: 'hai', mentions: [LID] }, { mentions: [LID] });
   assert.deepStrictEqual((m2.extendedTextMessage || m2).contextInfo.mentionedJid, [LID]);
 });
+it('string + opsi `mentions` (pola `.jodoh`) menjadi extendedTextMessage yang valid', async () => {
+  const pengirim = '628111@s.whatsapp.net';
+  const teks = '💕 @628111 ❤️ @628222 — 100%';
+  const m = await bangunLewatAdapter(teks, { mentions: [pengirim, JID] });
+  assert.strictEqual(m.extendedTextMessage?.text, teks, 'string terurai atau subpesan tidak terbentuk');
+  assert.deepStrictEqual(m.extendedTextMessage.contextInfo.mentionedJid, [pengirim, JID]);
+  assert.ok(byte(m) > 0, 'proto kosong');
+});
+
 it('gambar engine lama `{ image, caption }` -> bentuk media yang DITERIMA zapo', () => {
   const buf = Buffer.from('jpg');
   const out = A.toZapoContent({ image: buf, caption: 'hai' });
