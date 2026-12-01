@@ -12,6 +12,10 @@
   const botId = botIdDariPath(location.pathname);
   if (!botId) { location.href = '/dashboard'; }
 
+  // Tombol menuju manajemen grup (aksi grup dijalankan oleh nomor bot)
+  const elGrup = document.getElementById('btn-grup');
+  if (elGrup) elGrup.href = '/grup/' + encodeURIComponent(botId);
+
   async function api(path, opts = {}) {
     try {
       const res = await fetch(path, {

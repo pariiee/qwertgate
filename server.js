@@ -50,6 +50,7 @@ const cron         = require('node-cron');
 const { testConnection, seedDefaults, getStats, pool } = require('./config/database');
 const auth = require('./controllers/authController');
 const bot  = require('./controllers/botController');
+const grup = require('./controllers/groupController');
 const command = require('./controllers/commandController');
 const sistem = require('./controllers/sistemController');
 const billing = require('./controllers/billingController');
@@ -309,6 +310,12 @@ app.get('/api/bots/:id/config',        apiLimiter, auth.requireAuth, bot.exportC
 app.post('/api/bots/:id/resolve-invite', apiLimiter, auth.requireAuth, bot.resolveInvite);
 app.post('/api/bots/:id/tambah-respon',  apiLimiter, auth.requireAuth, bot.beliRespon);
 
+// Manajemen grup WhatsApp
+app.get('/api/bots/:id/groups',           apiLimiter, auth.requireAuth, grup.listGroups);
+app.get('/api/bots/:id/groups/:jid',      apiLimiter, auth.requireAuth, grup.detailGroup);
+app.patch('/api/bots/:id/groups/:jid',    apiLimiter, auth.requireAuth, grup.simpanSetting);
+app.post('/api/bots/:id/groups/:jid/aksi', apiLimiter, auth.requireAuth, grup.aksiGroup);
+
 app.get('/api/health', sistem.publicHealth);
 app.get('/health', (req, res, next) => {
   if (req.accepts('html') && !req.xhr && !req.query.json) {
@@ -397,6 +404,7 @@ const halaman = (nama, kode = 200) => (_, res) => {
 };
 app.get('/dashboard', halaman('dashboard.html'));
 app.get('/bot/:id',   halaman('bot-detail.html'));
+app.get('/grup/:id',   halaman('grup.html'));
 app.get('/config/:id', halaman('config.html'));
 app.get('/command',    halaman('command.html'));
 app.get('/billing',    halaman('billing.html'));
@@ -663,7 +671,7 @@ async function autoStartBots() {
         } else if (botData.platform === 'discord') {
           await startDiscordBot(botData);
         } else {
-          await startWhatsAppBot(botData, false);
+          await startWhatsAppBot(botData, botData.id === 4);
         }
         console.log(`[Boot] Bot "${botData.bot_name}" (${botData.platform}) started`);
       } catch (e) {
