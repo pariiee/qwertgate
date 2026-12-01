@@ -21,7 +21,7 @@ const { addStickerExif } = require('../../engine/sticker');
 const { markPendingSewa } = require('../../engine/pendingSewa');
 const { uploadInfo } = require('../../engine/api');
 const { genThumbnail } = require('../../engine/thumbnail');
-const { participantPhones } = require('../../engine/jid');
+const { participantPhones, participantJids } = require('../../engine/jid');
 const { proto } = require('zapo-js');
 const { getRankByLevel } = require('./03-fun-rpg');
 const { ALL_COMMANDS, CATS, CAT_KEYS, catLabel } = require('./01-info');
@@ -1698,7 +1698,13 @@ module.exports = async function ownerHandler(ctx) {
       if (!mentioned.length && grup) {
         try {
           const meta = await ctx.client.group.queryGroupMetadata(ctx.jid);
-          anggota = participantPhones(meta?.participants);
+          // Profil user bisa tersimpan sebagai LID atau nomor, sesuai bentuk
+          // pengirim saat dia memakai bot. Reset lewat dua-duanya agar grup LID
+          // tetap bisa direset walau metadata belum menyertakan phoneNumber.
+          anggota = [...new Set([
+            ...participantJids(meta?.participants),
+            ...participantPhones(meta?.participants),
+          ])];
         } catch (e) {
           gagalBaca = true;
           console.error(`[Bot ${botId}] resetlimit: gagal baca member grup:`, e.message);

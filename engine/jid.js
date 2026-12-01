@@ -73,7 +73,7 @@ function participantJids(participants) {
     if (typeof p === 'string') return { id: p, jid: p };
     if (!p || typeof p !== 'object') return { id: '', jid: '' };
     // `cacheLidFromMeta` baca field `.jid` dan wajib bentuk LID.
-    return { ...p, jid: isLid(p.lid) ? p.lid : (isLid(p.id) ? p.id : p.id || p.lid) };
+    return { ...p, jid: isLid(p.lid) ? p.lid : (isLid(p.id) ? p.id : p.id || p.lid || p.jid) };
   });
   cacheLidFromMeta(objs);
   // `id` = bentuk yang dipakai grup (LID kalau grupnya mode LID) — itu yang
