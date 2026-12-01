@@ -197,6 +197,7 @@ module.exports = async function toolsHandler(ctx) {
     // API mengembalikan hasil dalam urutan relevansi, jadi jangan lagi memilih
     // video terpendek saat skornya seri (itu bisa memilih remix, bukan aslinya).
     let pick = null;
+    let kandidat = [];
     const srchLokal = runYtDlp(['--flat-playlist', '--no-warnings', '-J', `ytsearch10:${kueri}`], 90000);
     try {
       const axios = require('axios');
@@ -216,7 +217,7 @@ module.exports = async function toolsHandler(ctx) {
           : NaN;
       };
       const tokens = norm(kueri).split(' ').filter(t => t.length > 1);
-      pick = items
+      kandidat = items
         .map((e, index) => ({
           id: e.videoId || e.id,
           title: e.judul || e.title,
@@ -233,7 +234,8 @@ module.exports = async function toolsHandler(ctx) {
           const hit = tokens.filter(token => title.includes(token)).length;
           return { ...e, _ratio: tokens.length ? hit / tokens.length : 0 };
         })
-        .sort((a, b) => (b._ratio - a._ratio) || (a._index - b._index))[0] || null;
+        .sort((a, b) => (b._ratio - a._ratio) || (a._index - b._index));
+      pick = kandidat[0] || null;
     } catch (e) {
       console.error('[PLAY] pencarian API yts gagal:', e.message);
     }
@@ -253,9 +255,11 @@ module.exports = async function toolsHandler(ctx) {
             return { ...e, _ratio: tokens.length ? hit / tokens.length : 0 };
           })
           .sort((a, b) => (b._ratio - a._ratio) || (a.duration - b.duration));
-        pick = scored[0]
+        kandidat = scored;
+        pick = kandidat[0]
             || list.find(e => e && e.id && Number.isFinite(e.duration) && e.duration <= 3600)
             || null;
+        if (pick && !kandidat.some(e => e.id === pick.id)) kandidat = [pick];
       }
     }
 
@@ -373,6 +377,20 @@ module.exports = async function toolsHandler(ctx) {
       };
     }
 
+    async function unduhKandidatViaApi() {
+      let errorTerakhir = null;
+      const daftar = kandidat.length ? kandidat.slice(0, 10) : [pick].filter(Boolean);
+      for (const target of daftar) {
+        try {
+          return await unduhAudioViaApi(target);
+        } catch (e) {
+          errorTerakhir = e;
+          console.error(`[PLAY] API gagal untuk ${target?.id || kueri}: ${e.message}`);
+        }
+      }
+      throw errorTerakhir || new Error('Tidak ada kandidat audio yang bisa diunduh.');
+    }
+
     const doDownload = async () => {
       try {
         // 2) Unduh audio lokal (URL-nya terikat IP server ini)
@@ -415,7 +433,7 @@ module.exports = async function toolsHandler(ctx) {
       } catch (eYt) {
         // yt-dlp lokal diblokir/rate-limit → endpoint youtube + ytfile.
         console.error(`[PLAY] yt-dlp gagal untuk ${pick?.id || kueri}: ${eYt.message}`);
-        return await unduhAudioViaApi(pick);
+        return await unduhKandidatViaApi();
       }
     };
 

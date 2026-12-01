@@ -8,6 +8,8 @@ const { EventEmitter } = require('events');
 const childProcess = require('child_process');
 const Module = require('module');
 
+const videoGagal = `TESTGAGAL${process.pid}`;
+const videoGagalUrl = `https://www.youtube.com/watch?v=${videoGagal}`;
 const videoId = `TESTPLAY${process.pid}`;
 const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
 const fixture = path.join(os.tmpdir(), `play-api-${process.pid}.mp4`);
@@ -33,7 +35,10 @@ function fakeYtDlp(argv) {
   process.nextTick(() => {
     if (argv.includes('-J')) {
       child.stdout.emit('data', JSON.stringify({
-        entries: [{ id: videoId, title: 'TULUS - Teh Hijau (Official Lyric Video)', uploader: 'Tulus', duration: 211, is_live: false }],
+        entries: [
+          { id: videoGagal, title: 'TULUS - Teh Hijau (Official Lyric Video)', uploader: 'Tulus', duration: 211, is_live: false },
+          { id: videoId, title: 'TULUS - Teh Hijau (Official Lyric Video)', uploader: 'Tulus', duration: 211, is_live: false },
+        ],
       }));
       child.emit('close', 0);
     } else {
@@ -48,12 +53,17 @@ const axios = {
   async get(url, options = {}) {
     calls.push(url);
     if (url.includes('/api/search/yts')) {
-      return { status: 200, data: { success: true, results: { items: [{
-        videoId, judul: 'TULUS - Teh Hijau (Official Lyric Video)', url: videoUrl,
-        durasi: '3:31', isLive: false, channel: 'Tulus', views: 124077635,
-      }] } } };
+      return { status: 200, data: { success: true, results: { items: [
+        { videoId: videoGagal, judul: 'TULUS - Teh Hijau (Official Lyric Video)', url: videoGagalUrl,
+          durasi: '3:31', isLive: false, channel: 'Tulus', views: 124077635 },
+        { videoId, judul: 'TULUS - Teh Hijau (Official Lyric Video)', url: videoUrl,
+          durasi: '3:31', isLive: false, channel: 'Tulus', views: 124077635 },
+      ] } } };
     }
     if (url.includes('/api/download/youtube')) {
+      if (options.params?.url === videoGagalUrl) {
+        return { status: 500, data: { success: false, message: 'Video memerlukan login atau memiliki batasan usia.' } };
+      }
       return { status: 200, data: { success: true, results: {
         title: 'TULUS - Teh Hijau (Official Lyric Video)', channel: 'Tulus', duration_str: '3:31',
         videos: [{ quality: '360p', format: 'mp4', has_audio: true, url: 'https://converter.example/video.mp4' }],
@@ -128,6 +138,8 @@ function loadHandler() {
     assert.ok(!sent[0].content.media.equals(fs.readFileSync(fixture)), 'file terkirim bukan MP4 mentah');
     assert.ok(calls.some((url) => url.includes('/api/search/yts')), 'pencarian harus memakai API yts');
     assert.ok(calls.some((url) => url.includes('/api/download/youtube')), 'download harus memakai API youtube');
+    assert.strictEqual(calls.filter((url) => url.includes('/api/download/youtube')).length, 2,
+      'kandidat kedua harus dicoba setelah kandidat pertama ditolak');
     assert.ok(!calls.some((url) => url.includes('/api/download/ytmp3')), 'jalur ytmp3 yang gagal tidak boleh dipakai lagi');
     assert.ok(replies.some((text) => text.includes('Teh Hijau')), 'judul lagu harus muncul di balasan');
     console.log('✅ .play memakai API yts + youtube + ytfile dan mengirim MP3 saat yt-dlp diblokir');
