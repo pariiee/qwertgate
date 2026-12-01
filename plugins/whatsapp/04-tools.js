@@ -635,9 +635,16 @@ module.exports = async function toolsHandler(ctx) {
         if (!probe.codec) throw new Error('sumber tidak punya jalur audio (videonya bisu atau audionya tidak terbaca)');
 
         await new Promise((resolve, reject) => {
+          // HE-AAC bisa bikin start_pts negatif; WA menolak audio hasilnya.
+          const norm = mauMp3 ? 'aresample=44100:async=1:first_pts=0' : 'aresample=48000:async=1:first_pts=0';
           const ffArgs = mauMp3
-            ? ['-y', '-i', tmpIn, '-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', '-ar', '44100', tmpOut]
-            : ['-y', '-i', tmpIn, '-map', '0:a:0', '-vn', '-c:a', 'libopus', '-b:a', '64k', '-ar', '48000', '-ac', '1', tmpOut];
+            ? ['-y', '-i', tmpIn, '-map', '0:a:0', '-vn', '-map_metadata', '-1',
+               '-af', norm, '-c:a', 'libmp3lame', '-b:a', '192k', '-ar', '44100',
+               '-avoid_negative_ts', 'make_zero', tmpOut]
+            : ['-y', '-i', tmpIn, '-map', '0:a:0', '-vn', '-map_metadata', '-1',
+               '-af', norm, '-c:a', 'libopus', '-b:a', '64k', '-ar', '48000', '-ac', '1',
+               '-application', 'audio', '-compression_level', '10',
+               '-avoid_negative_ts', 'make_zero', tmpOut];
           const ff = spawn('ffmpeg', ffArgs);
           let err = '';
           ff.stderr.on('data', (d) => { err = (err + d).slice(-2000); });

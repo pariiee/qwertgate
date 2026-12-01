@@ -366,7 +366,12 @@ async function keOpus(input) {
   }
   const { buf, err } = await ffmpegPipe([
     '-v', 'info', '-i', 'pipe:0', '-vn', '-map_metadata', '-1',
+    // Video HE-AAC bisa menghasilkan Opus dengan start_pts negatif. WA
+    // menolak sound sticker walau audio valid, jadi paksa mulai dari 0.
+    '-af', 'aresample=48000:async=1:first_pts=0',
     '-c:a', 'libopus', '-b:a', '64k', '-ar', '48000', '-ac', '1',
+    '-application', 'audio', '-compression_level', '10',
+    '-avoid_negative_ts', 'make_zero',
     '-f', 'ogg', 'pipe:1',
   ], input);
   const t = [...err.matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)].pop();
@@ -531,14 +536,12 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
   const webpBuf = await addStickerExif(webpBersih, mess.packname, mess.author).catch(() => webpBersih);
 
   const opus = await keOpus(sumberAudio.buffer);
-  const waveform = await keWaveform(opus.buf);
 
   // Upload lewat adapter engine (engine/zapo/client.js). Plugin TIDAK dapat
   // client zapo mentah — `client.message.upload` nggak ada di adapter, yang ada
   // `prepareMedia(buffer, { type, mimetype })` yang balikin proto siap pakai.
-  // Audio stiker WA diputar sebagai voice note Opus: wajib `ptt: true`
-  // disertai `seconds` dan `waveform`. Kalau dikirim sebagai audio biasa
-  // (`ptt: false`), WA menolak memutarnya ("Couldn't play sticker sound").
+  // Referensi implementasi WA (Baileys sendAudioSticker): audio stiker diunggah
+  // sebagai audio BIASA (`ptt: false`) + `seconds`; bukan voice note.
   const [upAudio, upSticker] = await Promise.all([
     client.message.prepareMedia(opus.buf, { type: 'audio', mimetype: opus.mimetype }),
     client.message.prepareMedia(webpBuf, { type: 'sticker', mimetype: 'image/webp' }),
@@ -548,7 +551,6 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
   if (!a?.directPath || !s?.directPath) throw new Error('upload media gagal (directPath kosong)');
 
   const sekarang = Math.floor(Date.now() / 1000);
-  const domain = (key) => ({ mediaKeyDomain: 1, e2EeMediaKey: key });
 
   // Stiker dikirim sebagai BALASAN ke pesan permintaannya (kutipan asli, bukan
   // karangan) supaya di grup jelas siapa yang minta — permintaan pemilik 2026-11-26.
@@ -562,15 +564,21 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
     }
     : null;
 
+  const detik = Number(opus.seconds);
   const audioMessage = {
-    ...a,
-    mimetype: a.mimetype || opus.mimetype,
+    // Whitelist ketat, sama seperti referensi Baileys: jangan bawa
+    // $unknowns / contextInfo / waveform dari hasil upload.
+    url: a.url,
+    directPath: a.directPath,
+    mediaKey: a.mediaKey,
+    fileEncSha256: a.fileEncSha256,
+    fileSha256: a.fileSha256,
+    fileLength: a.fileLength,
     mediaKeyTimestamp: a.mediaKeyTimestamp || sekarang,
-    // Voice note Opus + durasi + waveform = format sound sticker WA.
-    ptt: true,
-    ...(opus.seconds != null ? { seconds: opus.seconds } : {}),
-    ...(waveform ? { waveform } : {}),
-    contextInfo: { mediaDomainInfo: domain(a.mediaKey) },
+    ...(a.streamingSidecar ? { streamingSidecar: a.streamingSidecar } : {}),
+    mimetype: opus.mimetype,
+    ptt: false,
+    seconds: Number.isFinite(detik) && detik > 0 ? Math.max(1, Math.round(detik)) : 1,
   };
 
   const stickerMessage = {
@@ -582,11 +590,9 @@ async function bikinAudioSticker(ctx, sumberGambar, sumberAudio) {
     isAnimated: dim.isAnimated,
     stickerSentTs: Date.now(),
     audioMessage,
-    contextInfo: {
-      mediaDomainInfo: domain(s.mediaKey),
-      experienceIds: [13001],
-      ...(kutipan || {}),
-    },
+    // Referensi cuma mengirim contextInfo kutipan; mediaDomainInfo/experienceIds
+    // tambahan tidak dipakai WA asli dan bisa bikin audio ditolak.
+    ...(kutipan ? { contextInfo: kutipan } : {}),
   };
 
   // Sound sticker WA asli dibungkus, bukan stickerMessage polos:
