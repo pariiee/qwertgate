@@ -242,6 +242,9 @@
     document.getElementById('hdr-name').textContent = b.bot_name;
     document.getElementById('hdr-icon').innerHTML = platIcon(b.platform, 18);
     document.getElementById('btn-config').href = '/config/' + botHref(b);
+    // Tombol Ruang: halaman ini memuat bot-stats.js, bukan bot-detail.js.
+    const elRuang = document.getElementById('btn-grup');
+    if (elRuang) elRuang.href = '/ruang/' + botHref(b);
 
     const st = b.is_running ? 'connected' : b.status;
     const map = { connected: ['on', 'Online'], connecting: ['wait', 'Connecting'], qr_pending: ['wait', 'QR Pending'] };
