@@ -135,7 +135,8 @@
     users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
     server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
     user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
-    alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'
+    alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'
   };
   function svg(n, s) {
     s = s || 18;
@@ -604,7 +605,9 @@
     // --- Permintaan
     if (f.permintaan) h += '<div class="rg-pane" data-pane="permintaan"><div class="rg-sect">' +
       '<h3 id="req-judul">Permintaan gabung (' + S.requests.length + ')</h3>' +
-      (S.requests.length ? '<div class="rg-mtools"><input class="rg-in" id="in-cari-req" type="search" placeholder="Cari nomor atau nama…" autocomplete="off" value="' + esc(S.cariReq) + '" /></div>' : '') +
+      (S.requests.length ? '<div class="rg-mtools" style="position:relative">' +
+    '<span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);display:flex;color:var(--mut,#8b8898);pointer-events:none">' + svg('search', 15) + '</span>' +
+    '<input class="rg-in" id="in-cari-req" type="search" placeholder="Cari nomor atau nama…" autocomplete="off" value="' + esc(S.cariReq) + '" style="padding-left:34px" /></div>' : '') +
       '<div id="daftar-req"></div>' +
     '</div></div>';
 
