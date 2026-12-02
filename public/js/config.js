@@ -69,7 +69,7 @@
 
     // 1. WhatsApp Controls & Panels
     const isWa = (b.platform === 'whatsapp');
-    toggleEl(navRuang, isWa);
+    toggleEl(navRuang, ['whatsapp', 'telegram', 'discord'].indexOf(String(b.platform || '').toLowerCase()) > -1);
     toggleEl(document.getElementById('btn-clear-session'), isWa);
 
     const btnOpenWa = document.getElementById('btn-open-wa');

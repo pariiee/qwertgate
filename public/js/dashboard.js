@@ -445,7 +445,7 @@
           '<span>' + esc(new Date(bot.created_at).toLocaleDateString('id-ID')) + '</span></div>' +
         '<div class="bt-btns"><button type="button" class="bt-pri" data-cfg>Config</button>' +
           '<button type="button" data-stat>Statistik</button>' +
-          (bot.platform === 'whatsapp' ? '<button type="button" data-ruang>Ruang</button>' : '') + '</div>';
+          '<button type="button" data-ruang>Ruang</button></div>';
 
       grid.appendChild(card);
       card.querySelector('[data-cfg]').onclick = (e) => { e.stopPropagation(); location.href = '/config/' + botHref(bot); };
