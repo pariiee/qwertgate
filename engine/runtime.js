@@ -10,6 +10,7 @@
 const activeBots = new Map();            // botId -> client WA/Telegram
 const activeGroupsPerBot = new Map();    // botId -> Map<jid, nama>
 const activeChannelsPerBot = new Map();  // botId -> Map<jid, nama>
+const botIdentities = new Map();         // botId -> { id, username, platform } dari sesi live
 
 // activeBots itu Map id→client, tapi plugin nulisnya pakai chatId WhatsApp
 // (mis. '62812...@s.whatsapp.net') di jalur kirim pesan — lihat komentar asli
@@ -17,4 +18,4 @@ const activeChannelsPerBot = new Map();  // botId -> Map<jid, nama>
 const { activeBots: _legacy } = { activeBots };
 function getClient(id) { return activeBots.get(id); }
 
-module.exports = { activeBots, activeGroupsPerBot, activeChannelsPerBot, getClient };
+module.exports = { activeBots, activeGroupsPerBot, activeChannelsPerBot, botIdentities, getClient };

@@ -61,6 +61,7 @@ const beban        = require('./config/beban');
 const { setWsBroadcast: setWsBroadcastWa, startWhatsAppBot } = require('./engine/whatsappEngine');
 const { setWsBroadcast: setWsBroadcastTg, startTelegramBot } = require('./engine/telegramEngine');
 const { setWsBroadcast: setWsBroadcastDc, startDiscordBot } = require('./engine/discordEngine');
+const { setWsBroadcast: setWsBroadcastGroup } = require('./engine/groupDirectory');
 
 const app    = express();
 const server = http.createServer(app);
@@ -637,6 +638,7 @@ redisBus.onEvent((data) => {
 setWsBroadcastWa(broadcastFn);
 setWsBroadcastTg(broadcastFn);
 setWsBroadcastDc(broadcastFn);
+setWsBroadcastGroup(broadcastFn);
 
 const bridge = require('./engine/bridge');
 const broadcastGabungan = bridge.pasangRelay(broadcastFn);

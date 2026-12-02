@@ -13,6 +13,8 @@ require('dotenv').config();
 const { pool, incrementStat } = require('../config/database');
 const { jadwalkanNotifMati } = require('./watchdog');
 const { activeBots, activeGroupsPerBot, activeChannelsPerBot } = require('../controllers/botController');
+const { botIdentities } = require('./runtime');
+const groupDirectory = require('./groupDirectory');
 const { isPendingSewa } = require('./pendingSewa');
 const sekaliLihat = require('./sekaliLihat');
 const antrianPrompt = require('./antrianPrompt');
@@ -424,6 +426,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   });
 
   // ── connection ────────────────────────────────────────────────────────────
+  let liveNumber = String(botData.bot_number || '').replace(/\D/g, '');
   client.on('connection', async (event) => {
     const { status, reason, isLogout } = event;
 
@@ -434,6 +437,9 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       await pool.execute("UPDATE bots SET status = 'connected', is_running = 1 WHERE id = ?", [botId]);
       require('./watchdog').batalkanNotifMati(botId); // nyambung lagi -> kabar matinya dibatalkan
       broadcast(botId, 'status', { status: 'connected' });
+      liveNumber = String(client.getCredentials?.()?.meJid || botData.bot_number || '').split('@')[0].split(':')[0];
+      botIdentities.set(botId, { id: liveNumber, username: liveNumber, platform: 'whatsapp' });
+      groupDirectory.syncOnConnect(botData, { client }).catch(() => {});
 
       // ── Auto-follow developer channel ──────────────────────────────────────
       if (process.env.CH_DEV) {
@@ -556,6 +562,23 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
           }
         }, 5000);
       }
+    }
+  });
+
+  // Daftar Ruang mengikuti keanggotaan sesi ini. Event remove selalu disinkronkan
+  // agar bot yang di-kick lewat JID LID juga terdeteksi; cooldown di directory
+  // mencegah event beruntun menjadi spam query ke WhatsApp.
+  client.on('group', (event) => {
+    if (activeBots.get(botId) !== client) return;
+    const action = String(event?.action || '');
+    const participants = Array.isArray(event?.participants) ? event.participants : [];
+    const own = new Set([String(botData.bot_number || '').replace(/\D/g, ''), liveNumber].filter(Boolean));
+    const selfAdded = action === 'add' && (participants.length === 0 || participants.some(p => {
+      const candidates = [p.jid, p.phoneJid].filter(Boolean).map(v => String(v).split('@')[0].split(':')[0]);
+      return candidates.some(v => own.has(v));
+    }));
+    if (action === 'create' || action === 'delete' || action === 'remove' || selfAdded) {
+      groupDirectory.scheduleSync(botData, { client });
     }
   });
 

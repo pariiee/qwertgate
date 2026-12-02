@@ -8,6 +8,8 @@
 
 const { pool } = require('../config/database');
 const { activeBots } = require('../controllers/botController');
+const { botIdentities } = require('./runtime');
+const groupDirectory = require('./groupDirectory');
 const { buildUniversalContext } = require('./universalAdapter');
 const { loadPlugins } = require('./whatsappEngine');
 
@@ -347,6 +349,7 @@ async function startTelegramBot(botData) {
     },
     platform: 'telegram',
     instance: tgBot,
+    me: null,
   });
 
   // ── Event: polling error ──────────────────────────────────────────────────
@@ -362,6 +365,36 @@ async function startTelegramBot(botData) {
       broadcast(botId, 'status', { status: 'disconnected' });
       await pool.execute("UPDATE bots SET status = 'disconnected', is_running = 0 WHERE id = ?", [botId]);
     }
+  });
+
+  // ── Keanggotaan bot & join request untuk halaman Ruang ─────────────────────
+  tgBot.on('my_chat_member', async (update) => {
+    if (activeBots.get(botId)?.instance !== tgBot) return;
+    try {
+      const chat = update.chat || {};
+      if (!['group', 'supergroup'].includes(chat.type)) return;
+      const chatId = String(chat.id);
+      if (!tgActiveGroups.has(botId)) tgActiveGroups.set(botId, new Set());
+      const member = update.new_chat_member || {};
+      const status = member.status;
+      if (['creator', 'administrator', 'member'].includes(status) || (status === 'restricted' && member.is_member === true)) {
+        tgActiveGroups.get(botId).add(chatId);
+      } else if (['left', 'kicked'].includes(status)) {
+        tgActiveGroups.get(botId).delete(chatId);
+      }
+      const identity = member.user?.username || member.user?.id || botData.bot_number;
+      groupDirectory.scheduleSync({ ...botData, bot_number: identity }, { client: activeBots.get(botId) });
+    } catch (e) { await logBot(botId, 'warn', `Sinkron my_chat_member: ${e.message}`); }
+  });
+
+  tgBot.on('chat_join_request', async (request) => {
+    if (activeBots.get(botId)?.instance !== tgBot) return;
+    try {
+      const jid = String(request.chat?.id || '');
+      if (!jid) return;
+      groupDirectory.recordTelegramRequest(botId, jid, request);
+      broadcast(botId, 'group_requests', { jid, requests: groupDirectory.listTelegramRequests(botId, jid) });
+    } catch (e) { await logBot(botId, 'warn', `Join request: ${e.message}`); }
   });
 
   // ── Event: message & group alerts ─────────────────────────────────────────
@@ -487,6 +520,9 @@ async function startTelegramBot(botData) {
   // ── Verifikasi token dengan getMe & daftarkan menu perintah ───────────────
   try {
     const me = await tgBot.getMe();
+    const runtimeBot = activeBots.get(botId);
+    if (runtimeBot) runtimeBot.me = me;
+    botIdentities.set(botId, { id: me.id, username: me.username || String(me.id), platform: 'telegram' });
     await logBot(botId, 'info', `Terhubung sebagai @${me.username} (${me.first_name})`);
 
     // Daftarkan autocomplete list command resmi di menu bot Telegram
@@ -524,13 +560,17 @@ async function startTelegramBot(botData) {
       await logBot(botId, 'info', 'Telegram WebApp Menu Button aktif');
     } catch {}
 
-    // Simpan username bot ke bot_number agar link t.me/username langsung aktif
+    // Simpan username bot aktif agar cache dan frontend tidak memakai akun lama.
     if (me.username) {
-      await pool.execute("UPDATE bots SET bot_number = COALESCE(bot_number, ?) WHERE id = ?", [me.username, botId]).catch(() => {});
+      await pool.execute("UPDATE bots SET bot_number = ? WHERE id = ?", [me.username, botId]).catch(() => {});
     }
 
     await pool.execute("UPDATE bots SET status = 'connected', is_running = 1 WHERE id = ?", [botId]);
     broadcast(botId, 'status', { status: 'connected', username: me.username });
+    groupDirectory.syncOnConnect(
+      { ...botData, bot_number: me.username || String(me.id) },
+      { client: runtimeBot }
+    ).catch(() => {});
   } catch (e) {
     await logBot(botId, 'error', `Gagal verifikasi token: ${e.message}`);
     await pool.execute("UPDATE bots SET status = 'disconnected', is_running = 0 WHERE id = ?", [botId]);
@@ -566,4 +606,4 @@ function isTelegramAlive(botId) {
   return inst.instance.isPolling ? inst.instance.isPolling() !== false : true;
 }
 
-module.exports = { startTelegramBot, stopTelegramBot, setWsBroadcast, isTelegramAlive };
+module.exports = { startTelegramBot, stopTelegramBot, setWsBroadcast, isTelegramAlive, tgActiveGroups };

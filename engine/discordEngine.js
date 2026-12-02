@@ -8,6 +8,8 @@
 
 const fs = require('fs');
 const { pool } = require('../config/database');
+const { botIdentities } = require('./runtime');
+const groupDirectory = require('./groupDirectory');
 const { buildUniversalContext } = require('./universalAdapter');
 const { loadPlugins } = require('./whatsappEngine');
 
@@ -767,7 +769,18 @@ async function startDiscordBot(botData) {
       console.warn(`[Bot ${botId}] Gagal register slash commands:`, e.message);
     }
     await pool.execute("UPDATE bots SET status = 'connected', is_running = 1 WHERE id = ?", [botId]);
+    botIdentities.set(botId, { id: client.user.id, username: client.user.tag, platform: 'discord' });
     broadcast(botId, 'status', { status: 'connected', username: client.user.tag });
+    groupDirectory.syncOnConnect(botData, { client }).catch(() => {});
+  });
+
+  client.on('guildCreate', () => {
+    if (activeDiscordBots.get(botId) !== client) return;
+    groupDirectory.scheduleSync(botData, { client });
+  });
+  client.on('guildDelete', () => {
+    if (activeDiscordBots.get(botId) !== client) return;
+    groupDirectory.scheduleSync(botData, { client });
   });
 
   // Auto-Role & Welcome Notification saat member baru bergabung
@@ -936,4 +949,5 @@ module.exports = {
   setWsBroadcast,
   logBot,
   isDiscordAlive,
+  activeDiscordBots,
 };

@@ -10,7 +10,8 @@ const pricingStore = require('../config/pricingStore');
 
 const SESSIONS_DIR = path.resolve(process.env.SESSIONS_DIR || './sessions');
 
-const { activeBots, activeGroupsPerBot, activeChannelsPerBot } = require('../engine/runtime');
+const { activeBots, activeGroupsPerBot, activeChannelsPerBot, botIdentities } = require('../engine/runtime');
+const groupDirectory = require('../engine/groupDirectory');
 const engineBus = require('../config/engineBus');
 const redisBus = require('../config/redisBus');
 
@@ -117,7 +118,7 @@ async function assertOwnership(req, res, botId) {
   const idAngka = (await resolveBotId(botId)) ?? Number(botId);
 
   const [rows] = await pool.execute(
-    'SELECT id, user_id, public_id, platform, receive_limit, received_count FROM bots WHERE id = ?',
+    'SELECT id, user_id, public_id, platform, receive_limit, received_count, bot_number, telegram_token, discord_token FROM bots WHERE id = ?',
     [idAngka]
   );
   if (rows.length === 0) { sendError(res, 404, 'Bot tidak ditemukan'); return null; }
@@ -162,8 +163,13 @@ function publicBot(bot) {
   const discord_invite_admin_url = bot.platform === 'discord' ? getDiscordInviteUrl(rawToken, 'admin') : null;
   const tgUser = bot.bot_number ? String(bot.bot_number).replace(/^@/, '') : null;
   const telegram_bot_url = bot.platform === 'telegram' && tgUser ? `https://t.me/${tgUser}` : null;
+  const identity = botIdentities.get(bot.id) || null;
+  const bot_username = bot.platform === 'whatsapp'
+    ? null
+    : (identity?.username || identity?.id || bot.bot_username || tgUser || null);
   return {
     ...rest,
+    bot_username,
     telegram_token: maskToken(telegram_token),
     discord_token: maskToken(discord_token),
     discord_invite_url,
@@ -381,6 +387,21 @@ async function updateBot(req, res) {
 
     vals.push(req.params.id);
     await pool.execute(`UPDATE bots SET ${sets.join(', ')} WHERE id = ?`, vals);
+
+    const akunBerganti = ['bot_number', 'telegram_token', 'discord_token'].some(key => {
+      if (req.body[key] === undefined || String(req.body[key]).includes('•')) return false;
+      const normal = value => key === 'bot_number' && bot.platform === 'whatsapp'
+        ? String(value || '').replace(/\D/g, '')
+        : String(value || '').trim();
+      return normal(bot[key]) !== normal(req.body[key]);
+    });
+    if (akunBerganti) {
+      botIdentities.delete(bot.id);
+      await groupDirectory.invalidateGroups(bot.id, {
+        deleteFiles: true, deleteSettings: true, clearObserved: true, broadcast: true,
+        status: { status: 'account_changed', platform: bot.platform, bot_number: req.body.bot_number || null },
+      });
+    }
 
     return res.json({ ok: true, message: 'Bot diperbarui' });
   } catch (err) {
