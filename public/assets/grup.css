@@ -175,7 +175,6 @@ body.page-ruang .rg-wrap *{box-sizing:border-box}
   .rg-dact .rg-btn{flex:1}
   .rg-stats{grid-template-columns:1fr 1fr}
   .rg-stats .rg-stat:last-child{grid-column:1/-1}
-  .rg-live #live-txt{display:none}
   .rg-live{padding:0 12px}
 }
 
