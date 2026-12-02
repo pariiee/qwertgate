@@ -25,6 +25,8 @@
     meta: null,
     setting: {},
     requests: [],
+    cariReq: '',
+    reqLimit: 50,
     tab: 'umum',
     bot: { nomor: null, nama: null, status: '', online: false, dimuat: false },
     epoch: 0,            // naik tiap nomor bot berganti: hasil request lama dibuang
@@ -447,8 +449,9 @@
   async function bukaGrup(jid, opt) {
     opt = opt || {};
     var ep = S.epoch, rq = ++S.reqDetail;
+    var sama = S.aktif === jid;
     if (!opt.senyap) {
-      if (S.aktif !== jid) S.tab = 'umum';
+      if (!sama) { S.tab = 'umum'; S.cariReq = ''; S.reqLimit = 50; }
       S.aktif = jid;
       gambarDaftar();
       modeDetail(true);
@@ -459,6 +462,7 @@
       if (ep !== S.epoch || rq !== S.reqDetail || S.aktif !== jid) return;
       var draft = opt.senyap ? ambilDraft() : {};
       var cari = $('in-cari-anggota') ? $('in-cari-anggota').value : '';
+      if (sama && $('in-cari-req')) S.cariReq = $('in-cari-req').value;
       S.meta = j.group || {};
       var itm = S.daftar.filter(function (g) { return g.jid === jid; })[0];
       if (itm) {
@@ -598,16 +602,15 @@
     '</div>';
 
     // --- Permintaan
-    if (f.permintaan) h += '<div class="rg-pane" data-pane="permintaan"><div class="rg-sect"><h3>Permintaan gabung (' + S.requests.length + ')</h3>' +
-      (S.requests.length ? S.requests.map(function (p, i) {
-        return '<div class="rg-req"><b>' + esc(idAnggota(p)) + '</b>' +
-          '<button type="button" class="rg-btn rg-btn-sm" data-do="setujui" data-idx="' + i + '">Setujui</button>' +
-          '<button type="button" class="rg-btn rg-btn-sm rg-btn-danger" data-do="tolak" data-idx="' + i + '">Tolak</button></div>';
-      }).join('') : '<div class="rg-hint">Tidak ada permintaan gabung yang menunggu.</div>') +
+    if (f.permintaan) h += '<div class="rg-pane" data-pane="permintaan"><div class="rg-sect">' +
+      '<h3 id="req-judul">Permintaan gabung (' + S.requests.length + ')</h3>' +
+      (S.requests.length ? '<div class="rg-mtools"><input class="rg-in" id="in-cari-req" type="search" placeholder="Cari nomor atau nama…" autocomplete="off" value="' + esc(S.cariReq) + '" /></div>' : '') +
+      '<div id="daftar-req"></div>' +
     '</div></div>';
 
     $('detail').innerHTML = h;
     isiAnggota();
+    isiPermintaan();
     pilihTab(S.tab);
   }
 
@@ -653,6 +656,39 @@
     if (!admin.length && !biasa.length) { box.innerHTML = '<div class="rg-hint">Tidak ada anggota yang cocok.</div>'; return; }
     box.innerHTML = (admin.length ? '<div class="rg-mgroup">Admin (' + admin.length + ')</div>' + admin.map(satu).join('') : '') +
       (biasa.length ? '<div class="rg-mgroup">Anggota (' + biasa.length + ')</div>' + biasa.map(satu).join('') : '');
+  }
+
+  /* ---------- permintaan gabung ---------- */
+  function reqTersaring() {
+    var q = String(S.cariReq || '').trim().toLowerCase().replace(/^\+/, '');
+    var qd = q.replace(/[\s-]/g, '');
+    var ql = /^0\d+$/.test(qd) ? '62' + qd.slice(1) : qd;
+    var arr = S.requests.slice();
+    if (!q) return arr;
+    return arr.filter(function (p) {
+      var hp = nomorHp(p);
+      var hp0 = hp.indexOf('62') === 0 ? '0' + hp.slice(2) : hp;
+      var kunci = (String(p.nama || '') + ' ' + hp + ' ' + hp0 + ' ' + String(p.username || '')).toLowerCase();
+      return kunci.indexOf(q) > -1 || kunci.indexOf(qd) > -1 || (!!ql && kunci.indexOf(ql) > -1);
+    });
+  }
+  function reqRow(p, i) {
+    return '<div class="rg-req"><b>' + esc(idAnggota(p)) + '</b>' +
+      '<button type="button" class="rg-btn rg-btn-sm" data-do="setujui" data-idx="' + i + '">Setujui</button>' +
+      '<button type="button" class="rg-btn rg-btn-sm rg-btn-danger" data-do="tolak" data-idx="' + i + '">Tolak</button></div>';
+  }
+  function isiPermintaan() {
+    var box = $('daftar-req');
+    if (!box) return;
+    var semua = reqTersaring();
+    var tampil = semua.slice(0, S.reqLimit);
+    if ($('req-judul')) $('req-judul').textContent = 'Permintaan gabung (' + S.requests.length + ')';
+    if (!semua.length) {
+      box.innerHTML = '<div class="rg-hint">' + (S.requests.length ? 'Tidak ada permintaan yang cocok.' : 'Tidak ada permintaan gabung yang menunggu.') + '</div>';
+      return;
+    }
+    box.innerHTML = tampil.map(reqRow).join('') +
+      (semua.length > tampil.length ? '<div class="rg-foot"><button type="button" class="rg-btn rg-btn-sm" data-do="req-lagi">Muat lebih banyak (' + (semua.length - tampil.length) + ')</button></div>' : '');
   }
 
   /* ---------- aksi ---------- */
@@ -743,10 +779,11 @@
         if (!(await tanya('Keluarkan ' + idDariJid(jidTarget) + ' dari ruang?', { ok: 'Keluarkan', danger: true }))) return;
         return aksi({ aksi: 'kick', peserta: [jidTarget] }, { btn: el, sukses: 'Anggota dikeluarkan' });
       case 'setujui': case 'tolak': {
-        var p = S.requests[Number(el.dataset.idx)];
+        var p = reqTersaring()[Number(el.dataset.idx)];
         if (!p) return;
         return aksi({ aksi: nama, peserta: [p.jid] }, { btn: el, sukses: nama === 'setujui' ? 'Permintaan disetujui' : 'Permintaan ditolak' });
       }
+      case 'req-lagi': S.reqLimit += 50; return isiPermintaan();
       case 'simpan-teks': {
         var isi = {
           welcome_msg: v('in-welcome'), bye_msg: v('in-bye'),
@@ -787,6 +824,7 @@
   document.addEventListener('input', function (e) {
     if (e.target.id === 'cari') gambarDaftar();
     else if (e.target.id === 'in-cari-anggota') isiAnggota();
+    else if (e.target.id === 'in-cari-req') { S.cariReq = e.target.value; S.reqLimit = 50; isiPermintaan(); }
   });
 
   /* ---------- realtime ---------- */
