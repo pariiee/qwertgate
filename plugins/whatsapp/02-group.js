@@ -38,6 +38,7 @@ const absenStore      = new Map(); // groupJid -> { title, members: Set<jid> }
 const afkStore        = new Map(); // jid -> { reason, since }
 const topchatStore    = new Map(); // groupJid -> Map<jid, count>
 const topchatCd       = new Map(); // groupJid -> ts panggilan .topchat terakhir (anti-spam)
+const topchatNama     = new Map(); // groupJid -> Map<num, pushName> (nama nempel waktu pesan masuk)
 const msgStore        = new Map(); // remoteJid|id -> event (untuk antidelete)
 const fs              = require('fs');
 const path            = require('path');
@@ -194,6 +195,7 @@ antideleteLoad();
 // ke nol, jadi `.listtotalpesan` kelihatan "sedikit" padahal grupnya rame.
 // Disimpan ke disk, tulis-nya di-debounce biar nggak nge-fsync tiap pesan.
 const TOPCHAT_FILE    = path.join(__dirname, '..', 'data', 'topchat-store.json');
+const TOPCHAT_NAMA    = path.join(__dirname, '..', 'data', 'topchat-nama.json');
 const TOPCHAT_SAVE_MS = 5000;
 let _tcDirty = false, _tcTimer = null;
 
@@ -203,6 +205,9 @@ function topchatSave() {
     const out = {};
     for (const [g, m] of topchatStore) out[g] = Object.fromEntries(m);
     fs.writeFileSync(TOPCHAT_FILE, JSON.stringify(out));
+    const nm = {};
+    for (const [g, m] of topchatNama) nm[g] = Object.fromEntries(m);
+    fs.writeFileSync(TOPCHAT_NAMA, JSON.stringify(nm));
   } catch { /* statistik nggak boleh bikin pesan gagal diproses */ }
 }
 
@@ -213,13 +218,24 @@ function topchatLoad() {
       topchatStore.set(g, new Map(Object.entries(m).map(([j, c]) => [j, Number(c) || 0])));
     }
   } catch { /* belum ada / rusak = mulai dari nol */ }
+  try {
+    const nm = JSON.parse(fs.readFileSync(TOPCHAT_NAMA, 'utf8'));
+    for (const [g, m] of Object.entries(nm)) topchatNama.set(g, new Map(Object.entries(m)));
+  } catch { /* belum ada = nama diisi sambil jalan */ }
 }
 
 // Hitung 1 pesan buat statistik. Dipanggil untuk SEMUA pesan grup — command juga
 // pesan, dan di grup tester aktivitasnya justru command: dulu semuanya nggak
 // kehitung, itu sebab kedua angka `.listtotalpesan` kelihatan sedikit.
-function topchatCount(grupJid, senderJid) {
+function topchatCount(grupJid, senderJid, nama) {
   if (!grupJid || !senderJid) return;
+  // Simpan nama terakhir yang kelihatan — pushName cuma ikut di event pesan,
+  // nggak ada di metadata grup, jadi harus ditangkap sambil jalan.
+  if (nama) {
+    if (!topchatNama.has(grupJid)) topchatNama.set(grupJid, new Map());
+    const cur = topchatNama.get(grupJid).get(senderJid);
+    if (cur !== nama) topchatNama.get(grupJid).set(senderJid, nama);
+  }
   if (!topchatStore.has(grupJid)) topchatStore.set(grupJid, new Map());
   const tc = topchatStore.get(grupJid);
   tc.set(senderJid, (tc.get(senderJid) || 0) + 1);
@@ -430,7 +446,7 @@ module.exports = async function groupHandler(ctx) {
       // (`bare`) — satu orang cuma boleh punya satu baris. Kalau disimpan apa
       // adanya, `ctx.isCmd` yang di-resolve lewat metadata bikin satu nomor
       // terpecah jadi `628xx:12@s.whatsapp.net` dan `628xx@s.whatsapp.net`.
-      topchatCount(ctx.jid, bare(ctx.sender));
+      topchatCount(ctx.jid, bare(ctx.sender), ctx.pushName);
     }
     return false;
   }
@@ -438,7 +454,7 @@ module.exports = async function groupHandler(ctx) {
   // Command juga pesan. Blok di atas cuma jalan buat pesan non-command (guard
   // `!ctx.isCmd` di baris atas), jadi tanpa baris ini member yang cuma main
   // command nggak pernah kehitung — di grup tester justru itu aktivitas utama.
-  if (ctx.isGroup) topchatCount(ctx.jid, bare(ctx.sender));
+  if (ctx.isGroup) topchatCount(ctx.jid, bare(ctx.sender), ctx.pushName);
 
   const { command, args, reply, react, sock, client, jid, sender, botData } = ctx;
   const p = botData.prefix;
@@ -1424,19 +1440,30 @@ module.exports = async function groupHandler(ctx) {
       const sorted = [...tc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
       const mauTag = args.some(a => /^tag(?:all)?$/i.test(String(a)));
 
-      // Nama dari metadata grup; kalau tidak ketemu, tampilkan nomornya saja.
+      // Nama: metadata grup dulu, lalu store kontak zapo (displayName/pushName/username).
       const meta = await getMeta().catch(() => null);
-      const namaOrang = (num) => {
+      const namaOrang = async (num) => {
         const p = meta?.participants?.find(x => {
           const j = String(x.jid || '').split('@')[0];
           const l = String(x.lid || '').split('@')[0];
-          return j === num || l === num;
+          const n = String(x.phoneNumber || '').split('@')[0];
+          return j === num || l === num || n === num;
         });
-        return p?.notify || p?.name || num;
+        let rec = null;
+        try { rec = await client.stores?.contacts?.getByPhoneNumber?.(num) || null; } catch { /* diamkan */ }
+        if (!rec) { try { rec = await client.stores?.contacts?.getByJid?.(num + '@s.whatsapp.net') || null; } catch { /* diamkan */ } }
+        const live = topchatNama.get(jid)?.get(num);
+        const nama = live || p?.displayName || p?.name || p?.notify || p?.pushName || rec?.displayName || rec?.pushName;
+        const user = String(p?.username || rec?.username || '').replace(/^@/, '');
+        if (nama && user) return `${nama} (@${user})`;
+        if (nama) return nama;
+        if (user) return `@${user}`;
+        return num;
       };
+      const labels = mauTag ? sorted.map(([num]) => '@' + num) : await Promise.all(sorted.map(([num]) => namaOrang(num)));
 
       const list = sorted
-        .map(([ num, count ], i) => `${i + 1}. ${mauTag ? '@' + num : namaOrang(num)} — ${count} pesan`)
+        .map(([ num, count ], i) => `${i + 1}. ${labels[i]} — ${count} pesan`)
         .join('\n');
 
       // mentionsForChat nyertain bentuk LID-nya — di grup LID, tag cuma nyantol
