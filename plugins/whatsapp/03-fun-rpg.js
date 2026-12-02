@@ -563,15 +563,20 @@ async function updateMoneyDelta(botId, jid, delta) {
 }
 
 /**
- * transferMoney(botId, pengirim, penerima, nominal) — pindah uang antara dua
- * akun dalam SATU transaksi dengan mengunci kedua baris.
+ * transferMoney(botId, pengirim, penerima, nominal, potong = nominal) — pindah
+ * uang antara dua akun dalam SATU transaksi dengan mengunci kedua baris.
+ *
+ * `potong` = nominal yang didebit dari pengirim (default sama dengan `nominal`).
+ * Dipakai `.transfer` supaya pajak benar-benar dipotong: pengirim bayar
+ * `potong`, penerima dapat `nominal`, selisihnya hangus sebagai pajak.
  *
  * Urutan kunci: JID pengirim DAN penerima diurutkan leksikografis supaya
  * dua transfer berlawanan (A→B dan B→A) tidak deadlock — InnoDB lock selalu
  * dalam urutan yang sama.
  */
-async function transferMoney(botId, pengirim, penerima, nominal) {
+async function transferMoney(botId, pengirim, penerima, nominal, potong = nominal) {
   if (nominal <= 0) throw new Error('nominal harus > 0');
+  if (potong < nominal) throw new Error('potong tidak boleh < nominal');
   const [a, b] = [pengirim, penerima].sort();
   const conn = await pool.getConnection();
   try {
@@ -586,17 +591,17 @@ async function transferMoney(botId, pengirim, penerima, nominal) {
     const ke     = byJid[penerima];
     if (dari == null) { await conn.rollback(); return { ok: false, reason: 'sender_not_found' }; }
     if (ke   == null) { await conn.rollback(); return { ok: false, reason: 'target_not_found' }; }
-    if (dari < nominal) { await conn.rollback(); return { ok: false, reason: 'insufficient' }; }
+    if (dari < potong) { await conn.rollback(); return { ok: false, reason: 'insufficient' }; }
     await conn.execute(
       'UPDATE rpg_members SET money = ? WHERE bot_id = ? AND jid = ?',
-      [dari - nominal, botId, pengirim]
+      [dari - potong, botId, pengirim]
     );
     await conn.execute(
       'UPDATE rpg_members SET money = ? WHERE bot_id = ? AND jid = ?',
       [ke + nominal,   botId, penerima]
     );
     await conn.commit();
-    return { ok: true, dariBaru: dari - nominal, keBaru: ke + nominal };
+    return { ok: true, dariBaru: dari - potong, keBaru: ke + nominal };
   } catch (e) {
     try { await conn.rollback(); } catch {}
     throw e;
@@ -2673,7 +2678,7 @@ module.exports = async function funRpgHandler(ctx) {
       // transferMoney mengunci kedua row dalam satu transaksi — anti double-spend.
       let res;
       try {
-        res = await transferMoney(botId, sender, target, diterima);
+        res = await transferMoney(botId, sender, target, diterima, nominal);
       } catch (e) {
         await reply(`❌ Gagal transfer: ${rapikanError(e)}`);
         return true;
