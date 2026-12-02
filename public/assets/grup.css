@@ -256,12 +256,27 @@ body.page-ruang input.rg-num{width:110px}
   .rg-top-ttl h1{font-size:17px}
 }
 
-/* v3: kunci ukuran heading (tema situs punya aturan h1/h2/h3 global) */
+/* ---------- permintaan gabung ---------- */
+.rg-reqtools{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+body.page-ruang .rg-search-sm{height:40px;border-radius:12px}
+.rg-bulk{display:flex;gap:8px;flex-wrap:wrap}
+.rg-bulk .rg-btn{flex:1 1 150px}
+.rg-bulk .rg-btn[hidden]{display:none}
+.rg-reqlist{max-height:560px}
+.rg-foot-c{justify-content:center}
+.rg-mbtn.ok{background:var(--lime)}
+.rg-member.rg-req-row .rg-mact{flex:0 0 auto;padding-left:0}
+
+/* =====================================================================
+   v3 — desktop: kunci ukuran heading (tema situs punya aturan h1/h2/h3 global)
+   ===================================================================== */
 body.page-ruang .rg-app h1{font-family:inherit!important;font-size:20px!important;line-height:1.25!important;font-weight:800!important;letter-spacing:-.01em!important;text-transform:none!important;margin:0!important;padding:0!important}
 body.page-ruang .rg-app .rg-panel-head h2{font-family:inherit!important;font-size:17px!important;line-height:1.3!important;font-weight:800!important;letter-spacing:0!important;margin:0!important}
 body.page-ruang .rg-app .rg-dinfo h2{font-family:inherit!important;font-size:21px!important;line-height:1.25!important;font-weight:800!important;letter-spacing:-.01em!important;margin:0 0 4px!important}
 body.page-ruang .rg-app .rg-sect h3{font-family:inherit!important;font-size:12px!important;line-height:1.3!important;font-weight:800!important;letter-spacing:.08em!important;text-transform:uppercase!important;margin:0 0 12px!important}
 body.page-ruang .rg-app .rg-empty h3{font-family:inherit!important;font-size:16px!important;line-height:1.3!important;font-weight:800!important;letter-spacing:0!important;text-transform:none!important;margin:0!important}
+
+/* desktop: judul dan chip platform sebaris, tombol kembali sejajar tengah */
 @media (min-width:861px){
   .rg-top{padding:14px 22px}
   .rg-top-l{align-items:center;flex:1 1 auto}
@@ -270,8 +285,36 @@ body.page-ruang .rg-app .rg-empty h3{font-family:inherit!important;font-size:16p
   .rg-stat b{font-size:28px}
 }
 
-/* v4: titik status live di kartu "Sinkron terakhir" */
+/* v4 — status live pindah ke titik di kartu "Sinkron terakhir"; tombol Statistik menggantikan pill Live */
 body.page-ruang #st-sync::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:9px;vertical-align:middle;background:#f59e0b}
 body.page-ruang[data-live="on"] #st-sync::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.22)}
 body.page-ruang[data-live="off"] #st-sync::before{background:#FF6B6B;box-shadow:0 0 0 3px rgba(255,107,107,.22)}
 .rg-top-r a.rg-btn{gap:7px}
+
+/* =====================================================================
+   v5 — navbar Ruang disamakan dengan navbar Config/Statistik
+   (kartu putih melayang, bayangan lembut, tombol border tipis, satu baris)
+   ===================================================================== */
+body.page-ruang .rg-app .rg-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px 12px;width:100%;max-width:100%;margin:0;padding:12px 16px;background:#fff;border:1px solid rgba(21,21,21,.07);border-radius:22px;box-shadow:0 10px 28px rgba(45,38,110,.12)}
+body.page-ruang .rg-app .rg-top .rg-icbtn{width:40px;height:40px;flex:0 0 auto;border:1.5px solid #151515;box-shadow:none;background:#fff}
+body.page-ruang .rg-app .rg-top .rg-icbtn:hover{transform:none;box-shadow:none;background:#F4F3FF}
+body.page-ruang .rg-app .rg-top .rg-top-ttl{flex:1 1 auto;min-width:0;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:10px}
+body.page-ruang .rg-app .rg-top .rg-plat{flex:0 0 auto;width:36px;height:36px;padding:0;justify-content:center;border-radius:50%;border:1.5px solid #151515;background:var(--lime)}
+body.page-ruang .rg-app .rg-top .rg-plat-nm{display:none}
+body.page-ruang .rg-app .rg-top .rg-top-txt{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+body.page-ruang .rg-app .rg-top .rg-top-txt h1{font-size:17px!important;line-height:1.2!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.page-ruang .rg-app .rg-top .rg-top-sub{font-size:12px;font-weight:600;color:#6b6985;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+body.page-ruang .rg-app .rg-top .rg-botpill{flex:0 0 auto;height:30px;padding:0 12px;border:1.5px solid #151515;background:#F4F3FF;font-size:12px;font-weight:800}
+body.page-ruang .rg-app .rg-top .rg-botpill:has(.rg-dot.on){background:#E7F9EE}
+body.page-ruang .rg-app .rg-top .rg-top-r{display:flex;flex:0 0 auto;flex-wrap:nowrap;gap:8px;margin-left:auto;justify-content:flex-end}
+body.page-ruang .rg-app .rg-top .rg-btn{height:40px;padding:0 18px;border:1.5px solid #151515;box-shadow:none;background:#fff;font-size:13px}
+body.page-ruang .rg-app .rg-top .rg-btn:hover{transform:none;box-shadow:none;background:#F4F3FF}
+body.page-ruang .rg-app .rg-top .rg-btn:active{transform:none}
+
+@media (max-width:720px){
+  body.page-ruang .rg-app .rg-top{padding:10px 12px;gap:10px}
+  body.page-ruang .rg-app .rg-top .rg-top-ttl{flex:1 1 0}
+  body.page-ruang .rg-app .rg-top .rg-top-r{flex:1 1 100%;margin-left:0}
+  body.page-ruang .rg-app .rg-top .rg-top-r .rg-btn{flex:1 1 0;justify-content:center;padding:0 10px}
+  body.page-ruang .rg-app .rg-top .rg-top-txt{flex:1 1 auto}
+}

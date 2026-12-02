@@ -25,8 +25,6 @@
     meta: null,
     setting: {},
     requests: [],
-    cariReq: '',
-    reqLimit: 50,
     tab: 'umum',
     bot: { nomor: null, nama: null, status: '', online: false, dimuat: false },
     epoch: 0,            // naik tiap nomor bot berganti: hasil request lama dibuang
@@ -43,7 +41,10 @@
     simpanTimer: null,
     sedangSimpan: false,
     pertama: true,
-    plat: 'whatsapp'
+    plat: 'whatsapp',
+    cariReq: '',
+    reqLimit: 50,
+    bulkBusy: false
   };
 
   /* ---------- konfigurasi per platform ---------- */
@@ -103,7 +104,9 @@
   function terapkanPlatform() {
     var p = P();
     document.body.setAttribute('data-plat', S.plat);
-    $('plat-chip').innerHTML = svg(p.ikon, 15) + '<span>' + esc(p.nama) + '</span>';
+    $('plat-chip').innerHTML = svg(p.ikon, 18) + '<span class="rg-plat-nm">' + esc(p.nama) + '</span>';
+    $('plat-chip').title = p.nama;
+    $('plat-chip').setAttribute('aria-label', p.nama);
     $('st-nomor-lbl').textContent = p.idBot;
     $('st-ruang-sub').textContent = p.subStat;
     $('cari').placeholder = 'Cari nama ' + p.ruang + '…';
@@ -133,10 +136,10 @@
     send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
     pad: '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 12.5h4M9 10.5v4"/><path d="M15.5 11.5h.01M18 13.5h.01"/>',
     users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
     user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
-    alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
-    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'
+    alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'
   };
   function svg(n, s) {
     s = s || 18;
@@ -158,6 +161,25 @@
       if (w && w.classList) w.classList.remove('has-img');
     }
   }, true);
+
+  function waktuRel(t) {
+    t = Number(t);
+    if (!t) return '';
+    if (t < 1e12) t *= 1000;
+    var d = Math.round((Date.now() - t) / 1000);
+    if (d < 60) return 'baru saja';
+    if (d < 3600) return Math.floor(d / 60) + ' mnt lalu';
+    if (d < 86400) return Math.floor(d / 3600) + ' jam lalu';
+    if (d < 86400 * 30) return Math.floor(d / 86400) + ' hari lalu';
+    return new Date(t).toLocaleDateString('id-ID');
+  }
+  function metodeLabel(m) {
+    m = String(m || '').toLowerCase();
+    if (/link|invite/.test(m)) return 'Lewat link';
+    if (/add|tambah/.test(m)) return 'Ditambahkan anggota';
+    if (/komunitas|community|linked/.test(m)) return 'Dari komunitas';
+    return '';
+  }
 
   /* ---------- nomor HP ---------- */
   function fmtHp(d) {
@@ -263,7 +285,8 @@
     S.bot = { nomor: platBerganti ? nomor : (nomor || S.bot.nomor), nama: nama, status: st, online: online, dimuat: true };
     terapkanPlatform();
 
-    $('hdr-status').textContent = nama + (nomor ? ' · ' + tampilBot(nomor) : '') + ' · ' + (online ? 'Online' : (tunggu ? 'Menyambung' : 'Offline'));
+    $('hdr-status').textContent = online ? 'Online' : (tunggu ? 'Menyambung' : 'Offline');
+    $('hdr-sub').textContent = nama;
     $('hdr-dot').className = 'rg-dot ' + (online ? 'on' : (tunggu ? 'wait' : ''));
     document.title = 'Ruang ' + nama + ' — qwertygate';
     setLinkBot();
@@ -440,7 +463,7 @@
   function ambilDraft() {
     var d = {};
     document.querySelectorAll('#detail .rg-in').forEach(function (el) {
-      if (el.id && el.id !== 'in-cari-anggota' && el.value !== el.defaultValue) d[el.id] = el.value;
+      if (el.id && el.id.indexOf('in-cari-') !== 0 && el.value !== el.defaultValue) d[el.id] = el.value;
     });
     return d;
   }
@@ -455,9 +478,8 @@
   async function bukaGrup(jid, opt) {
     opt = opt || {};
     var ep = S.epoch, rq = ++S.reqDetail;
-    var sama = S.aktif === jid;
     if (!opt.senyap) {
-      if (!sama) { S.tab = 'umum'; S.cariReq = ''; S.reqLimit = 50; }
+      if (S.aktif !== jid) { S.tab = 'umum'; S.cariReq = ''; S.reqLimit = 50; }
       S.aktif = jid;
       gambarDaftar();
       modeDetail(true);
@@ -468,7 +490,6 @@
       if (ep !== S.epoch || rq !== S.reqDetail || S.aktif !== jid) return;
       var draft = opt.senyap ? ambilDraft() : {};
       var cari = $('in-cari-anggota') ? $('in-cari-anggota').value : '';
-      if (sama && $('in-cari-req')) S.cariReq = $('in-cari-req').value;
       S.meta = j.group || {};
       var itm = S.daftar.filter(function (g) { return g.jid === jid; })[0];
       if (itm) {
@@ -608,16 +629,12 @@
     '</div>';
 
     // --- Permintaan
-    if (f.permintaan) h += '<div class="rg-pane" data-pane="permintaan"><div class="rg-sect">' +
-      '<h3 id="req-judul">Permintaan gabung (' + S.requests.length + ')</h3>' +
-      (S.requests.length ? '<div class="rg-mtools rg-massal"><span class="rg-hint" style="margin-right:auto;font-weight:700">Aksi massal hasil filter</span>' +
-        '<button type="button" class="rg-btn rg-btn-sm" data-do="massal-setujui" id="massal-setujui">Setujui hasil (' + S.requests.length + ')</button>' +
-        '<button type="button" class="rg-btn rg-btn-sm rg-btn-danger" data-do="massal-tolak" id="massal-tolak">Tolak hasil (' + S.requests.length + ')</button></div>' : '') +
-      (S.requests.length ? '<div class="rg-mtools" style="position:relative">' +
-    '<span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);display:flex;color:var(--mut,#8b8898);pointer-events:none">' + svg('search', 15) + '</span>' +
-    '<input class="rg-in" id="in-cari-req" type="search" placeholder="Cari nomor atau nama…" autocomplete="off" value="' + esc(S.cariReq) + '" style="padding-left:34px" /></div>' : '') +
-      '<div id="daftar-req"></div>' +
-    '</div></div>';
+    if (f.permintaan) h += '<div class="rg-pane" data-pane="permintaan"><div class="rg-sect"><h3 id="req-judul">Permintaan gabung (' + S.requests.length + ')</h3>' +
+      '<div class="rg-reqtools">' +
+        '<label class="rg-search rg-search-sm">' + svg('search', 15) + '<input id="in-cari-req" class="rg-search-in" type="text" inputmode="search" placeholder="Cari nomor atau nama…" autocomplete="off" spellcheck="false" value="' + esc(S.cariReq) + '" /></label>' +
+        '<div class="rg-bulk"><button type="button" class="rg-btn rg-btn-sm" id="btn-req-setuju" data-do="setujui-semua">Setujui semua</button>' +
+        '<button type="button" class="rg-btn rg-btn-sm rg-btn-danger" id="btn-req-tolak" data-do="tolak-semua">Tolak semua</button></div>' +
+      '</div><div class="rg-members rg-reqlist" id="daftar-req"></div></div></div>';
 
     $('detail').innerHTML = h;
     isiAnggota();
@@ -673,20 +690,34 @@
   function reqTersaring() {
     var q = String(S.cariReq || '').trim().toLowerCase().replace(/^\+/, '');
     var qd = q.replace(/[\s-]/g, '');
-    var ql = /^0\d+$/.test(qd) ? '62' + qd.slice(1) : qd;
-    var arr = S.requests.slice();
+    var arr = S.requests.slice().sort(function (a, b) { return (Number(b.waktu) || 0) - (Number(a.waktu) || 0); });
     if (!q) return arr;
     return arr.filter(function (p) {
-      var hp = nomorHp(p);
-      var hp0 = hp.indexOf('62') === 0 ? '0' + hp.slice(2) : hp;
-      var kunci = (String(p.nama || '') + ' ' + hp + ' ' + hp0 + ' ' + String(p.username || '')).toLowerCase();
-      return kunci.indexOf(q) > -1 || kunci.indexOf(qd) > -1 || (!!ql && kunci.indexOf(ql) > -1);
+      var kunci = (String(p.nama || '') + ' ' + nomorHp(p) + ' ' + String(p.username || '')).toLowerCase();
+      return kunci.indexOf(qd) > -1 || kunci.indexOf(q) > -1;
     });
   }
-  function reqRow(p, i) {
-    return '<div class="rg-req"><b>' + esc(idAnggota(p)) + '</b>' +
-      '<button type="button" class="rg-btn rg-btn-sm" data-do="setujui" data-idx="' + i + '">Setujui</button>' +
-      '<button type="button" class="rg-btn rg-btn-sm rg-btn-danger" data-do="tolak" data-idx="' + i + '">Tolak</button></div>';
+  function reqRow(p) {
+    var hp = nomorHp(p);
+    var judul = p.nama || (hp ? fmtHp(hp) : (p.username ? idAnggota(p) : 'Nomor disembunyikan'));
+    var meta = [];
+    if (p.nama) meta.push(hp ? fmtHp(hp) : (p.username ? idAnggota(p) : 'Nomor disembunyikan'));
+    var mt = metodeLabel(p.metode); if (mt) meta.push(mt);
+    var wk = waktuRel(p.waktu); if (wk) meta.push(wk);
+    return '<div class="rg-member rg-req-row">' +
+      avatarHTML({ jid: p.jid, nama: p.nama || judul, avatar: p.avatar }, 'sm', true) +
+      '<div class="rg-mn"><div class="rg-mn-top"><b>' + esc(judul) + '</b></div>' + (meta.length ? '<small>' + esc(meta.join(' · ')) + '</small>' : '') + '</div>' +
+      '<div class="rg-mact"><button type="button" class="rg-mbtn ok" data-do="setujui" data-target="' + esc(p.jid) + '">Setujui</button>' +
+      '<button type="button" class="rg-mbtn del" data-do="tolak" data-target="' + esc(p.jid) + '">Tolak</button></div></div>';
+  }
+  function perbaruiBadgeReq() {
+    var tb = document.querySelector('#detail .rg-tab[data-tab="permintaan"]');
+    if (!tb) return;
+    var em = tb.querySelector('em');
+    if (S.requests.length) {
+      if (!em) { em = document.createElement('em'); tb.appendChild(em); }
+      em.textContent = S.requests.length;
+    } else if (em) em.remove();
   }
   function isiPermintaan() {
     var box = $('daftar-req');
@@ -694,17 +725,50 @@
     var semua = reqTersaring();
     var tampil = semua.slice(0, S.reqLimit);
     if ($('req-judul')) $('req-judul').textContent = 'Permintaan gabung (' + S.requests.length + ')';
-    var bSet = $('massal-setujui'), bTolak = $('massal-tolak');
-    if (bSet) bSet.textContent = 'Setujui hasil (' + semua.length + ')';
-    if (bTolak) bTolak.textContent = 'Tolak hasil (' + semua.length + ')';
-    if (bSet) bSet.disabled = !semua.length;
-    if (bTolak) bTolak.disabled = !semua.length;
-    if (!semua.length) {
-      box.innerHTML = '<div class="rg-hint">' + (S.requests.length ? 'Tidak ada permintaan yang cocok.' : 'Tidak ada permintaan gabung yang menunggu.') + '</div>';
-      return;
-    }
+    var bs = $('btn-req-setuju'), bt = $('btn-req-tolak');
+    var filter = S.cariReq.trim() ? ' hasil' : '';
+    if (bs) { bs.textContent = 'Setujui semua' + filter + ' (' + semua.length + ')'; bs.disabled = !semua.length || S.bulkBusy; bs.hidden = !S.requests.length; }
+    if (bt) { bt.textContent = 'Tolak semua' + filter + ' (' + semua.length + ')'; bt.disabled = !semua.length || S.bulkBusy; bt.hidden = !S.requests.length; }
+    perbaruiBadgeReq();
+    if (!S.requests.length) { box.innerHTML = '<div class="rg-hint">Tidak ada permintaan gabung yang menunggu.</div>'; return; }
+    if (!semua.length) { box.innerHTML = '<div class="rg-hint">Tidak ada permintaan yang cocok.</div>'; return; }
     box.innerHTML = tampil.map(reqRow).join('') +
-      (semua.length > tampil.length ? '<div class="rg-foot"><button type="button" class="rg-btn rg-btn-sm" data-do="req-lagi">Muat lebih banyak (' + (semua.length - tampil.length) + ')</button></div>' : '');
+      (semua.length > tampil.length ? '<div class="rg-foot rg-foot-c"><button type="button" class="rg-btn rg-btn-sm rg-btn-ghost" data-do="req-lagi">Muat lebih banyak (sisa ' + (semua.length - tampil.length) + ')</button></div>' : '');
+  }
+  function hapusReq(jids) {
+    S.requests = S.requests.filter(function (r) { return jids.indexOf(r.jid) < 0; });
+    isiPermintaan();
+  }
+  async function aksiMassal(nama, btn) {
+    if (S.bulkBusy || !S.aktif) return;
+    var jid = S.aktif;
+    var daftar = reqTersaring().map(function (p) { return p.jid; });
+    if (!daftar.length) return;
+    var kata = nama === 'setujui' ? 'Setujui' : 'Tolak';
+    var ket = S.cariReq.trim() ? ' (hasil pencarian)' : '';
+    if (!(await tanya(kata + ' ' + daftar.length + ' permintaan gabung' + ket + '? Aksi ini tidak bisa dibatalkan.', { ok: kata + ' semua', danger: nama === 'tolak' }))) return;
+    S.bulkBusy = true;
+    isiPermintaan();
+    var ok = 0, UKURAN = 50;
+    try {
+      for (var i = 0; i < daftar.length; i += UKURAN) {
+        if (S.aktif !== jid) break;
+        var bagian = daftar.slice(i, i + UKURAN);
+        await api(API + '/' + ENC(jid) + '/aksi', { method: 'POST', body: JSON.stringify({ aksi: nama, peserta: bagian }) });
+        ok += bagian.length;
+        hapusReq(bagian);
+        if (daftar.length > UKURAN) toast(kata + ': ' + ok + ' / ' + daftar.length);
+        if (i + UKURAN < daftar.length) await new Promise(function (r) { setTimeout(r, 700); });
+      }
+      toast(kata + ' selesai: ' + ok + ' permintaan');
+    } catch (e) {
+      toast('Berhenti di ' + ok + ' / ' + daftar.length + ': ' + e.message, true);
+      if (isStale(e) || isGateway(e)) muatDaftar({ senyap: true, paksa: true });
+    } finally {
+      S.bulkBusy = false;
+      isiPermintaan();
+      setTimeout(function () { if (S.aktif === jid) bukaGrup(jid, { senyap: true }); }, 900);
+    }
   }
 
   /* ---------- aksi ---------- */
@@ -722,7 +786,7 @@
       } else {
         toast(opts.sukses || 'Berhasil');
       }
-      if (payload.aksi !== 'undang' && payload.aksi !== 'keluar') {
+      if (payload.aksi !== 'undang' && payload.aksi !== 'keluar' && !opts.tanpaRefresh) {
         setTimeout(function () { if (S.aktif === jid) bukaGrup(jid, { senyap: true }); }, 700);
       }
       return j;
@@ -756,23 +820,6 @@
       S.sedangSimpan = false;
       if (Object.keys(S.antrian).length) setTimeout(flush, 800);
     }
-  }
-
-  async function aksiMassal(aksiNama, arr) {
-    var batch = 100, sukses = 0, gagal = 0, total = arr.length;
-    for (var i = 0; i < total; i += batch) {
-      var jids = arr.slice(i, i + batch).map(function (p) { return p.jid; });
-      try {
-        var r = await api(API + '/' + ENC(S.aktif) + '/aksi', { method: 'POST', body: JSON.stringify({ aksi: aksiNama, peserta: jids }) });
-        sukses += Number(r && r.jumlah != null ? r.jumlah : jids.length);
-        gagal += Number(r && r.gagal != null ? r.gagal : 0);
-      } catch (e) {
-        gagal += jids.length;
-      }
-      if (i + batch < total) await new Promise(function (r) { setTimeout(r, 700); });
-    }
-    toast((aksiNama === 'setujui' ? 'Disetujui ' : 'Ditolak ') + sukses + ' permintaan' + (gagal ? ', ' + gagal + ' gagal' : ''), gagal > 0);
-    await bukaGrup(S.aktif, { senyap: true });
   }
 
   async function lakukan(nama, el) {
@@ -812,18 +859,15 @@
         if (!(await tanya('Keluarkan ' + idDariJid(jidTarget) + ' dari ruang?', { ok: 'Keluarkan', danger: true }))) return;
         return aksi({ aksi: 'kick', peserta: [jidTarget] }, { btn: el, sukses: 'Anggota dikeluarkan' });
       case 'setujui': case 'tolak': {
-        var p = reqTersaring()[Number(el.dataset.idx)];
-        if (!p) return;
-        return aksi({ aksi: nama, peserta: [p.jid] }, { btn: el, sukses: nama === 'setujui' ? 'Permintaan disetujui' : 'Permintaan ditolak' });
+        var tj = el.dataset.target;
+        if (!tj || S.bulkBusy) return;
+        var hs = await aksi({ aksi: nama, peserta: [tj] }, { btn: el, tanpaRefresh: true, sukses: nama === 'setujui' ? 'Permintaan disetujui' : 'Permintaan ditolak' });
+        if (hs) hapusReq([tj]);
+        return;
       }
       case 'req-lagi': S.reqLimit += 50; return isiPermintaan();
-      case 'massal-setujui': case 'massal-tolak': {
-        var arr = reqTersaring();
-        if (!arr.length) return toast('Tidak ada hasil filter', true);
-        var setuju = nama === 'massal-setujui';
-        if (!(await tanya((setuju ? 'Setujui' : 'Tolak') + ' ' + arr.length + ' permintaan hasil filter?', { ok: setuju ? 'Ya, setujui semua' : 'Ya, tolak semua', danger: !setuju }))) return;
-        return aksiMassal(setuju ? 'setujui' : 'tolak', arr);
-      }
+      case 'setujui-semua': return aksiMassal('setujui', el);
+      case 'tolak-semua': return aksiMassal('tolak', el);
       case 'simpan-teks': {
         var isi = {
           welcome_msg: v('in-welcome'), bye_msg: v('in-bye'),
@@ -903,7 +947,7 @@
       if (!document.hidden && S.bot.online && S.gagalBerturut === 0) muatDaftar({ senyap: true });
     }, POLL_LIST);
     setInterval(function () {
-      if (!document.hidden && S.aktif && S.bot.online && !sedangMengetik()) bukaGrup(S.aktif, { senyap: true });
+      if (!document.hidden && S.aktif && S.bot.online && !sedangMengetik() && !S.bulkBusy) bukaGrup(S.aktif, { senyap: true });
     }, POLL_DETAIL);
     setInterval(gambarStat, 5000);
     document.addEventListener('visibilitychange', function () {
