@@ -199,8 +199,12 @@
     if (S.bot.dimuat && !S.bot.online) { s = 'off'; t = 'Bot offline'; }
     else if (S.bot.online && S.gagalBerturut === 0 && S.sync) { s = 'on'; t = S.wsOk ? 'Live' : 'Auto-sync'; }
     else if (S.gagalBerturut > 0) { s = 'off'; t = 'Terputus'; }
-    $('live-pill').setAttribute('data-s', s);
-    $('live-txt').textContent = t;
+    document.body.setAttribute('data-live', s);
+    var sub = $('st-sync-sub');
+    if (sub) {
+      sub.textContent = s === 'on' ? (S.wsOk ? 'live, update otomatis' : 'auto-sync tiap 45 detik')
+        : (s === 'off' ? (S.bot.dimuat && !S.bot.online ? 'bot offline' : 'terputus, mencoba lagi') : 'menyambung…');
+    }
   }
 
   function banner(tipe, teks, tombol) {
@@ -232,6 +236,7 @@
     var id = ENC(botId);
     $('back-link').href = '/bot/' + id;
     $('btn-config').href = '/config/' + id;
+    $('btn-stats').href = '/bot/' + id;
   }
 
   async function muatBot() {

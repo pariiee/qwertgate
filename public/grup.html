@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Manajemen Ruang — qwertygate</title>
 <!-- @include head.html -->
-<link rel="stylesheet" href="/assets/grup.css?v=2" />
+<link rel="stylesheet" href="/assets/grup.css?v=3" />
 </head>
 <body class="page-dashboard page-bot page-ruang"><div class="rg-app">
 
@@ -21,7 +21,7 @@
   </div>
   <div class="rg-top-r">
     <span class="rg-botpill"><i class="rg-dot" id="hdr-dot"></i><span id="hdr-status">memuat…</span></span>
-    <span class="rg-live" id="live-pill" data-s="wait"><i></i><span id="live-txt">Menyambung</span></span>
+    <a class="rg-btn rg-btn-sm rg-btn-ghost" id="btn-stats"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Statistik</a>
     <a class="rg-btn rg-btn-sm rg-btn-ghost" id="btn-config">Config Bot</a>
   </div>
 </header>
@@ -48,7 +48,7 @@
     <div class="rg-stat">
       <span class="k">Sinkron terakhir</span>
       <b class="rg-stat-sm" id="st-sync">—</b>
-      <small>diperbarui otomatis dari platform</small>
+      <small id="st-sync-sub">diperbarui otomatis dari platform</small>
     </div>
   </section>
 
@@ -74,6 +74,6 @@
 </main>
 
 </div>
-<script src="/js/grup.js?v=2"></script>
+<script src="/js/grup.js?v=3"></script>
 </body>
 </html>
