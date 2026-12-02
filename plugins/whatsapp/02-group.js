@@ -37,7 +37,7 @@ async function fetchImageBuffer(url) {
 const absenStore      = new Map(); // groupJid -> { title, members: Set<jid> }
 const afkStore        = new Map(); // jid -> { reason, since }
 const topchatStore    = new Map(); // groupJid -> Map<jid, count>
-const topchatCd       = new Map(); // groupJid -> ts panggilan .topchat terakhir (anti-spam)
+const topchatKuota    = new Map(); // "<nomor>|<YYYY-MM-DD>" -> jumlah .topchat hari ini (limit 3/hari)
 const topchatNama     = new Map(); // groupJid -> Map<num, pushName> (nama nempel waktu pesan masuk)
 const msgStore        = new Map(); // remoteJid|id -> event (untuk antidelete)
 const fs              = require('fs');
@@ -1429,19 +1429,25 @@ module.exports = async function groupHandler(ctx) {
 
     // ── topchat ───────────────────────────────────────────────────────────────
     case 'topchat': {
-      // Anti-spam: cooldown per grup + default tanpa tag (tag hanya kalau `.top tag`).
-      const TOP_CD_MS = 60000;
-      const sisaCd = Math.ceil((TOP_CD_MS - (Date.now() - (topchatCd.get(jid) || 0))) / 1000);
-      if (sisaCd > 0) { await reply(`⏳ Baru saja dipanggil. Coba lagi dalam ${sisaCd} detik.`); return true; }
+      // Limit 3x sehari per user (tanggal pakai WIB, biar reset-nya jam 00:00 WIB).
+      const hariIni = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+      const kunciKuota = `${bare(ctx.sender)}|${hariIni}`;
+      const sudahPakai = topchatKuota.get(kunciKuota) || 0;
+      if (sudahPakai >= 3) { await reply('⏳ Limit `.topchat` habis: maksimal 3x sehari per orang. Coba lagi besok ya.'); return true; }
 
       const tc = topchatStore.get(jid);
       if (!tc || tc.size === 0) { await reply('Belum ada data chat'); return true; }
 
       const sorted = [...tc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-      const mauTag = args.some(a => /^tag(?:all)?$/i.test(String(a)));
+      const mauTag = true; // selalu mention
+
+      topchatKuota.set(kunciKuota, sudahPakai + 1);
+      if (topchatKuota.size > 2000) {
+        for (const k of topchatKuota.keys()) if (!k.endsWith(hariIni)) topchatKuota.delete(k);
+      }
 
       // Nama: metadata grup dulu, lalu store kontak zapo (displayName/pushName/username).
-      const meta = await getMeta().catch(() => null);
+      const meta = mauTag ? null : await getMeta().catch(() => null);
       const namaOrang = async (num) => {
         const p = meta?.participants?.find(x => {
           const j = String(x.jid || '').split('@')[0];
@@ -1471,9 +1477,8 @@ module.exports = async function groupHandler(ctx) {
       await client.message.send(jid, {
         type: 'text',
         text: `🏆 *Top Chat*\n\n${list}`,
-        ...(mauTag ? { mentions: mentionsForChat(jid, sorted.map(([num]) => toPn(num))) } : {}),
+        mentions: mentionsForChat(jid, sorted.map(([num]) => toPn(num))),
       });
-      topchatCd.set(jid, Date.now());
       return true;
     }
 
