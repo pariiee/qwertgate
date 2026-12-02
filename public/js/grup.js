@@ -605,6 +605,9 @@
     // --- Permintaan
     if (f.permintaan) h += '<div class="rg-pane" data-pane="permintaan"><div class="rg-sect">' +
       '<h3 id="req-judul">Permintaan gabung (' + S.requests.length + ')</h3>' +
+      (S.requests.length ? '<div class="rg-mtools rg-massal"><span class="rg-hint" style="margin-right:auto;font-weight:700">Aksi massal hasil filter</span>' +
+        '<button type="button" class="rg-btn rg-btn-sm" data-do="massal-setujui" id="massal-setujui">Setujui hasil (' + S.requests.length + ')</button>' +
+        '<button type="button" class="rg-btn rg-btn-sm rg-btn-danger" data-do="massal-tolak" id="massal-tolak">Tolak hasil (' + S.requests.length + ')</button></div>' : '') +
       (S.requests.length ? '<div class="rg-mtools" style="position:relative">' +
     '<span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);display:flex;color:var(--mut,#8b8898);pointer-events:none">' + svg('search', 15) + '</span>' +
     '<input class="rg-in" id="in-cari-req" type="search" placeholder="Cari nomor atau nama…" autocomplete="off" value="' + esc(S.cariReq) + '" style="padding-left:34px" /></div>' : '') +
@@ -686,6 +689,11 @@
     var semua = reqTersaring();
     var tampil = semua.slice(0, S.reqLimit);
     if ($('req-judul')) $('req-judul').textContent = 'Permintaan gabung (' + S.requests.length + ')';
+    var bSet = $('massal-setujui'), bTolak = $('massal-tolak');
+    if (bSet) bSet.textContent = 'Setujui hasil (' + semua.length + ')';
+    if (bTolak) bTolak.textContent = 'Tolak hasil (' + semua.length + ')';
+    if (bSet) bSet.disabled = !semua.length;
+    if (bTolak) bTolak.disabled = !semua.length;
     if (!semua.length) {
       box.innerHTML = '<div class="rg-hint">' + (S.requests.length ? 'Tidak ada permintaan yang cocok.' : 'Tidak ada permintaan gabung yang menunggu.') + '</div>';
       return;
@@ -745,6 +753,23 @@
     }
   }
 
+  async function aksiMassal(aksiNama, arr) {
+    var batch = 100, sukses = 0, gagal = 0, total = arr.length;
+    for (var i = 0; i < total; i += batch) {
+      var jids = arr.slice(i, i + batch).map(function (p) { return p.jid; });
+      try {
+        var r = await api(API + '/' + ENC(S.aktif) + '/aksi', { method: 'POST', body: JSON.stringify({ aksi: aksiNama, peserta: jids }) });
+        sukses += Number(r && r.jumlah != null ? r.jumlah : jids.length);
+        gagal += Number(r && r.gagal != null ? r.gagal : 0);
+      } catch (e) {
+        gagal += jids.length;
+      }
+      if (i + batch < total) await new Promise(function (r) { setTimeout(r, 700); });
+    }
+    toast((aksiNama === 'setujui' ? 'Disetujui ' : 'Ditolak ') + sukses + ' permintaan' + (gagal ? ', ' + gagal + ' gagal' : ''), gagal > 0);
+    await bukaGrup(S.aktif, { senyap: true });
+  }
+
   async function lakukan(nama, el) {
     var v = function (id) { return $(id) ? $(id).value : ''; };
     var jidTarget = el && el.dataset.target;
@@ -787,6 +812,13 @@
         return aksi({ aksi: nama, peserta: [p.jid] }, { btn: el, sukses: nama === 'setujui' ? 'Permintaan disetujui' : 'Permintaan ditolak' });
       }
       case 'req-lagi': S.reqLimit += 50; return isiPermintaan();
+      case 'massal-setujui': case 'massal-tolak': {
+        var arr = reqTersaring();
+        if (!arr.length) return toast('Tidak ada hasil filter', true);
+        var setuju = nama === 'massal-setujui';
+        if (!(await tanya((setuju ? 'Setujui' : 'Tolak') + ' ' + arr.length + ' permintaan hasil filter?', { ok: setuju ? 'Ya, setujui semua' : 'Ya, tolak semua', danger: !setuju }))) return;
+        return aksiMassal(setuju ? 'setujui' : 'tolak', arr);
+      }
       case 'simpan-teks': {
         var isi = {
           welcome_msg: v('in-welcome'), bye_msg: v('in-bye'),

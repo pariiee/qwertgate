@@ -22,7 +22,7 @@
   <select class="inp" id="bot-pick" title="Pindah bot" style="max-width:190px"></select>
     <div class="top-actions">
       <a class="btn btn-outline" id="btn-stats">Statistik</a>
-      <a class="btn btn-outline" id="btn-export" download>Export</a>
+      <a class="btn btn-outline" id="nav-ruang" hidden>Ruang</a>
       <button class="btn btn-danger" id="btn-del">Hapus Bot</button>
     </div>
 </header>
@@ -103,6 +103,10 @@
       <div id="pair-box" style="display:none;flex-direction:column;align-items:center;gap:6px;width:100%">
         <div class="pair-code-display" id="pair-code">——————</div>
         <div class="pair-timer-badge" id="pair-timer"></div>
+        <button type="button" class="copy-pair" id="btn-copy-pair">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Salin kode
+        </button>
       </div>
       <div class="qr-instructions" style="margin-top:10px">
         Masukkan kode ini di WhatsApp &rarr; <b>Perangkat Tertaut</b> &rarr; <b>Tautkan dengan nomor telepon</b>
@@ -152,7 +156,7 @@
   </div>
 </div>
 
-<script src="/js/config.js?v=5.1" defer></script>
+<script src="/js/config.js?v=5.2" defer></script>
 </div>
 </body>
 </html>

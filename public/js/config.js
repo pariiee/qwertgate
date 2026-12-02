@@ -58,6 +58,8 @@
     document.getElementById('hdr-icon').innerHTML = platIcon(b.platform, 18);
     const btnStats = document.getElementById('btn-stats');
     if (btnStats) btnStats.href = '/bot/' + botHref(b);
+    const navRuang = document.getElementById('nav-ruang');
+    if (navRuang) navRuang.href = '/ruang/' + botHref(b);
     // Helper tampil/sembunyi tombol & panel
     const toggleEl = (el, show, disp = 'inline-flex') => {
       if (!el) return;
@@ -67,6 +69,7 @@
 
     // 1. WhatsApp Controls & Panels
     const isWa = (b.platform === 'whatsapp');
+    toggleEl(navRuang, isWa);
     toggleEl(document.getElementById('btn-clear-session'), isWa);
 
     const btnOpenWa = document.getElementById('btn-open-wa');
@@ -306,7 +309,7 @@
   // ── QR / pairing Modal Popup ───────────────────────────────────────────────
   function showQr(qr) {
     const ov = document.getElementById('qr-overlay');
-    if (ov) ov.style.display = 'flex';
+    if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
     const mQr = document.getElementById('mode-qr');
     const mPair = document.getElementById('mode-pairing');
     if (mQr) mQr.style.display = 'flex';
@@ -324,7 +327,7 @@
 
   function showPairing(code, ttlMs) {
     const ov = document.getElementById('qr-overlay');
-    if (ov) ov.style.display = 'flex';
+    if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
     const mQr = document.getElementById('mode-qr');
     const mPair = document.getElementById('mode-pairing');
     if (mQr) mQr.style.display = 'none';
@@ -336,7 +339,7 @@
     if (waitEl) waitEl.style.display = 'none';
     if (boxEl) boxEl.style.display = 'flex';
     if (codeEl) codeEl.textContent = code;
-    startPairCountdown(ttlMs || 20000);
+    startPairCountdown(ttlMs || 60000);
   }
 
   function startPairCountdown(ttlMs) {
@@ -348,7 +351,7 @@
         clearInterval(startPairCountdown._t);
         const codeEl = document.getElementById('pair-code');
         if (codeEl) codeEl.textContent = '——————';
-        if (el) el.textContent = 'Kode kadaluarsa — meminta kode baru...';
+        if (el) el.textContent = 'Kode kadaluarsa — klik Mulai lalu Pairing Code lagi.';
         return;
       }
       if (el) el.textContent = 'Kode berlaku ' + left + ' detik lagi';
@@ -361,7 +364,7 @@
   function dismissQr() {
     clearInterval(startPairCountdown._t);
     const ov = document.getElementById('qr-overlay');
-    if (ov) ov.style.display = 'none';
+    if (ov) { ov.style.display = 'none'; ov.classList.remove('show'); }
     const mQr = document.getElementById('mode-qr');
     const mPair = document.getElementById('mode-pairing');
     if (mQr) mQr.style.display = 'none';
@@ -394,7 +397,7 @@
       return;
     }
     const ov = document.getElementById('qr-overlay');
-    if (ov) ov.style.display = 'flex';
+    if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
     const mQr = document.getElementById('mode-qr');
     const mPair = document.getElementById('mode-pairing');
 
@@ -567,11 +570,26 @@
     else alert(d.message);
   }
 
+  const btnCopyPair = document.getElementById('btn-copy-pair');
+  if (btnCopyPair) btnCopyPair.onclick = async () => {
+    const codeEl = document.getElementById('pair-code');
+    const kode = ((codeEl && codeEl.textContent) || '').replace(/[^0-9A-Za-z]/g, '');
+    if (!kode || /^[—-]+$/.test(kode)) { ctrlMsg('Kode belum tersedia', 'error'); return; }
+    try {
+      await navigator.clipboard.writeText(kode);
+      const lama = btnCopyPair.innerHTML;
+      btnCopyPair.textContent = 'Tersalin!';
+      setTimeout(() => { btnCopyPair.innerHTML = lama; }, 1500);
+    } catch (e) {
+      ctrlMsg('Gagal menyalin. Salin manual: ' + kode, 'error');
+    }
+  };
   document.getElementById('del-overlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeDel(); });
   document.getElementById('start-overlay').addEventListener('click', e => { if (e.target === e.currentTarget) document.getElementById('start-overlay').classList.remove('show'); });
 
   // Export: atribut `download` bawaan browser — nggak perlu JS ngunduh manual.
-  document.getElementById('btn-export').href = '/api/bots/' + botId + '/config';
+  const btnExport = document.getElementById('btn-export');
+  if (btnExport) btnExport.href = '/api/bots/' + botId + '/config';
   document.getElementById('btn-export2').onclick = () => { location.href = '/api/bots/' + botId + '/config'; };
   document.getElementById('cfg-file').onchange = (e) => {
     const f = e.target.files[0];

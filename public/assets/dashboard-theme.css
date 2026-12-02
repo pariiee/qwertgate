@@ -4051,9 +4051,9 @@ body.page-bot-config #terminal .term-hint { color: #64748B !important; }
 
 .modal.qr-modal .pair-code-display {
   font-family: 'Consolas', 'Courier New', monospace !important;
-  font-size: 32px !important;
+  font-size: clamp(24px, 8vw, 34px) !important;
   font-weight: 800 !important;
-  letter-spacing: 5px !important;
+  letter-spacing: clamp(2px, 1.4vw, 5px) !important;
   color: #151515 !important;
   background: #D8FF7A !important;
   border: 2px solid #151515 !important;
@@ -4062,6 +4062,28 @@ body.page-bot-config #terminal .term-hint { color: #64748B !important; }
   box-shadow: 3px 3px 0px #151515 !important;
   user-select: all !important;
   margin-top: 6px !important;
+}
+
+.modal.qr-modal .copy-pair {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  margin-top: 8px !important;
+  padding: 8px 16px !important;
+  border: 2px solid #151515 !important;
+  border-radius: 999px !important;
+  background: #FFFFFF !important;
+  color: #151515 !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  cursor: pointer !important;
+  box-shadow: 2px 2px 0 #151515 !important;
+}
+
+.modal.qr-modal .copy-pair:hover {
+  background: #F3F0FF !important;
+  transform: translate(-1px, -1px) !important;
+  box-shadow: 3px 3px 0 #151515 !important;
 }
 
 .modal.qr-modal .pair-timer-badge {
