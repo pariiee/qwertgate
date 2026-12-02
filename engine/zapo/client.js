@@ -722,12 +722,19 @@ function createClient({ client, botJid = null, logger = console } = {}) {
       const g = grupKey(jid);
       const res = await need('client.group.queryMembershipApprovalRequests', client.group?.queryMembershipApprovalRequests)(g);
       return (Array.isArray(res) ? res : []).map((req) => {
-        const mentah = String(req?.requestorPhone || req?.requestor || req?.jid || '');
+        const jid = String(req?.jid || req?.id || '');
+        const pnMentah = String(req?.requestorPhone || '');
+        const pn = pnMentah && !/@lid$/i.test(pnMentah) ? pnMentah : '';
+        const nomor = pn ? pn.split('@')[0].split(':')[0].replace(/\D/g, '') : '';
+        const detik = Number(req?.requestTime || 0);
         return {
-          jid: req?.jid,
-          nomor: mentah.split('@')[0].split(':')[0].replace(/\D/g, ''),
-          nama: req?.requestorUsername || '',
-          waktu: Number(req?.requestTime || 0),
+          jid,
+          nomor: nomor || null,
+          phone: nomor || null,
+          nama: req?.requestorUsername || null,
+          waktu: detik > 1e12 ? Math.floor(detik / 1000) : (detik || null),
+          metode: req?.requestMethod || req?.request_method || null,
+          requestorPhone: pn || null,
         };
       }).filter((req) => req.jid);
     },

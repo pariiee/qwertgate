@@ -307,24 +307,121 @@ async function invalidateGroups(botId, options = {}) {
 }
 
 function requestKey(botId, jid) { return `${botId}:${jid}`; }
+
+let tabelTelegramSiap = null;
+function pastikanTabelTelegram() {
+  if (!tabelTelegramSiap) {
+    tabelTelegramSiap = pool.execute(`
+      CREATE TABLE IF NOT EXISTS telegram_join_requests (
+        bot_id INT NOT NULL,
+        chat_id VARCHAR(32) NOT NULL,
+        user_id VARCHAR(32) NOT NULL,
+        username VARCHAR(255) DEFAULT NULL,
+        nama VARCHAR(255) DEFAULT NULL,
+        waktu BIGINT DEFAULT NULL,
+        PRIMARY KEY (bot_id, chat_id, user_id),
+        KEY idx_waktu (bot_id, chat_id, waktu)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `).catch((error) => {
+      tabelTelegramSiap = null;
+      console.error('[telegram] gagal menyiapkan tabel join request:', error.message);
+    });
+  }
+  return tabelTelegramSiap;
+}
+
+function simpanTelegramRequest(botId, jid, data) {
+  pastikanTabelTelegram().then(() => pool.execute(
+    `INSERT INTO telegram_join_requests (bot_id, chat_id, user_id, username, nama, waktu)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE username=VALUES(username), nama=VALUES(nama), waktu=VALUES(waktu)`,
+    [botId, String(jid), data.jid, data.username, data.nama, data.waktu]
+  )).catch((error) => console.error('[telegram] gagal menyimpan join request:', error.message));
+}
+
 function recordTelegramRequest(botId, jid, request) {
   const user = request?.user || request?.from || request || {};
   if (!user.id) return;
+  const nama = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || String(user.id);
+  const waktuMentah = Number(request?.date || request?.waktu || 0);
+  const waktu = waktuMentah > 1e12 ? Math.floor(waktuMentah / 1000) : (waktuMentah || Math.floor(Date.now() / 1000));
+  const data = {
+    jid: String(user.id), phone: null, lid: false, nomor: null,
+    nama, username: user.username || null, waktu, metode: 'join_request',
+  };
   const key = requestKey(botId, jid);
   if (!telegramRequests.has(key)) telegramRequests.set(key, new Map());
-  telegramRequests.get(key).set(String(user.id), {
-    jid: String(user.id), nomor: String(user.id),
-    nama: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || String(user.id),
-    username: user.username || null,
-  });
+  telegramRequests.get(key).set(data.jid, data);
+  simpanTelegramRequest(botId, jid, data);
 }
+
 function listTelegramRequests(botId, jid) {
   return [...(telegramRequests.get(requestKey(botId, jid))?.values() || [])];
 }
-function removeTelegramRequest(botId, jid, userId) {
+
+async function listTelegramRequestsAsync(botId, jid) {
+  const hasil = new Map();
+  try {
+    await pastikanTabelTelegram();
+    const [rows] = await pool.execute(
+      `SELECT user_id, username, nama, waktu FROM telegram_join_requests
+       WHERE bot_id=? AND chat_id=? ORDER BY waktu DESC`,
+      [botId, String(jid)]
+    );
+    for (const row of rows) {
+      hasil.set(String(row.user_id), {
+        jid: String(row.user_id), phone: null, lid: false, nomor: null,
+        nama: row.nama || row.username || String(row.user_id),
+        username: row.username || null,
+        waktu: row.waktu ? Number(row.waktu) : null,
+        metode: 'join_request',
+      });
+    }
+  } catch (error) {
+    console.error('[telegram] gagal membaca join request:', error.message);
+  }
+  for (const item of listTelegramRequests(botId, jid)) hasil.set(String(item.jid), item);
+  return [...hasil.values()];
+}
+
+function hapusDariMemori(botId, jid, userId) {
   const key = requestKey(botId, jid);
   telegramRequests.get(key)?.delete(String(userId));
   if (telegramRequests.get(key)?.size === 0) telegramRequests.delete(key);
+}
+
+function removeTelegramRequest(botId, jid, userId) {
+  hapusDariMemori(botId, jid, userId);
+  removeTelegramRequestAsync(botId, jid, userId).catch(() => {});
+}
+
+async function removeTelegramRequestAsync(botId, jid, userId) {
+  hapusDariMemori(botId, jid, userId);
+  await pastikanTabelTelegram();
+  await pool.execute(
+    'DELETE FROM telegram_join_requests WHERE bot_id=? AND chat_id=? AND user_id=?',
+    [botId, String(jid), String(userId)]
+  );
+}
+
+async function hydrateTelegramRequests() {
+  try {
+    await pastikanTabelTelegram();
+    const [rows] = await pool.execute('SELECT bot_id, chat_id, user_id, username, nama, waktu FROM telegram_join_requests');
+    for (const row of rows) {
+      const key = requestKey(row.bot_id, row.chat_id);
+      if (!telegramRequests.has(key)) telegramRequests.set(key, new Map());
+      telegramRequests.get(key).set(String(row.user_id), {
+        jid: String(row.user_id), phone: null, lid: false, nomor: null,
+        nama: row.nama || row.username || String(row.user_id),
+        username: row.username || null,
+        waktu: row.waktu ? Number(row.waktu) : null,
+        metode: 'join_request',
+      });
+    }
+  } catch (error) {
+    console.error('[telegram] gagal memuat join request:', error.message);
+  }
 }
 
 async function syncOnConnect(bot, options = {}) {
@@ -364,7 +461,10 @@ async function requireMember(bot, jid, options = {}) {
 
 module.exports = {
   refreshGroups, requireMember, invalidateGroups, syncOnConnect, scheduleSync,
-  recordTelegramRequest, listTelegramRequests, removeTelegramRequest,
+  recordTelegramRequest, listTelegramRequests, listTelegramRequestsAsync,
+  removeTelegramRequest, removeTelegramRequestAsync, hydrateTelegramRequests,
   setWsBroadcast, identityFor, clientFor, assertClientReady, cacheError, CACHE_DIR, COOLDOWN_MS,
   avatarFor, getGroupAvatarUrl,
 };
+
+pastikanTabelTelegram().then(hydrateTelegramRequests).catch(() => {});

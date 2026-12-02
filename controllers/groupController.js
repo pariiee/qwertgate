@@ -87,6 +87,92 @@ async function rapikanPesertaWA(client, p, botDigits) {
   };
 }
 
+const REQUEST_CACHE_TTL = 20_000;
+const LID_PHONE_TTL = 6 * 3600e3;
+const requestCache = new Map();
+const lidPhoneCache = new Map();
+
+function kunciRequest(botId, jid) { return `${botId}:${jid}`; }
+
+function nomorDariRequest(bot, r) {
+  const id = String(r?.jid || r?.id || '');
+  const kandidat = r?.phone || r?.requestorPhone || r?.phone_number || r?.phoneNumber || r?.pn || '';
+  let nomor = kandidat && !/@lid$/i.test(String(kandidat)) ? digitsOf(kandidat) : '';
+  if (!nomor && /@s\.whatsapp\.net$/i.test(id)) nomor = digitsOf(id);
+  if (nomor && /@lid$/i.test(id) && nomor === digitsOf(id)) nomor = '';
+  if (nomor) lidPhoneCache.set(`${bot.id}:${id}`, { nomor, at: Date.now() });
+  return nomor || null;
+}
+
+function mapRequestWhatsapp(bot, r) {
+  const id = String(r?.jid || r?.id || '');
+  const cache = lidPhoneCache.get(`${bot.id}:${id}`);
+  const nomor = nomorDariRequest(bot, r)
+    || (cache && Date.now() - cache.at < LID_PHONE_TTL ? cache.nomor : null);
+  const waktuMentah = Number(r?.waktu ?? r?.requestTime ?? r?.request_time ?? 0);
+  const waktu = waktuMentah > 1e12 ? Math.floor(waktuMentah / 1000) : (waktuMentah || null);
+  return {
+    jid: id,
+    phone: nomor || null,
+    lid: /@lid$/i.test(id) && !nomor,
+    nama: r?.nama || r?.name || r?.notify || r?.pushName || null,
+    username: r?.username || r?.requestorUsername || null,
+    waktu,
+    metode: r?.metode || r?.requestMethod || r?.request_method || null,
+    nomor: nomor || null,
+  };
+}
+
+async function mapRequestListWhatsapp(bot, rows, limit = 20) {
+  const list = Array.isArray(rows) ? rows : [];
+  const out = new Array(list.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, async () => {
+    while (i < list.length) {
+      const k = i++;
+      out[k] = mapRequestWhatsapp(bot, list[k]);
+    }
+  }));
+  return out.filter(item => /^\d{5,25}@(s\.whatsapp\.net|lid)$/i.test(item.jid));
+}
+
+function cacheRequest(botId, jid, items) {
+  requestCache.set(kunciRequest(botId, jid), { items, at: Date.now() });
+}
+
+function bacaCacheRequest(botId, jid) {
+  const hit = requestCache.get(kunciRequest(botId, jid));
+  if (!hit) return null;
+  if (Date.now() - hit.at >= REQUEST_CACHE_TTL) {
+    requestCache.delete(kunciRequest(botId, jid));
+    return null;
+  }
+  return hit.items;
+}
+
+function lupakanRequest(botId, jid, jids) {
+  const key = kunciRequest(botId, jid);
+  const hit = requestCache.get(key);
+  if (!hit) return;
+  const buang = new Set((Array.isArray(jids) ? jids : []).map(String));
+  hit.items = hit.items.filter(item => !buang.has(String(item.jid)));
+  hit.at = Date.now();
+}
+
+async function botAdminWhatsapp(client, jid, botNumber) {
+  let meta;
+  try { meta = await client.group.queryGroupMetadata(jid); }
+  catch { throw directory.cacheError('WhatsApp sedang offline atau reconnect. Coba lagi setelah status connected.', 503); }
+  const botDigit = digitsOf(botNumber);
+  for (const p of Array.isArray(meta?.participants) ? meta.participants : []) {
+    const id = String(p?.jid || p?.id || '');
+    const phone = p?.phoneNumber ? digitsOf(p.phoneNumber) : (/@s\.whatsapp\.net$/i.test(id) ? digitsOf(id) : '');
+    if (!phone || phone !== botDigit) continue;
+    return Boolean(p.isSuperAdmin || p.isAdmin || ['admin', 'superadmin'].includes(String(p.admin || '').toLowerCase()));
+  }
+  return false;
+}
+
 async function ringkasMeta(meta, options = {}) {
   const client = options.client;
   const botDigits = new Set(String(options.botNumber || '').replace(/\D/g, '') ? [String(options.botNumber).replace(/\D/g, '')] : []);
@@ -220,7 +306,12 @@ async function detailGroup(req, res) {
       group = await ringkasMeta(meta, { client, botId: bot.id, botNumber: bot.bot_number });
       if (client.group.queryMembershipApprovalRequests) {
         const rows = await client.group.queryMembershipApprovalRequests(jid).catch(() => []);
-        if (Array.isArray(rows)) requests = rows.map(x => ({ jid: x.jid || x.id, nomor: String(x.jid || x.id || '').split('@')[0] }));
+        const cached = bacaCacheRequest(bot.id, jid);
+        if (cached) requests = cached;
+        else {
+          requests = await mapRequestListWhatsapp(bot, Array.isArray(rows) ? rows : []);
+          cacheRequest(bot.id, jid, requests);
+        }
       }
       if (client.group.queryInviteCode) {
         const code = await client.group.queryInviteCode(jid).catch(() => null);
@@ -234,7 +325,8 @@ async function detailGroup(req, res) {
       ]);
       group = ringkasTelegram(chat, admins, jumlah, me);
       group.avatar = directory.avatarFor(bot.id, jid);
-      requests = directory.listTelegramRequests?.(bot.id, jid) || [];
+      requests = (await directory.listTelegramRequestsAsync?.(bot.id, jid))
+        || directory.listTelegramRequests?.(bot.id, jid) || [];
     } else {
       const guild = client.guilds.cache.get(jid);
       if (!guild) throw directory.cacheError('bot tidak berada di ruang ini', 404);
@@ -315,11 +407,20 @@ async function aksiWhatsapp(client, bot, jid, body) {
       if (!peserta.length) throw directory.cacheError('Peserta yang dicabut admin belum dipilih', 400);
       return { hasil: await client.group.demoteParticipants(jid, peserta) };
     case 'setujui':
+    case 'tolak': {
       if (!peserta.length) throw directory.cacheError('Permintaan join tidak dipilih', 400);
-      return { hasil: await client.group.approveMembershipRequests(jid, peserta) };
-    case 'tolak':
-      if (!peserta.length) throw directory.cacheError('Permintaan join tidak dipilih', 400);
-      return { hasil: await client.group.rejectParticipants(jid, peserta) };
+      if (peserta.length > 100) throw directory.cacheError('Maksimal 100 permintaan per request', 400);
+      try {
+        if (aksi === 'setujui') await client.group.approveMembershipRequests(jid, peserta);
+        else await client.group.rejectMembershipRequests(jid, peserta);
+      } catch (error) {
+        const status = Number(error?.status || error?.statusCode || error?.response?.statusCode || 0);
+        if (status >= 400 && status < 500) throw error;
+        throw directory.cacheError('WhatsApp gagal memproses permintaan. Coba lagi.', 502);
+      }
+      lupakanRequest(bot.id, jid, peserta);
+      return { jumlah: peserta.length, gagal: 0 };
+    }
     case 'open':
     case 'close': {
       const nilai = mode === undefined ? aksi === 'close' : (mode === true || mode === 'true');
@@ -377,11 +478,33 @@ async function aksiTelegram(client, bot, jid, body) {
       return {};
     case 'setujui':
     case 'tolak': {
-      if (!satu) throw directory.cacheError('Permintaan join tidak dipilih', 400);
-      if (aksi === 'setujui') await api.approveChatJoinRequest(jid, satu);
-      else await api.declineChatJoinRequest(jid, satu);
-      directory.removeTelegramRequest?.(bot.id, jid, satu);
-      return {};
+      if (!peserta.length) throw directory.cacheError('Permintaan join tidak dipilih', 400);
+      if (peserta.length > 100) throw directory.cacheError('Maksimal 100 permintaan per request', 400);
+      const me = client.me || await api.getMe();
+      const aku = await api.getChatMember(jid, me.id).catch(() => null);
+      if (!aku || !['creator', 'administrator'].includes(aku.status)) {
+        throw directory.cacheError('Bot bukan admin di ruang ini', 403);
+      }
+      let gagal = 0;
+      let errorTerakhir = null;
+      for (let i = 0; i < peserta.length; i++) {
+        const userId = peserta[i];
+        try {
+          if (aksi === 'setujui') await api.approveChatJoinRequest(jid, userId);
+          else await api.declineChatJoinRequest(jid, userId);
+          await directory.removeTelegramRequestAsync?.(bot.id, jid, userId);
+        } catch (error) {
+          gagal++;
+          errorTerakhir = error;
+        }
+        if (i + 1 < peserta.length) await new Promise(r => setTimeout(r, 50));
+      }
+      if (gagal === peserta.length && errorTerakhir) {
+        const status = Number(errorTerakhir?.error_code || errorTerakhir?.response?.statusCode || 0);
+        if (status === 403) throw directory.cacheError('Bot bukan admin di ruang ini', 403);
+        throw directory.cacheError('Telegram gagal memproses permintaan. Coba lagi.', 502);
+      }
+      return { jumlah: peserta.length, gagal };
     }
     case 'open':
     case 'close': {
@@ -459,6 +582,10 @@ async function aksiGroup(req, res) {
     const client = directory.clientFor(bot);
     if (aksi === 'gabung') directory.assertClientReady(bot, client);
     else await directory.requireMember(bot, jid, { client });
+    if (bot.platform === 'whatsapp' && (aksi === 'setujui' || aksi === 'tolak')) {
+      const admin = await botAdminWhatsapp(client, jid, bot.bot_number);
+      if (!admin) throw directory.cacheError('Bot bukan admin di ruang ini', 403);
+    }
     let result;
     if (bot.platform === 'whatsapp') result = await aksiWhatsapp(client, bot, jid, req.body || {});
     else if (bot.platform === 'telegram') result = await aksiTelegram(client, bot, jid, req.body || {});
