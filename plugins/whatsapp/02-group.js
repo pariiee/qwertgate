@@ -37,6 +37,7 @@ async function fetchImageBuffer(url) {
 const absenStore      = new Map(); // groupJid -> { title, members: Set<jid> }
 const afkStore        = new Map(); // jid -> { reason, since }
 const topchatStore    = new Map(); // groupJid -> Map<jid, count>
+const topchatCd       = new Map(); // groupJid -> ts panggilan .topchat terakhir (anti-spam)
 const msgStore        = new Map(); // remoteJid|id -> event (untuk antidelete)
 const fs              = require('fs');
 const path            = require('path');
@@ -1412,17 +1413,40 @@ module.exports = async function groupHandler(ctx) {
 
     // ── topchat ───────────────────────────────────────────────────────────────
     case 'topchat': {
+      // Anti-spam: cooldown per grup + default tanpa tag (tag hanya kalau `.top tag`).
+      const TOP_CD_MS = 60000;
+      const sisaCd = Math.ceil((TOP_CD_MS - (Date.now() - (topchatCd.get(jid) || 0))) / 1000);
+      if (sisaCd > 0) { await reply(`⏳ Baru saja dipanggil. Coba lagi dalam ${sisaCd} detik.`); return true; }
+
       const tc = topchatStore.get(jid);
       if (!tc || tc.size === 0) { await reply('Belum ada data chat'); return true; }
+
       const sorted = [...tc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-      const list   = sorted.map(([ num, count ], i) => `${i + 1}. @${num} — ${count} pesan`).join('\n');
+      const mauTag = args.some(a => /^tag(?:all)?$/i.test(String(a)));
+
+      // Nama dari metadata grup; kalau tidak ketemu, tampilkan nomornya saja.
+      const meta = await getMeta().catch(() => null);
+      const namaOrang = (num) => {
+        const p = meta?.participants?.find(x => {
+          const j = String(x.jid || '').split('@')[0];
+          const l = String(x.lid || '').split('@')[0];
+          return j === num || l === num;
+        });
+        return p?.notify || p?.name || num;
+      };
+
+      const list = sorted
+        .map(([ num, count ], i) => `${i + 1}. ${mauTag ? '@' + num : namaOrang(num)} — ${count} pesan`)
+        .join('\n');
+
       // mentionsForChat nyertain bentuk LID-nya — di grup LID, tag cuma nyantol
       // kalau `mentionedJid` bawa LID, bukan cuma nomor polos.
       await client.message.send(jid, {
         type: 'text',
         text: `🏆 *Top Chat*\n\n${list}`,
-        mentions: mentionsForChat(jid, sorted.map(([num]) => toPn(num))),
+        ...(mauTag ? { mentions: mentionsForChat(jid, sorted.map(([num]) => toPn(num))) } : {}),
       });
+      topchatCd.set(jid, Date.now());
       return true;
     }
 
