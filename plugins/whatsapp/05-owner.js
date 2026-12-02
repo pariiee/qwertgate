@@ -1686,7 +1686,9 @@ module.exports = async function ownerHandler(ctx) {
     case 'resetlimit': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
       const botId    = ctx.botData.id;
-      const defLimit = parseInt(process.env.DEFAULT_LIMIT || '20', 10);
+      const defLimit = Number(ctx.botData.daily_limit) || parseInt(process.env.DEFAULT_LIMIT || '20', 10);
+      const argAngka = ctx.args.find(a => /^\d+$/.test(String(a)));
+      const limitReset = argAngka !== undefined ? parseInt(argAngka, 10) : defLimit;
 
       // Siapa yang direset:
       //  - disebut (@user)   -> cuma dia
@@ -1716,12 +1718,12 @@ module.exports = async function ownerHandler(ctx) {
         for (const t of mentioned) {
           await pool.execute(
             'UPDATE rpg_members SET lim = ? WHERE bot_id = ? AND jid = ?',
-            [defLimit, botId, t]
+            [limitReset, botId, t]
           );
           results.push(`@${t.split('@')[0]}`);
         }
         await ctx.client.message.send(ctx.jid,
-          `✅ *RESET LIMIT*\n\nLimit direset ke *${defLimit}* untuk:\n${results.join('\n')}`,
+          `✅ *RESET LIMIT*\n\nLimit direset ke *${limitReset}* untuk:\n${results.join('\n')}`,
           { mentions: mentioned }
         );
       } else if (grup && anggota.length) {
@@ -1729,9 +1731,9 @@ module.exports = async function ownerHandler(ctx) {
         const ph  = anggota.map(() => '?').join(',');
         const [res] = await pool.execute(
           `UPDATE rpg_members SET lim = ? WHERE bot_id = ? AND jid IN (${ph})`,
-          [defLimit, botId, ...anggota]
+          [limitReset, botId, ...anggota]
         );
-        await reply(`✅ *RESET LIMIT*\n\nLimit member grup ini direset ke *${defLimit}*!\nTotal: *${res.affectedRows} user*`);
+        await reply(`✅ *RESET LIMIT*\n\nLimit member grup ini direset ke *${limitReset}*!\nTotal: *${res.affectedRows} user*`);
       } else if (gagalBaca) {
         await reply('⚠️ Nggak bisa baca daftar member grup ini, limit nggak direset.');
       } else if (grup && !anggota.length) {
@@ -1743,9 +1745,9 @@ module.exports = async function ownerHandler(ctx) {
         // Chat pribadi -> semua user bot ini
         const [res] = await pool.execute(
           'UPDATE rpg_members SET lim = ? WHERE bot_id = ?',
-          [defLimit, botId]
+          [limitReset, botId]
         );
-        await reply(`✅ *RESET LIMIT*\n\nLimit semua member direset ke *${defLimit}*!\nTotal: *${res.affectedRows} user*`);
+        await reply(`✅ *RESET LIMIT*\n\nLimit semua member direset ke *${limitReset}*!\nTotal: *${res.affectedRows} user*`);
       }
       return true;
     }
