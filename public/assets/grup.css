@@ -185,3 +185,74 @@ body.page-ruang[data-plat="whatsapp"]{--lime:#C9F7D4}
 body.page-ruang[data-plat="telegram"]{--lime:#BFE6FF}
 body.page-ruang[data-plat="discord"]{--lime:#D6DAFF}
 .rg-note{padding:12px 14px;border:2px dashed var(--ink);border-radius:14px;background:var(--soft);font-size:12.5px;font-weight:600;line-height:1.55;color:var(--mut)}
+
+/* =====================================================================
+   v2 — perbaikan tampilan (kelas sendiri, tidak bentrok dengan tema situs)
+   ===================================================================== */
+body.page-ruang{background:#EEEDFB!important;padding:16px 16px 56px!important;margin:0;color:#151515}
+.rg-app{width:100%;max-width:1360px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.rg-app *{box-sizing:border-box}
+
+/* topbar */
+.rg-top{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;padding:14px 18px;background:#fff;border:2.5px solid #151515;border-radius:22px;box-shadow:4px 4px 0 #151515}
+.rg-top-l{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 260px}
+.rg-icbtn{width:42px;height:42px;flex:0 0 auto;display:grid;place-items:center;border:2px solid #151515;border-radius:50%;background:#fff;color:#151515;box-shadow:2px 2px 0 #151515;text-decoration:none}
+.rg-icbtn:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 #151515}
+.rg-top-ttl{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.rg-top-ttl h1{margin:0;font-size:19px;font-weight:800;line-height:1.2}
+.rg-top-r{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;flex:1 1 300px;min-width:0}
+.rg-botpill{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border:2px solid #151515;border-radius:999px;background:#FAF9FF;font-size:12px;font-weight:800;min-width:0;max-width:100%}
+.rg-botpill span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rg-dot{width:9px;height:9px;border-radius:50%;background:#64748B;flex:0 0 auto;display:inline-block}
+.rg-dot.on{background:#22c55e;box-shadow:0 0 6px #22c55e}.rg-dot.wait{background:#f59e0b}
+a.rg-btn{text-decoration:none}
+.rg-btn-ic{width:36px;padding:0}
+.rg-plat{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px 0 9px;border-radius:999px;border:1.5px solid #151515;background:var(--lime);font-size:11.5px;font-weight:800;line-height:1;color:#151515;white-space:nowrap}
+.rg-plat svg{flex:0 0 auto}
+
+/* search: lawan style input global situs */
+body.page-ruang .rg-search{display:flex;align-items:center;gap:9px;height:44px;padding:0 14px;border:2px solid #151515;border-radius:14px;background:#FAF9FF;color:#5E5C70;cursor:text}
+body.page-ruang .rg-search svg{flex:0 0 auto}
+body.page-ruang .rg-search input.rg-search-in{all:unset;flex:1 1 auto;min-width:0;height:100%;font:inherit;font-size:14px;font-weight:600;color:#151515;cursor:text}
+body.page-ruang .rg-search input.rg-search-in::placeholder{color:#9a98ab;font-weight:500}
+body.page-ruang .rg-search:focus-within{background:#fff;box-shadow:3px 3px 0 #151515}
+
+/* input form: naikkan spesifisitas supaya tidak ditimpa tema */
+body.page-ruang input.rg-in,body.page-ruang textarea.rg-in{display:block;width:100%;min-width:0;border:2px solid #151515;border-radius:14px;background:#FAF9FF;padding:10px 13px;font:inherit;font-size:13.5px;font-weight:600;color:#151515;outline:0;box-shadow:none;-webkit-appearance:none;appearance:none;margin:0}
+body.page-ruang input.rg-in:focus,body.page-ruang textarea.rg-in:focus{background:#fff;box-shadow:3px 3px 0 #151515}
+body.page-ruang .rg-inline input.rg-in{flex:1 1 auto;width:auto}
+body.page-ruang input.rg-num{width:110px}
+
+/* avatar: foto asli + fallback */
+.rg-ava{position:relative;overflow:hidden}
+.rg-fb{display:grid;place-items:center;width:100%;height:100%;line-height:1}
+.rg-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#fff}
+.rg-ava.has-img{background:#fff}
+
+/* header detail */
+.rg-dsub{word-break:normal;overflow-wrap:anywhere}
+
+/* anggota: baris rapi di HP */
+.rg-member{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.rg-mn{flex:1 1 140px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rg-mn-top{display:flex;align-items:center;gap:8px;min-width:0}
+.rg-mn-top b{min-width:0;font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rg-mn small{font-size:11.5px;font-weight:600;color:#5E5C70}
+.rg-mact{flex:0 0 auto}
+
+@media (max-width:860px){
+  .rg-top{padding:12px 14px}
+  .rg-top-r{justify-content:flex-start}
+  .rg-botpill{flex:1 1 100%}
+  .rg-top-r .rg-live,.rg-top-r a.rg-btn{flex:1 1 0;justify-content:center}
+  .rg-mact{flex:1 1 100%;justify-content:flex-start;padding-left:40px}
+}
+@media (max-width:560px){
+  body.page-ruang{padding:12px 12px 48px!important}
+  .rg-stat{padding:12px 14px}
+  .rg-stat small{display:none}
+  .rg-stat b{font-size:24px}
+  .rg-stat b.rg-stat-num{font-size:15px;line-height:1.9}
+  .rg-stat b.rg-stat-sm{font-size:16px;line-height:1.9}
+  .rg-top-ttl h1{font-size:17px}
+}

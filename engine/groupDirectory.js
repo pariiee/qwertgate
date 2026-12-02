@@ -119,7 +119,11 @@ async function replaceCache(bot, identity, groups, epoch) {
   });
 }
 
-async function fetchWhatsapp(client) {
+function avatarFor(botId, jid) {
+  return `/api/bots/${botId}/groups/${encodeURIComponent(jid)}/avatar?v=1`;
+}
+
+async function fetchWhatsapp(bot, client) {
   if (!client || typeof client.group?.queryAllGroups !== 'function') {
     throw cacheError('Bot WhatsApp sedang offline atau reconnect. Coba lagi setelah status connected.');
   }
@@ -129,12 +133,21 @@ async function fetchWhatsapp(client) {
     throw cacheError(`WhatsApp sedang offline atau reconnect. Coba lagi setelah status connected.`, 503);
   }
   return rows
-    .map(group => ({
-      jid: group.id || group.jid || '',
-      nama: group.subject || group.name || '(tanpa nama)',
-      jumlah: Number(group.size || group.memberCount || (Array.isArray(group.participants) ? group.participants.length : 0)),
-      username: null,
-    }))
+    .map(group => {
+      const jid = String(group.id || group.jid || '');
+      const ids = new Set();
+      for (const p of Array.isArray(group.participants) ? group.participants : []) {
+        const pid = String(p?.jid || p?.id || '');
+        if (/^\d{5,25}@(s\.whatsapp\.net|lid)$/.test(pid)) ids.add(pid);
+      }
+      return {
+        jid,
+        nama: group.subject || group.name || '(tanpa nama)',
+        jumlah: ids.size,
+        username: null,
+        avatar: avatarFor(bot.id, jid),
+      };
+    })
     .filter(group => /^[0-9]{5,25}@g\.us$/.test(group.jid));
 }
 
@@ -179,11 +192,13 @@ async function fetchTelegram(bot, client) {
       const member = ['creator', 'administrator', 'member'].includes(status) || (status === 'restricted' && membership.is_member === true);
       if (!member) continue;
       const jumlah = await api.getChatMemberCount(id);
-      groups.set(String(chat.id || id), {
-        jid: String(chat.id || id),
+      const gid = String(chat.id || id);
+      groups.set(gid, {
+        jid: gid,
         nama: chat.title || '(tanpa nama)',
         jumlah: Number(jumlah || 0),
         username: chat.username || null,
+        avatar: avatarFor(bot.id, gid),
       });
     } catch (error) {
       if (telegramMissing(error)) continue;
@@ -193,16 +208,44 @@ async function fetchTelegram(bot, client) {
   return [...groups.values()];
 }
 
-function fetchDiscord(client) {
+function fetchDiscord(bot, client) {
   if (!client?.guilds?.cache || typeof client.guilds.cache.values !== 'function') {
     throw cacheError('Bot Discord sedang offline atau reconnect. Coba lagi setelah status connected.');
   }
-  return [...client.guilds.cache.values()].map(guild => ({
-    jid: String(guild.id),
-    nama: guild.name || '(tanpa nama)',
-    jumlah: Number(guild.memberCount || 0),
-    username: guild.vanityURLCode || null,
-  }));
+  return [...client.guilds.cache.values()].map(guild => {
+    const jid = String(guild.id);
+    return {
+      jid,
+      nama: guild.name || '(tanpa nama)',
+      jumlah: Number(guild.memberCount || 0),
+      username: guild.vanityURLCode || null,
+      avatar: avatarFor(bot.id, jid),
+    };
+  });
+}
+
+async function getGroupAvatarUrl(bot, jid, client) {
+  if (!client) return null;
+  if (bot.platform === 'whatsapp') {
+    const prof = client.profile;
+    if (!prof || typeof prof.getProfilePicture !== 'function') return null;
+    const pic = await prof.getProfilePicture(jid, 'image');
+    return pic && pic.url ? String(pic.url) : null;
+  }
+  if (bot.platform === 'telegram') {
+    const api = client.instance;
+    if (!api || typeof api.getChat !== 'function' || typeof api.getFileLink !== 'function') return null;
+    const chat = await api.getChat(jid);
+    const fileId = chat?.photo?.big_file_id || chat?.photo?.small_file_id;
+    return fileId ? await api.getFileLink(fileId) : null;
+  }
+  if (bot.platform === 'discord') {
+    const guild = client.guilds?.cache?.get?.(jid);
+    return guild && typeof guild.iconURL === 'function'
+      ? guild.iconURL({ size: 128, extension: 'png' })
+      : null;
+  }
+  return null;
 }
 
 async function refreshGroups(bot, options = {}) {
@@ -220,9 +263,9 @@ async function refreshGroups(bot, options = {}) {
 
   const promise = (async () => {
     let groups;
-    if (bot.platform === 'whatsapp') groups = await fetchWhatsapp(client);
+    if (bot.platform === 'whatsapp') groups = await fetchWhatsapp(bot, client);
     else if (bot.platform === 'telegram') groups = await fetchTelegram(bot, client);
-    else if (bot.platform === 'discord') groups = await fetchDiscord(client);
+    else if (bot.platform === 'discord') groups = await fetchDiscord(bot, client);
     else throw cacheError('Platform ini belum didukung.', 400);
     assertEpoch(bot.id, epoch);
     groups.sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
@@ -323,4 +366,5 @@ module.exports = {
   refreshGroups, requireMember, invalidateGroups, syncOnConnect, scheduleSync,
   recordTelegramRequest, listTelegramRequests, removeTelegramRequest,
   setWsBroadcast, identityFor, clientFor, assertClientReady, cacheError, CACHE_DIR, COOLDOWN_MS,
+  avatarFor, getGroupAvatarUrl,
 };

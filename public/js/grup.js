@@ -29,7 +29,6 @@
     bot: { nomor: null, nama: null, status: '', online: false, dimuat: false },
     epoch: 0,            // naik tiap nomor bot berganti: hasil request lama dibuang
     reqDetail: 0,
-    botReq: 0,
     listBusy: false,
     listPromise: null,
     listAgain: false,
@@ -48,20 +47,20 @@
   /* ---------- konfigurasi per platform ---------- */
   var PLAT = {
     whatsapp: {
-      nama: 'WhatsApp', ikon: '💬', ruang: 'grup', idBot: 'Nomor bot aktif', idBotKecil: 'nomor bot',
+      nama: 'WhatsApp', ikon: 'chat', ruang: 'grup', idBot: 'Nomor bot aktif', idBotKecil: 'nomor bot',
       subStat: 'grup yang sedang diikuti nomor bot', keluar: 'Keluar ruang', owner: 'owner',
       tambahHint: '62812xxxx (pisah koma)',
       f: { tutup: 1, tambah: 1, permintaan: 1, promote: 1, undang: 1, autoacc: 1, dokumen: 1 }
     },
     telegram: {
-      nama: 'Telegram', ikon: '✈️', ruang: 'grup', idBot: 'Username bot', idBotKecil: 'akun bot',
+      nama: 'Telegram', ikon: 'send', ruang: 'grup', idBot: 'Username bot', idBotKecil: 'akun bot',
       subStat: 'grup tempat bot menjadi anggota', keluar: 'Keluar grup', owner: 'creator',
       tambahHint: '',
       f: { tutup: 1, tambah: 0, permintaan: 1, promote: 1, undang: 1, autoacc: 1, dokumen: 0 },
       noteTambah: 'Telegram tidak mengizinkan bot menambah anggota langsung. Bagikan link undangan lewat tombol di atas.'
     },
     discord: {
-      nama: 'Discord', ikon: '🎮', ruang: 'server', idBot: 'Akun bot', idBotKecil: 'akun bot',
+      nama: 'Discord', ikon: 'pad', ruang: 'server', idBot: 'Akun bot', idBotKecil: 'akun bot',
       subStat: 'server tempat bot terpasang', keluar: 'Keluarkan bot dari server', owner: 'owner',
       tambahHint: '',
       f: { tutup: 0, tambah: 0, permintaan: 0, promote: 0, undang: 1, autoacc: 0, dokumen: 0 },
@@ -76,42 +75,35 @@
     return 'whatsapp';
   }
   function identBot(b, plat) {
-    var raw = plat === 'whatsapp'
-      ? (b.bot_number || b.number || b.nomor || b.bot_username || b.username || b.bot_id)
-      : (b.bot_username || b.username || b.bot_id || b.client_id || b.bot_number || b.number || b.nomor);
+    var raw = b.bot_number || b.number || b.nomor || b.bot_username || b.username || b.bot_id || b.client_id;
     if (raw == null || raw === '') return null;
     return plat === 'whatsapp' ? (String(raw).replace(/\D/g, '') || null) : String(raw).replace(/^@/, '').trim().toLowerCase();
   }
   function tampilBot(n) {
     if (!n) return '—';
-    if (S.plat === 'whatsapp') return '+' + n;
+    if (S.plat === 'whatsapp') return fmtHp(n);
     if (S.plat === 'telegram' && !/^\d+$/.test(n)) return '@' + n;
     return n;
   }
-  function idRuang(o) {
-    if (S.plat === 'whatsapp') return nomorDariJid(o.jid);
-    if (o.username) return '@' + o.username;
-    return String(o.jid);
-  }
+  function idRuang(o) { return o.username ? '@' + o.username : ''; }
   function idAnggota(p) {
-    if (S.plat === 'whatsapp') return '+' + (p.nomor || nomorDariJid(p.jid));
+    if (S.plat === 'whatsapp') { var h = nomorHp(p); return h ? fmtHp(h) : 'Nomor disembunyikan'; }
     if (p.username) return (S.plat === 'telegram' && p.username.charAt(0) !== '@' ? '@' : '') + p.username;
-    return String(p.nomor || p.jid);
+    return '';
   }
-  function idDariJid(jid) { return S.plat === 'whatsapp' ? '+' + nomorDariJid(jid) : String(jid); }
+  function idDariJid(jid) { if (S.plat !== 'whatsapp' || /@lid$/.test(jid)) return 'anggota ini'; return fmtHp(nomorDariJid(jid)); }
   function isBot(p) {
+    if (p.me || p.isBot) return true;
     var id = S.bot.nomor;
     if (!id) return false;
-    return nomorDariJid(p.jid).toLowerCase() === id || String(p.nomor || '').toLowerCase() === id || String(p.username || '').toLowerCase() === id;
+    return String(p.phone || '').replace(/\D/g, '') === id || nomorDariJid(p.jid).toLowerCase() === id || String(p.nomor || '').toLowerCase() === id || String(p.username || '').toLowerCase() === id;
   }
   function terapkanPlatform() {
     var p = P();
     document.body.setAttribute('data-plat', S.plat);
-    $('plat-chip').textContent = p.ikon + ' ' + p.nama;
+    $('plat-chip').innerHTML = svg(p.ikon, 15) + '<span>' + esc(p.nama) + '</span>';
     $('st-nomor-lbl').textContent = p.idBot;
     $('st-ruang-sub').textContent = p.subStat;
-    $('st-sync-sub').textContent = 'diperbarui otomatis dari ' + p.nama;
-    $('btn-refresh').title = 'Sinkron ulang dari ' + p.nama;
     $('cari').placeholder = 'Cari nama ' + p.ruang + '…';
   }
 
@@ -123,16 +115,65 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function inisial(n) { return (String(n || '?').trim()[0] || '?').toUpperCase(); }
+  function inisial(n) { var m = String(n || '').match(/[\p{L}\p{N}]/u); return m ? m[0].toUpperCase() : ''; }
   function nomorDariJid(jid) { return String(jid || '').split('@')[0].split(':')[0]; }
   function normNomor(v) { var d = String(v == null ? '' : v).replace(/\D/g, ''); return d || null; }
   function warna(jid) { var h = 0, s = String(jid); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h % 5; }
   function toast(pesan, err) {
-    if (window.uiToast) window.uiToast((err ? '⚠ ' : '') + pesan, err ? 4200 : 2600);
+    if (window.uiToast) window.uiToast(pesan, err ? 4200 : 2600);
   }
   function tanya(pesan, opsi) {
     return window.uiConfirm ? window.uiConfirm(pesan, opsi) : Promise.resolve(window.confirm(pesan));
   }
+  /* ---------- ikon (SVG, tanpa emoji) ---------- */
+  var IC = {
+    chat: '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.7-.8L3 21l1.9-5.3A8.4 8.4 0 1 1 21 11.5z"/>',
+    send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+    pad: '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 12.5h4M9 10.5v4"/><path d="M15.5 11.5h.01M18 13.5h.01"/>',
+    users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+    server: '<rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/>',
+    user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'
+  };
+  function svg(n, s) {
+    s = s || 18;
+    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || '') + '</svg>';
+  }
+  // Avatar: foto asli kalau ada (o.avatar), kalau gagal/kosong -> huruf pertama, kalau tidak ada huruf -> ikon.
+  function avatarHTML(o, extra, anggota) {
+    var ini = inisial(o.nama);
+    var ukuran = extra === 'big' ? 28 : (extra === 'sm' ? 15 : 18);
+    var fb = ini ? esc(ini) : svg(anggota ? 'user' : (S.plat === 'discord' ? 'server' : 'users'), ukuran);
+    var img = o.avatar ? '<img class="rg-img" src="' + esc(o.avatar) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' : '';
+    return '<span class="rg-ava ' + (extra || '') + ' c' + warna(o.jid) + (img ? ' has-img' : '') + '"><span class="rg-fb">' + fb + '</span>' + img + '</span>';
+  }
+  document.addEventListener('error', function (e) {
+    var t = e.target;
+    if (t && t.classList && t.classList.contains('rg-img')) {
+      var w = t.parentNode;
+      t.remove();
+      if (w && w.classList) w.classList.remove('has-img');
+    }
+  }, true);
+
+  /* ---------- nomor HP ---------- */
+  function fmtHp(d) {
+    d = String(d || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.indexOf('62') === 0) {
+      var r = d.slice(2).replace(/^(\d{3})(\d{3,4})(\d*)$/, function (_, a, b, c) { return a + '-' + b + (c ? '-' + c : ''); });
+      return '+62 ' + r;
+    }
+    return '+' + d;
+  }
+  function nomorHp(p) {
+    if (p.phone) return String(p.phone).replace(/\D/g, '');
+    var jid = String(p.jid || '');
+    if (S.plat !== 'whatsapp' || /@lid$/.test(jid) || p.lid) return '';
+    var d = nomorDariJid(jid).replace(/\D/g, '');
+    return (d.length >= 8 && d.length <= 15) ? d : '';
+  }
+
   function jam(t) { return new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
 
   function gagal(msg, status) { var e = new Error(msg); e.status = status; return e; }
@@ -192,13 +233,10 @@
 
   async function muatBot() {
     var b;
-    var rq = ++S.botReq;
     try {
       var j = await api(BOT_URL);
-      if (rq !== S.botReq) return;
       b = j.bot || j.data || j;
     } catch (e) {
-      if (rq !== S.botReq) return;
       if (!S.bot.dimuat) { $('hdr-status').textContent = 'Bot ' + botId; setLinkBot(); }
       return;
     }
@@ -206,20 +244,19 @@
     var platBerganti = !!(S.bot.dimuat && plat !== S.plat);
     S.plat = plat;
     var nomor = identBot(b, plat);
-    var st = String(b.status || b.state || '').toLowerCase();
-    if (!st && b.is_running) st = 'connected';
+    var st = b.is_running ? 'connected' : String(b.status || b.state || '').toLowerCase();
     var online = st === 'connected' || st === 'online' || st === 'open';
     var tunggu = st === 'connecting' || st === 'qr_pending';
     var nama = b.bot_name || b.nama || ('Bot ' + botId);
 
-    var nomorBerganti = platBerganti || !!(S.bot.dimuat && ((S.bot.nomor || null) !== (nomor || null)));
+    var nomorBerganti = platBerganti || !!(S.bot.dimuat && S.bot.nomor && nomor && nomor !== S.bot.nomor);
     var barusambung = !!(S.bot.dimuat && !S.bot.online && online);
 
-    S.bot = { nomor: nomor, nama: nama, status: st, online: online, dimuat: true };
+    S.bot = { nomor: platBerganti ? nomor : (nomor || S.bot.nomor), nama: nama, status: st, online: online, dimuat: true };
     terapkanPlatform();
 
     $('hdr-status').textContent = nama + (nomor ? ' · ' + tampilBot(nomor) : '') + ' · ' + (online ? 'Online' : (tunggu ? 'Menyambung' : 'Offline'));
-    $('hdr-dot').className = 'dot ' + (online ? 'on' : (tunggu ? 'wait' : ''));
+    $('hdr-dot').className = 'rg-dot ' + (online ? 'on' : (tunggu ? 'wait' : ''));
     document.title = 'Ruang ' + nama + ' — qwertygate';
     setLinkBot();
 
@@ -257,6 +294,7 @@
     return {
       jid: g.jid || g.id,
       username: g.username || null,
+      avatar: g.avatar || g.foto || g.icon || null,
       nama: g.nama || g.subject || g.name || '(tanpa nama)',
       jumlah: g.jumlah != null ? g.jumlah : (g.size != null ? g.size : null)
     };
@@ -275,7 +313,7 @@
     el.className = 'rg-list' + (S.gagalBerturut > 0 && S.daftar.length ? ' lama' : '');
     if (loading) { el.innerHTML = skeleton(5); gambarStat(); return; }
     if (!S.daftar.length) {
-      el.innerHTML = '<div class="rg-empty"><div class="rg-empty-ico">💬</div><h3>Belum ada ruang</h3>' +
+      el.innerHTML = '<div class="rg-empty"><div class="rg-empty-ico">' + svg('users', 26) + '</div><h3>Belum ada ruang</h3>' +
         'Bot ini belum bergabung ke ' + P().ruang + ' mana pun. Masukkan bot ke sebuah ' + P().ruang + ', daftar akan muncul otomatis.</div>';
       gambarStat();
       return;
@@ -284,9 +322,9 @@
     if (!isi.length) { el.innerHTML = '<div class="rg-empty">Tidak ada ruang yang cocok.</div>'; gambarStat(); return; }
     el.innerHTML = isi.map(function (g) {
       return '<button type="button" class="rg-item' + (g.jid === S.aktif ? ' on' : '') + '" data-grup="' + esc(g.jid) + '">' +
-        '<span class="rg-ava c' + warna(g.jid) + '">' + esc(inisial(g.nama)) + '</span>' +
+        avatarHTML(g, '') +
         '<span class="rg-meta"><b>' + esc(g.nama) + '</b><small>' +
-        (g.jumlah != null ? esc(g.jumlah) + ' anggota · ' : '') + esc(idRuang(g)) + '</small></span></button>';
+        (g.jumlah != null ? esc(g.jumlah) + ' anggota' : 'Ruang') + (idRuang(g) ? ' · ' + esc(idRuang(g)) : '') + '</small></span></button>';
     }).join('');
     el.scrollTop = scroll;
     gambarStat();
@@ -375,7 +413,7 @@
   function modeDetail(on) { $('grid').classList.toggle('mode-detail', !!on); }
 
   function placeholderDetail(pesan) {
-    $('detail').innerHTML = '<div class="rg-empty"><div class="rg-empty-ico">🏠</div>' +
+    $('detail').innerHTML = '<div class="rg-empty"><div class="rg-empty-ico">' + svg('users', 26) + '</div>' +
       '<h3>' + (pesan ? 'Ruang tidak tersedia' : 'Pilih ruang') + '</h3>' +
       esc(pesan || 'Pilih salah satu ruang di sebelah kiri untuk mengatur nama, anggota, dan otomasi.') +
       (pesan ? '<button type="button" class="rg-btn rg-btn-sm rg-mback-inline" data-do="kembali">Kembali ke daftar</button>' : '') +
@@ -422,6 +460,12 @@
       var draft = opt.senyap ? ambilDraft() : {};
       var cari = $('in-cari-anggota') ? $('in-cari-anggota').value : '';
       S.meta = j.group || {};
+      var itm = S.daftar.filter(function (g) { return g.jid === jid; })[0];
+      if (itm) {
+        if (!S.meta.avatar && itm.avatar) S.meta.avatar = itm.avatar;
+        var tot = Array.isArray(S.meta.peserta) ? S.meta.peserta.length : 0;
+        if (tot && itm.jumlah !== tot) { itm.jumlah = tot; gambarDaftar(); }
+      }
       S.setting = j.setting || {};
       S.requests = j.requests || [];
       S.sync = Date.now();
@@ -432,8 +476,7 @@
     } catch (e) {
       if (ep !== S.epoch || rq !== S.reqDetail || S.aktif !== jid) return;
       if (isStale(e) || isGateway(e)) {
-        // 404/410 = ruang tidak lagi diikuti. 502/503 = bot offline/reconnect.
-        // Keduanya diverifikasi ke daftar live agar UI tidak menyimpan data basi.
+        // 502/404/403 hampir selalu = bot tidak (lagi) ada di grup ini. Cek ke daftar live dulu.
         var ok = await muatDaftar({ senyap: true, paksa: true });
         if (S.aktif !== jid) return; // sudah ditutup oleh muatDaftar karena ruang hilang
         if (opt.senyap) return;
@@ -445,7 +488,7 @@
   }
 
   function errorDetail(msg) {
-    $('detail').innerHTML = '<div class="rg-empty"><div class="rg-empty-ico">⚠️</div><h3>Gagal membuka ruang</h3>' + esc(msg) +
+    $('detail').innerHTML = '<div class="rg-empty"><div class="rg-empty-ico">' + svg('alert', 26) + '</div><h3>Gagal membuka ruang</h3>' + esc(msg) +
       '<div class="rg-dact"><button type="button" class="rg-btn rg-btn-sm" data-do="coba-detail">Coba lagi</button>' +
       '<button type="button" class="rg-btn rg-btn-sm rg-btn-ghost" data-do="kembali">Kembali</button></div></div>';
   }
@@ -474,9 +517,9 @@
     var h = '';
     h += '<button type="button" class="rg-btn rg-btn-sm rg-btn-ghost rg-mback" data-do="kembali">← Daftar ruang</button>';
     h += '<div class="rg-dhead">' +
-      '<span class="rg-ava big c' + warna(m.jid || S.aktif) + '">' + esc(inisial(m.nama)) + '</span>' +
+      avatarHTML({ jid: m.jid || S.aktif, nama: m.nama, avatar: m.avatar }, 'big') +
       '<div class="rg-dinfo"><h2>' + esc(m.nama || '(tanpa nama)') + '</h2>' +
-      '<div class="rg-dsub">' + esc(idRuang({ jid: m.jid || S.aktif, username: m.username })) + ' · ' + (m.jumlah || peserta.length || 0) + ' anggota · ' + esc(baca) + '</div>' +
+      '<div class="rg-dsub">' + (m.username ? '@' + esc(m.username) + ' · ' : '') + (peserta.length || m.jumlah || 0) + ' anggota · ' + esc(baca) + '</div>' +
       '<div class="rg-tags">' + tagBot +
       '<span class="rg-tag">' + admin.length + ' admin</span><span class="rg-tag">' + biasa.length + ' member</span>' +
       (m.dibuat ? '<span class="rg-tag">dibuat ' + new Date(m.dibuat * 1000).toLocaleDateString('id-ID') + '</span>' : '') +
@@ -516,10 +559,10 @@
     h += '<div class="rg-pane" data-pane="otomasi">' +
       '<div class="rg-sect"><h3>Notifikasi otomatis</h3>' +
         sw('welcome_on', 'Pesan selamat datang', 'Dikirim ke anggota baru setelah join.', Number(st.welcome_on)) +
-        '<textarea class="rg-in" id="in-welcome" rows="2" placeholder="Contoh: Selamat datang @nama di @grup 👋">' + esc(st.welcome_msg || '') + '</textarea>' +
+        '<textarea class="rg-in" id="in-welcome" rows="2" placeholder="Contoh: Selamat datang @nama di @grup">' + esc(st.welcome_msg || '') + '</textarea>' +
         '<div class="rg-sw-gap"></div>' +
         sw('bye_on', 'Pesan perpisahan', 'Dikirim saat anggota keluar atau dikeluarkan.', Number(st.bye_on)) +
-        '<textarea class="rg-in" id="in-bye" rows="2" placeholder="Contoh: Sampai jumpa @nama 👋">' + esc(st.bye_msg || '') + '</textarea>' +
+        '<textarea class="rg-in" id="in-bye" rows="2" placeholder="Contoh: Sampai jumpa @nama">' + esc(st.bye_msg || '') + '</textarea>' +
         '<div class="rg-hint">Variabel: @nama (nama pengirim), @grup (nama grup), @nomor.</div>' +
       '</div>' +
       '<div class="rg-sect"><h3>Proteksi & pembatasan</h3>' +
@@ -583,15 +626,24 @@
     if (!box) return;
     var q = ($('in-cari-anggota') ? $('in-cari-anggota').value : '').trim().toLowerCase();
     var peserta = (S.meta && Array.isArray(S.meta.peserta)) ? S.meta.peserta : [];
-    var cocok = function (p) { return !q || String(p.nama || '').toLowerCase().indexOf(q) > -1 || String(p.nomor || '').indexOf(q) > -1; };
+    var qd = q.replace(/^\+/, '').replace(/[\s-]/g, '');
+    var cocok = function (p) {
+      if (!q) return true;
+      var kunci = (String(p.nama || '') + ' ' + nomorHp(p) + ' ' + String(p.username || '')).toLowerCase();
+      return kunci.indexOf(qd) > -1 || kunci.indexOf(q) > -1;
+    };
     var admin = peserta.filter(function (p) { return p.peran !== 'member' && cocok(p); });
     var biasa = peserta.filter(function (p) { return p.peran === 'member' && cocok(p); });
     var satu = function (p) {
       var jid = esc(p.jid);
+      var hp = nomorHp(p);
+      var judul = p.nama || (hp ? fmtHp(hp) : (p.username ? idAnggota(p) : 'Anggota'));
+      var sub = p.nama ? idAnggota(p) : (hp ? '' : idAnggota(p));
       return '<div class="rg-member">' +
-        '<span class="rg-ava sm c' + warna(p.jid) + '">' + esc(inisial(p.nama || p.nomor)) + '</span>' +
-        '<div class="rg-mn"><b>' + esc(p.nama || p.nomor) + '</b><small>' + esc(idAnggota(p)) + '</small></div>' +
+        avatarHTML({ jid: p.jid, nama: p.nama || judul, avatar: p.avatar }, 'sm', true) +
+        '<div class="rg-mn"><div class="rg-mn-top"><b>' + esc(judul) + '</b>' +
         (p.peran !== 'member' ? '<span class="rg-pill">' + (p.peran === 'superadmin' ? P().owner : 'admin') + '</span>' : '') +
+        '</div>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
         '<div class="rg-mact">' +
           (!P().f.promote ? '' : p.peran === 'member' ? '<button type="button" class="rg-mbtn" data-do="promote" data-target="' + jid + '">Jadikan admin</button>'
             : (p.peran === 'admin' ? '<button type="button" class="rg-mbtn" data-do="demote" data-target="' + jid + '">Cabut admin</button>' : '')) +
@@ -640,15 +692,12 @@
     if (S.sedangSimpan || !S.aktif || !Object.keys(S.antrian).length) return;
     S.sedangSimpan = true;
     var isi = S.antrian;
-    var jid = S.aktif, ep = S.epoch;
     S.antrian = {};
     try {
-      await api(API + '/' + ENC(jid), { method: 'PATCH', body: JSON.stringify(isi) });
-      if (ep !== S.epoch || jid !== S.aktif) return;
+      await api(API + '/' + ENC(S.aktif), { method: 'PATCH', body: JSON.stringify(isi) });
       Object.assign(S.setting, isi);
       toast('Setting disimpan');
     } catch (e) {
-      if (ep !== S.epoch || jid !== S.aktif) return;
       toast('Gagal simpan: ' + e.message, true);
       Object.keys(isi).forEach(function (k) { S.antrian[k] = isi[k]; });
     } finally {
@@ -706,15 +755,11 @@
           limit_daily: v('in-limit')
         };
         el.disabled = true;
-        var jidSimpan = S.aktif, epSimpan = S.epoch;
         try {
-          await api(API + '/' + ENC(jidSimpan), { method: 'PATCH', body: JSON.stringify(isi) });
-          if (epSimpan !== S.epoch || jidSimpan !== S.aktif) return;
+          await api(API + '/' + ENC(S.aktif), { method: 'PATCH', body: JSON.stringify(isi) });
           Object.assign(S.setting, isi);
           toast('Teks & jadwal disimpan');
-        } catch (e) {
-          if (epSimpan === S.epoch && jidSimpan === S.aktif) toast('Gagal simpan: ' + e.message, true);
-        }
+        } catch (e) { toast('Gagal simpan: ' + e.message, true); }
         finally { el.disabled = false; }
         return;
       }

@@ -313,6 +313,7 @@ app.post('/api/bots/:id/tambah-respon',  apiLimiter, auth.requireAuth, bot.beliR
 
 // Manajemen grup WhatsApp
 app.get('/api/bots/:id/groups',           apiLimiter, auth.requireAuth, grup.listGroups);
+app.get('/api/bots/:id/groups/:jid/avatar', apiLimiter, auth.requireAuth, grup.avatarGroup);
 app.get('/api/bots/:id/groups/:jid',      apiLimiter, auth.requireAuth, grup.detailGroup);
 app.patch('/api/bots/:id/groups/:jid',    apiLimiter, auth.requireAuth, grup.simpanSetting);
 app.post('/api/bots/:id/groups/:jid/aksi', apiLimiter, auth.requireAuth, grup.aksiGroup);

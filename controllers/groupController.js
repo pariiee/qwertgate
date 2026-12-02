@@ -57,25 +57,51 @@ function jidGrup(raw, platform) {
   return null;
 }
 
-function rapikanPeserta(p) {
-  const jid = p.jid || p.id || '';
-  const nomor = (jid.split('@')[0] || '').split(':')[0];
+function digitsOf(value) {
+  return String(value || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+}
+
+async function rapikanPesertaWA(client, p, botDigits) {
+  const id = String(p.jid || p.id || '');
+  let pn = p.phoneNumber || (id.endsWith('@s.whatsapp.net') ? id : null);
+  if (!pn && id.endsWith('@lid')) {
+    const lookup = client?.signalRepository?.lidMapping?.getPNForLID;
+    if (typeof lookup === 'function') {
+      try { pn = await lookup.call(client.signalRepository.lidMapping, id); } catch {}
+    }
+  }
+  const phone = pn ? digitsOf(pn) : null;
+  const isMe = Boolean(phone && botDigits.has(phone)) || Boolean(!id.endsWith('@lid') && botDigits.has(digitsOf(id)));
   let peran = 'member';
   if (p.isSuperAdmin || p.admin === 'superadmin') peran = 'superadmin';
   else if (p.isAdmin || p.admin === 'admin') peran = 'admin';
   return {
-    jid,
-    nomor,
-    nama: p.name || p.notify || p.pushName || nomor,
+    jid: id,
+    phone: phone || null,
+    lid: !phone,
+    me: isMe,
+    nomor: phone || null,
+    nama: p.displayName || p.name || p.notify || p.pushName || p.username || (phone ? `+${phone}` : 'Anggota'),
     username: p.username || null,
     peran,
   };
 }
 
-function ringkasMeta(meta) {
-  const peserta = Array.isArray(meta.participants) ? meta.participants.map(rapikanPeserta) : [];
+async function ringkasMeta(meta, options = {}) {
+  const client = options.client;
+  const botDigits = new Set(String(options.botNumber || '').replace(/\D/g, '') ? [String(options.botNumber).replace(/\D/g, '')] : []);
+  const rows = [];
+  const seen = new Set();
+  for (const p of Array.isArray(meta.participants) ? meta.participants : []) {
+    const pid = String(p?.jid || p?.id || '');
+    if (!/^\d{5,25}@(s\.whatsapp\.net|lid)$/.test(pid) || seen.has(pid)) continue;
+    seen.add(pid);
+    rows.push(p);
+  }
+  const peserta = await Promise.all(rows.map(p => rapikanPesertaWA(client, p, botDigits)));
+  const jid = String(meta.id || meta.jid || '');
   return {
-    jid: meta.id || meta.jid || '',
+    jid,
     nama: meta.subject || meta.name || '',
     deskripsi: meta.desc || meta.description || '',
     deskripsiId: meta.descId || '',
@@ -86,6 +112,7 @@ function ringkasMeta(meta) {
     jumlah: peserta.length,
     admin: peserta.filter(x => x.peran !== 'member').length,
     username: null,
+    avatar: jid ? directory.avatarFor(options.botId, jid) : null,
     peserta,
   };
 }
@@ -95,17 +122,20 @@ function ringkasTelegram(chat, admins, jumlah, me) {
     const user = row.user || {};
     return {
       jid: String(user.id || ''),
+      phone: null,
+      lid: false,
+      me: false,
       nomor: String(user.id || ''),
       nama: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || String(user.id || ''),
-      username: user.username || null,
+      username: user.username ? String(user.username).replace(/^@/, '') : null,
       peran: row.status === 'creator' ? 'superadmin' : 'admin',
     };
   });
   if (me?.id && !peserta.some(p => p.jid === String(me.id))) {
     peserta.push({
-      jid: String(me.id), nomor: String(me.id),
+      jid: String(me.id), phone: null, lid: false, me: true, nomor: String(me.id),
       nama: [me.first_name, me.last_name].filter(Boolean).join(' ') || me.username || String(me.id),
-      username: me.username || null, peran: 'member',
+      username: me.username ? String(me.username).replace(/^@/, '') : null, peran: 'member',
     });
   }
   return {
@@ -122,9 +152,12 @@ function ringkasDiscord(guild, members) {
     const id = String(user.id || member.id || '');
     return {
       jid: id,
+      phone: null,
+      lid: false,
+      me: false,
       nomor: id,
       nama: member.displayName || user.globalName || user.username || id,
-      username: user.tag || user.username || null,
+      username: user.username || null,
       peran: String(guild.ownerId) === id ? 'superadmin' : (member.permissions?.has?.('Administrator') ? 'admin' : 'member'),
     };
   });
@@ -184,7 +217,7 @@ async function detailGroup(req, res) {
         directory.invalidateGroups?.(bot.id, { deleteFiles: false });
         throw directory.cacheError('WhatsApp sedang tidak bisa membaca detail ruang. Coba lagi beberapa saat.', 503);
       }
-      group = ringkasMeta(meta);
+      group = await ringkasMeta(meta, { client, botId: bot.id, botNumber: bot.bot_number });
       if (client.group.queryMembershipApprovalRequests) {
         const rows = await client.group.queryMembershipApprovalRequests(jid).catch(() => []);
         if (Array.isArray(rows)) requests = rows.map(x => ({ jid: x.jid || x.id, nomor: String(x.jid || x.id || '').split('@')[0] }));
@@ -200,12 +233,14 @@ async function detailGroup(req, res) {
         api.getChat(jid), api.getChatAdministrators(jid), api.getChatMemberCount(jid),
       ]);
       group = ringkasTelegram(chat, admins, jumlah, me);
+      group.avatar = directory.avatarFor(bot.id, jid);
       requests = directory.listTelegramRequests?.(bot.id, jid) || [];
     } else {
       const guild = client.guilds.cache.get(jid);
       if (!guild) throw directory.cacheError('bot tidak berada di ruang ini', 404);
       const members = await guild.members.fetch();
       group = ringkasDiscord(guild, members);
+      group.avatar = directory.avatarFor(bot.id, jid);
     }
 
     const setting = await bacaSetting(bot.id, jid);
@@ -438,4 +473,38 @@ async function aksiGroup(req, res) {
   }
 }
 
-module.exports = { listGroups, detailGroup, simpanSetting, aksiGroup };
+const AVATAR_TTL = 6 * 3600e3;
+const AVATAR_TTL_NONE = 30 * 60e3;
+const avatarCache = new Map();
+
+async function avatarGroup(req, res) {
+  const bot = await botMilik(req, res);
+  if (!bot) return;
+  const jid = jidGrup(req.params.jid, bot.platform);
+  if (!jid) return res.status(404).end();
+  const key = `${bot.id}:${jid}`;
+  const hit = avatarCache.get(key);
+  if (hit && Date.now() - hit.at < (hit.none ? AVATAR_TTL_NONE : AVATAR_TTL)) {
+    if (hit.none) return res.status(404).end();
+    res.set({ 'Content-Type': hit.type, 'Cache-Control': 'private, max-age=3600' });
+    return res.send(hit.buf);
+  }
+  try {
+    const client = directory.clientFor(bot);
+    const url = await directory.getGroupAvatarUrl(bot, jid, client);
+    if (!url) throw new Error('no-photo');
+    const upstream = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!upstream.ok) throw new Error(`fetch-failed:${upstream.status}`);
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    if (!buf.length) throw new Error('empty-image');
+    const type = upstream.headers.get('content-type') || 'image/jpeg';
+    avatarCache.set(key, { buf, type, at: Date.now(), none: false });
+    res.set({ 'Content-Type': type, 'Cache-Control': 'private, max-age=3600' });
+    return res.send(buf);
+  } catch (error) {
+    avatarCache.set(key, { at: Date.now(), none: true });
+    return res.status(404).end();
+  }
+}
+
+module.exports = { listGroups, detailGroup, simpanSetting, aksiGroup, avatarGroup };
