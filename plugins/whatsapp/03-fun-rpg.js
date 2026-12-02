@@ -2930,7 +2930,9 @@ module.exports = async function funRpgHandler(ctx) {
         `Bayar: -${formatNum(SLOT_COST)}\n` +
         `Dapat: +${formatNum(menang)}\n\n` +
         `Sisa Money: *${formatNum(newMoney)}*\n\n` +
-        `_Jackpot 💎x50 🍀x30 ⭐x20 🔔x15_`
+        `_══ Jackpot ══_\n` +
+        `_💎 x50  🍀 x30  ⭐ x20  🔔 x15_\n` +
+        `_🍇 x10  🍒 x8   🍋 x6_`
       );
       return true;
     }
