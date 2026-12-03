@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { pool } = require('../config/database');
 const dbProfiler = require('../config/dbProfiler');
+const storeMetrik = require('../engine/store/storeMetrik');
 
 /**
  * GET /api/sistem/db-profil — 30 bentuk query teratas sejak proses terakhir start.
@@ -27,6 +28,18 @@ function dbProfil(req, res) {
     ok: true,
     uptimeMenit: +((Date.now() - dbProfiler.mulai) / 60000).toFixed(1),
     profil: dbProfiler.ringkas(30),
+  });
+}
+
+/**
+ * GET /api/sistem/store-profil — metrik per operasi store (butir E).
+ * Read-only, tanpa query DB sendiri. Hanya hitungan waktu dari storeMetrik.
+ */
+function storeProfil(req, res) {
+  return res.json({
+    ok: true,
+    uptimeMenit: +((Date.now() - storeMetrik.mulai) / 60000).toFixed(1),
+    ringkas: storeMetrik.ringkas(40),
   });
 }
 
@@ -450,4 +463,4 @@ function kapasitasSnap(req, res) {
   return res.json(s);
 }
 
-module.exports = { status, kapasitasSnap, audit, pendapatan, broadcast, catatAudit, catatLogSistem, getSystemLogs, publicHealth, dbProfil };
+module.exports = { status, kapasitasSnap, audit, pendapatan, broadcast, catatAudit, catatLogSistem, getSystemLogs, publicHealth, dbProfil, storeProfil };

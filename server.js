@@ -431,6 +431,7 @@ app.get('/api/admin/wallet/pendapatan',               auth.requireAuth, auth.req
 
 app.get('/api/sistem/kapasitas',  auth.requireAuth, auth.requireKing, sistem.kapasitasSnap);
 app.get('/api/sistem/db-profil',  auth.requireAuth, auth.requireKing, sistem.dbProfil);
+app.get('/api/sistem/store-profil', auth.requireAuth, auth.requireKing, sistem.storeProfil);
 app.get('/api/admin/sistem',      auth.requireAuth, auth.requireKing, sistem.status);
 app.get('/api/admin/audit',       auth.requireAuth, auth.requireKing, sistem.audit);
 app.get('/api/admin/system-logs', auth.requireAuth, auth.requireKing, sistem.getSystemLogs);

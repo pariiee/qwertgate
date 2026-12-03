@@ -38,7 +38,10 @@ const db = new Proxy({}, {
   },
 });
 
-module.exports = {
+const api = {
   db,
   tipe: () => (multiNode.aktif ? 'remote' : 'local'),
 };
+
+// Metrik per operasi (Tahap 0e butir E): dibaca GET /api/sistem/store-profil.
+module.exports = require('./storeMetrik').instrumen(api);

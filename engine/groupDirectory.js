@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { db } = require('./store');
+const multiNode = require('../config/multiNode');
 const { activeBots, activeGroupsPerBot } = require('./runtime');
 
 const CACHE_DIR = path.resolve(process.env.GROUP_CACHE_DIR || path.join(process.cwd(), 'data'));
@@ -109,7 +110,10 @@ async function replaceCache(bot, identity, groups, epoch) {
     // Daftar grup kosong = pembacaan platform gagal / belum siap, bukan bukti
     // bot keluar semua. Jangan tandai apa pun supaya setting tidak hilang.
     if (settingKeys.length) await db.groupSettings.tandaiKeluarKecuali(bot.id, settingKeys);
-    await db.groupSettings.bersihkanKeluar().catch(() => {});
+    // Purge baris > 7 hari HANYA di panel. Node tidak boleh menghapus data;
+    // node mana pun yang memanggil berkas ini (mis. sync saat connect) cukup
+    // menandai, urusan hapus tetap di panel.
+    if (multiNode.panel) await db.groupSettings.bersihkanKeluar().catch(() => {});
     assertEpoch(bot.id, epoch);
   });
 }

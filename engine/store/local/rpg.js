@@ -171,16 +171,29 @@ const rpg = {
     return res.affectedRows === 1;
   },
 
-  /** Ubah kolom apa pun dari whitelist (nilai absolut). */
-  async ubah(botId, jid, fields) {
+  /**
+   * Ubah kolom dari whitelist.
+   *   fields        → nilai absolut, mis. { level: 5 }
+   *   opsi.tambah   → delta atomik di SQL, mis. { money: 1, xp: -25 }
+   * Delta dibaca-ditambah di dalam UPDATE (`kolom = kolom + ?`) supaya dua
+   * penulisan paralel tidak saling menimpa (lost update).
+   */
+  async ubah(botId, jid, fields = {}, opsi = {}) {
     const keys = Object.keys(fields);
-    if (!keys.length) return;
-    cekKolom(fields);
-    const set = keys.map((k) => `\`${k}\` = ?`).join(', ');
-    await pool.execute(
-      `UPDATE rpg_members SET ${set} WHERE bot_id = ? AND jid = ?`,
-      [...keys.map((k) => fields[k]), botId, jid]
+    const tambah = opsi.tambah && typeof opsi.tambah === 'object' ? opsi.tambah : {};
+    const kunciTambah = Object.keys(tambah);
+    if (!keys.length && !kunciTambah.length) return;
+    cekKolom({ ...fields, ...tambah });
+    const bagian = [
+      ...keys.map((k) => `\`${k}\` = ?`),
+      ...kunciTambah.map((k) => `\`${k}\` = COALESCE(\`${k}\`, 0) + ?`),
+    ];
+    const nilai = [...keys.map((k) => fields[k]), ...kunciTambah.map((k) => Number(tambah[k]) || 0)];
+    const [res] = await pool.execute(
+      `UPDATE rpg_members SET ${bagian.join(', ')} WHERE bot_id = ? AND jid = ?`,
+      [...nilai, botId, jid]
     );
+    return res;
   },
 
   /**

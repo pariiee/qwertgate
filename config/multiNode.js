@@ -23,4 +23,9 @@ function pastikanSiap() {
   }
 }
 
-module.exports = { aktif, nodeId, pastikanSiap };
+// Peran proses. Saat MULTI_NODE=0 semuanya panel (kondisi sekarang).
+// Nanti: panel jalan MULTI_NODE=1 tanpa NODE_ID, node jalan dengan NODE_ID sendiri.
+const peran = !aktif ? 'panel' : (process.env.PERAN || (nodeId !== 'local' ? 'node' : 'panel'));
+const panel = peran === 'panel';
+
+module.exports = { aktif, nodeId, peran, panel, pastikanSiap };

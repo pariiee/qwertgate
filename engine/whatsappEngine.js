@@ -453,47 +453,9 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       }
 
       // ── Sewa expired daemon ─────────────────────────────────────────────
-      // Cek setiap 5 menit: warning 1 jam sebelum expired, leave kalau sudah expired
-      const sewaTimer = setInterval(async () => {
-        try {
-          const now = Date.now();
-          const rows = await db.sewa.berjalan(botId);
-          for (const row of rows) {
-            const exp   = Number(row.expired_at);
-            const sisa  = exp - now;
-            const gjid  = row.group_jid;
-            const gname = row.group_name || gjid.split('@')[0];
-
-            // Expired — bot leave grup
-            if (sisa <= 0) {
-              try {
-                await client.message.send(gjid,
-                  `⚠️ *Masa sewa bot di grup ini telah habis!*\n\nBot akan meninggalkan grup. Hubungi owner untuk perpanjang sewa.`
-                );
-                await new Promise(r => setTimeout(r, 2000));
-                await client.group.leaveGroup([gjid]);
-              } catch {}
-              await db.sewa.hapus(botId, gjid);
-              console.log(`[Bot ${botId}] 🚪 Leave grup sewa expired: ${gname}`);
-              continue;
-            }
-
-            // Warning 1 jam sebelum expired, kirim sekali
-            if (sisa <= 3600000 && !row.warned) {
-              try {
-                const menit = Math.ceil(sisa / 60000);
-                await client.message.send(gjid,
-                  `⚠️ *Peringatan Sewa Bot!*\n\nMasa sewa di grup ini akan habis dalam *${menit} menit*.\n\nSegera hubungi owner untuk perpanjang sewa agar bot tidak keluar dari grup.`
-                );
-              } catch {}
-              await db.sewa.setWarned(botId, gjid);
-            }
-          }
-        } catch (e) {
-          console.error(`[Bot ${botId}] Sewa daemon error: ${e.message}`);
-        }
-      }, 5 * 60 * 1000); // 5 menit
-
+      // Cek setiap 5 menit: warning 1 jam sebelum expired, leave kalau sudah expired.
+      // Logika dipindah ke engine/sewaDaemon.js (Tahap 0e) agar satu tick bisa diuji.
+      const sewaTimer = require('./sewaDaemon').mulai({ botId, client });
       // Stop daemon kalau bot disconnect
       client.once('connection', (ev) => {
         if (ev.status === 'close') clearInterval(sewaTimer);
@@ -1033,58 +995,10 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   });
 
   // ── Welcome / Bye hook ────────────────────────────────────────────────────
-  // zapo-js emits 'group_participants' when members join/leave
-  client.on('group_participants', async (event) => {
-    try {
-      const { jid, participants, action } = event;
-      if (!jid || !participants?.length) return;
-      if (!['add', 'remove', 'request'].includes(action)) return;
-
-      const settings = await db.groupSettings.get(botId, jid);
-
-      // ── Autoacc — approve join request ─────────────────────────────────────
-      if (settings?.autoacc && action === 'request') {
-        try {
-          await client.group.approveMembershipRequests(jid, participants);
-          await logBot(botId, 'info', `Autoacc: ${participants.length} request join disetujui di ${jid}`);
-        } catch (e) {
-          console.error(`[Bot ${botId}] Autoacc error: ${e.message}`);
-        }
-        return;
-      }
-
-      if (!settings) return;
-
-      let meta = null;
-      try { meta = await client.group.queryGroupMetadata(jid); } catch {}
-      const groupName = meta?.subject || jid.split('@')[0];
-      const groupDesc = meta?.desc || '';
-
-      for (const participantJid of participants) {
-        const mention = participantJid.split('@')[0];
-
-        if (action === 'add' && settings.welcome_msg) {
-          const teks = settings.welcome_msg
-            .replace(/@user/g, `@${mention}`)
-            .replace(/@subject/g, groupName)
-            .replace(/@desc/g, groupDesc);
-          await client.message.send(jid, teks, {
-            mentions: [participantJid],
-          });
-        }
-
-        if (action === 'remove' && settings.bye_msg) {
-          const teks = settings.bye_msg
-            .replace(/@user/g, `@${mention}`)
-            .replace(/@subject/g, groupName);
-          await client.message.send(jid, teks, {
-            mentions: [participantJid],
-          });
-        }
-      }
-    } catch (e) {
-      console.error(`[Bot ${botId}] welcome/bye error: ${e.message}`);
-    }
+  // zapo-js emits 'group_participants' when members join/leave.
+  // Logika dipindah ke engine/participan.js (Tahap 0e) agar bisa diuji terpisah.
+  client.on('group_participants', (event) => {
+    require('./participan').tangani({ botId, client, event, logBot }).catch(() => {});
   });
 
   // ── Pairing code mode ─────────────────────────────────────────────────────

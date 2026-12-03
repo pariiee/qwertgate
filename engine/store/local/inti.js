@@ -276,9 +276,15 @@ const logs = {
 // ── group_settings ────────────────────────────────────────────────────────────
 
 const groupSettings = {
-  async get(botId, jid) {
+  /**
+   * Setting aktif satu grup. Baris yang sudah ditandai keluar (`left_at`)
+   * tidak ikut — kecuali pemanggil eksplisit minta ({ termasukKeluar: true })
+   * mis. pembersihan/purge di panel.
+   */
+  async get(botId, jid, opsi = {}) {
+    const syarat = opsi.termasukKeluar ? '' : ' AND left_at IS NULL';
     const [rows] = await pool.execute(
-      'SELECT * FROM group_settings WHERE bot_id = ? AND group_jid = ? LIMIT 1',
+      `SELECT * FROM group_settings WHERE bot_id = ? AND group_jid = ?${syarat} LIMIT 1`,
       [botId, jid]
     );
     return rows[0];
@@ -286,15 +292,20 @@ const groupSettings = {
 
   /** Pastikan baris ada (INSERT IGNORE), dipakai sebelum update kolom. */
   async pastikan(botId, jid) {
-    await pool.execute('INSERT IGNORE INTO group_settings (bot_id, group_jid) VALUES (?, ?)', [botId, jid]);
+    await pool.execute(
+      `INSERT INTO group_settings (bot_id, group_jid) VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE left_at = NULL`,
+      [botId, jid]
+    );
   },
 
   /** Update kolom apa pun yang ada di whitelist. `fields` = objek kolom→nilai. */
   async set(botId, jid, fields) {
     const s = kolomSet('group_settings', fields, KOLOM_GRUP);
     if (!s) return;
+    const reset = Object.prototype.hasOwnProperty.call(fields, 'left_at') ? '' : ', left_at = NULL';
     await pool.execute(
-      `UPDATE group_settings SET ${s.sql} WHERE bot_id = ? AND group_jid = ?`,
+      `UPDATE group_settings SET ${s.sql}${reset} WHERE bot_id = ? AND group_jid = ?`,
       [...s.nilai, botId, jid]
     );
   },
@@ -309,7 +320,7 @@ const groupSettings = {
     await pool.execute(
       `INSERT INTO group_settings (bot_id, group_jid, ${kolM}, ${kolOn})
        VALUES (?, ?, ?, 1)
-       ON DUPLICATE KEY UPDATE ${kolM} = VALUES(${kolM}), ${kolOn} = 1`,
+       ON DUPLICATE KEY UPDATE ${kolM} = VALUES(${kolM}), ${kolOn} = 1, left_at = NULL`,
       [botId, jid, teks]
     );
   },
@@ -333,7 +344,8 @@ const groupSettings = {
       `INSERT INTO group_settings (bot_id, group_jid, ${kolomJam}, ${kolomTeks})
        VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE ${kolomJam} = COALESCE(VALUES(${kolomJam}), ${kolomJam}),
-                               ${kolomTeks} = VALUES(${kolomTeks})`,
+                               ${kolomTeks} = VALUES(${kolomTeks}),
+                               left_at = NULL`,
       [botId, jid, jam, teks || null]
     );
   },
