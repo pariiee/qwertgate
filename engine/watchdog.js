@@ -27,10 +27,8 @@ async function jadwalkanNotifMati(botId, opts = {}) {
     timer.delete(botId);
     try {
       // Kalau ternyata sudah nyambung lagi, nggak ada yang perlu dikabari.
-      const [rows] = await pool.execute(
-        "SELECT status FROM bots WHERE id = ?", [botId]
-      );
-      if (!rows.length || rows[0].status === 'connected') return;
+      const baris = await db.bot.status(botId);
+      if (!baris || baris.status === 'connected') return;
 
       await kirimKeOwnerBot(botId,
         `⚠️ *Bot kamu sedang tidak terhubung*\n\n` +
@@ -56,15 +54,13 @@ function batalkanNotifMati(botId) {
 }
 
 // ── bagian yang nyentuh DB & WA; sengaja dipisah biar gampang dites ──────────
-const { pool } = require('../config/database');
+const { db } = require('./store');
 
 async function kirimKeOwnerBot(botId, teks) {
-  const [rows] = await pool.execute(
-    'SELECT id, user_id, owner_number FROM bots WHERE id = ?', [botId]
-  );
-  if (!rows.length) return false;
+  const baris = await db.bot.ownerInfo(botId);
+  if (!baris) return false;
   const { kirimKeOwner } = require('./notify');
-  return kirimKeOwner(rows[0].user_id, teks);
+  return kirimKeOwner(baris.user_id, teks);
 }
 
 module.exports = { jadwalkanNotifMati, batalkanNotifMati, kirimKeOwnerBot, TENGGANG_MS };

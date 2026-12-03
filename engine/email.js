@@ -17,7 +17,7 @@
  * Pemanggilnya tidak boleh gagal gara-gara ini.
  */
 
-const { pool } = require('../config/database');
+const { db } = require('./store');
 
 // Kalau salah satu kosong, email jadi no-op. Ada peringatan sekali per proses
 // (lihat ingatkanSekali) supaya tidak gagal senyap.
@@ -72,8 +72,7 @@ function emailValid(alamat) {
 /** Ambil email user, kalau ada. */
 async function emailUser(userId) {
   try {
-    const [r] = await pool.execute('SELECT email FROM users WHERE id = ? LIMIT 1', [userId]);
-    const alamat = String(r[0]?.email || '').trim();
+    const alamat = String((await db.user.email(userId)) || '').trim();
     return emailValid(alamat) ? alamat : '';
   } catch {
     // Kolomnya belum ada (DB lama belum `sync-schema`) — bukan alasan gagal.

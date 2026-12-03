@@ -18,7 +18,7 @@
  */
 
 const { rapikanError } = require('../../engine/pesanError');
-const { pool }    = require('../../config/database');
+const { db }      = require('../../engine/store');
 const sharedStore = require('../../engine/gameStore');
 
 const TIMEOUT_MS      = 60000;  // 60 detik (asahotak, caklontong)
@@ -60,10 +60,7 @@ async function giveReward(botId, sender, minVal, maxVal) {
   const type   = REWARD_TYPES[Math.floor(Math.random() * REWARD_TYPES.length)];
   const amount = randInt(minVal, maxVal);
   try {
-    await pool.execute(
-      `UPDATE rpg_members SET ${type.field} = ${type.field} + ? WHERE bot_id = ? AND jid = ? AND registered = 1`,
-      [amount, botId, sender]
-    );
+    await db.rpg.tambah(botId, sender, { [type.field]: amount }, { terdaftarSaja: true });
   } catch { /* non-critical */ }
   return { ...type, amount };
 }

@@ -1,0 +1,44 @@
+'use strict';
+
+/**
+ * engine/store/index.js — pintu tunggal akses data untuk engine dan plugin.
+ *
+ * MULTI_NODE=0  → LocalStore (SQL lokal, perilaku sama seperti sebelum refactor).
+ * MULTI_NODE=1  → RemoteStore, belum ada (Tahap 1). Sengaja gagal keras di sini
+ *                 supaya tidak ada yang jalan setengah jadi.
+ *
+ * Pemakaian:
+ *   const { db } = require('../store');
+ *   await db.bot.setStatus(id, 'connected');
+ *
+ * Dilarang menulis SQL di luar engine/store/ — dijaga scripts/cek-sql.js.
+ */
+
+const multiNode = require('../../config/multiNode');
+
+let impl = null;
+
+function muat() {
+  if (impl) return impl;
+  if (multiNode.aktif) {
+    multiNode.pastikanSiap();
+    return null;
+  }
+  impl = require('./local');
+  return impl;
+}
+
+// Proxy supaya `require` di atas file tidak langsung menembak DB,
+// dan MULTI_NODE=1 tetap gagal saat operasi pertama dipakai.
+const db = new Proxy({}, {
+  get(_t, nama) {
+    const nyata = impl || muat();
+    if (!nyata) throw new Error('Store belum tersedia');
+    return nyata[nama];
+  },
+});
+
+module.exports = {
+  db,
+  tipe: () => (multiNode.aktif ? 'remote' : 'local'),
+};

@@ -11,7 +11,7 @@
 
 const fs   = require('fs');
 const path = require('path');
-const { pool } = require('../../config/database');
+const { db }   = require('../../engine/store');
 const { getBotGlobalSetting, setBotGlobalSetting } = require('../../config/globalSettings');
 
 const SETTINGS_FILE = path.join(__dirname, '..', 'sessions', 'proteksi-settings.json');
@@ -177,20 +177,16 @@ const FITUR_INFO = {
 async function getDbGroupSetting(botId, groupJid) {
   const kosong = { detect: 0, autoacc: 0, document: 0, welcome_on: 1, bye_on: 1 };
   try {
-    const [rows] = await pool.execute(
-      'SELECT detect, autoacc, document, welcome_on, bye_on FROM group_settings WHERE bot_id = ? AND group_jid = ? LIMIT 1',
-      [botId, groupJid]
-    );
-    return rows[0] || kosong;
+    const row = await db.groupSettings.get(botId, groupJid);
+    if (!row) return kosong;
+    const { detect, autoacc, document, welcome_on, bye_on } = row;
+    return { detect, autoacc, document, welcome_on, bye_on };
   } catch { return kosong; }
 }
 
 async function setDbGroupSetting(botId, groupJid, col, val) {
-  await pool.execute(
-    `INSERT INTO group_settings (bot_id, group_jid, ${col}) VALUES (?, ?, ?)
-     ON DUPLICATE KEY UPDATE ${col} = VALUES(${col})`,
-    [botId, groupJid, val ? 1 : 0]
-  );
+  await db.groupSettings.pastikan(botId, groupJid);
+  await db.groupSettings.set(botId, groupJid, { [col]: val ? 1 : 0 });
 }
 
 // ─── Plugin export ────────────────────────────────────────────────────────────
@@ -311,11 +307,8 @@ module.exports = async function proteksiHandler(ctx) {
     // (DB setting, query async)
     if (msgType === 'documentMessage') {
       try {
-        const [rows] = await pool.execute(
-          'SELECT document FROM group_settings WHERE bot_id = ? AND group_jid = ? LIMIT 1',
-          [botData.id, jid]
-        );
-        if (rows[0]?.document) {
+        const settingGrup = await db.groupSettings.get(botData.id, jid);
+        if (settingGrup?.document) {
           const buffer  = await client.message.downloadBytes(msg);
           const docMsg  = msg.message.documentMessage;
           await client.message.send(jid, {
@@ -598,11 +591,8 @@ module.exports.statusGrup = async function statusGrup(botId, jid, mainGroupsRaw)
   );
   if (mainGroups.has(jid)) return '🏠 utama';
   try {
-    const [rows] = await pool.execute(
-      'SELECT expired_at FROM bot_sewa WHERE bot_id = ? AND group_jid = ? LIMIT 1',
-      [botId, jid]
-    );
-    const exp = rows[0]?.expired_at;
+    const sewaGrup = await db.sewa.get(botId, jid);
+    const exp = sewaGrup?.expired_at;
     if (exp != null) {
       const sisa = Number(exp) - Date.now();
       if (sisa <= 0) return '⛔ sewa expired';

@@ -15,7 +15,7 @@ const fs   = require('fs');
 const os   = require('os');
 const { execFileSync } = require('child_process');
 const axios = require('axios');
-const { pool } = require('../../config/database');
+const { db } = require('../../engine/store');
 const mess = require('../../config/mess');
 const { addStickerExif } = require('../../engine/sticker');
 const { markPendingSewa } = require('../../engine/pendingSewa');
@@ -149,7 +149,7 @@ async function ensureBlockedLoaded(botId) {
   if (blockedLoaded.has(botId)) return;
   blockedLoaded.add(botId);
   try {
-    const [rows] = await pool.execute('SELECT jid FROM blacklist WHERE bot_id = ?', [botId]);
+    const rows = await db.blacklist.daftarJid(botId);
     const set = getBlockedSet(botId);
     for (const row of rows) set.add(row.jid);
   } catch { /* non-critical */ }
@@ -164,10 +164,7 @@ async function ensureWarnLoaded(botId) {
   if (warnLoaded.has(botId)) return;
   warnLoaded.add(botId);
   try {
-    const [rows] = await pool.execute(
-      'SELECT group_jid, member_jid, warn_count, warn_limit FROM warn_records WHERE bot_id = ?',
-      [botId]
-    );
+    const rows = await db.warn.muat(botId);
     for (const r of rows) {
       warnData.set(getWarnKey(botId, r.group_jid, r.member_jid), {
         count: Number(r.warn_count) || 0,
@@ -231,10 +228,7 @@ module.exports = async function ownerHandler(ctx) {
       //
       // `INSERT IGNORE` sengaja dipertahankan (target yang sudah ada = bukan
       // error), tapi ERROR LAINNYA tidak boleh lagi hilang.
-      const simpan = await simpanTetap('ban', () => pool.execute(
-        'INSERT IGNORE INTO blacklist (bot_id, jid, reason) VALUES (?, ?, ?)',
-        [botId, target, reason]
-      ));
+      const simpan = await simpanTetap('ban', () => db.blacklist.tambah(botId, target, reason));
       getBlockedSet(botId).add(target);
       await client.message.send(jid, {
         type: 'text',
@@ -258,9 +252,7 @@ module.exports = async function ownerHandler(ctx) {
       // Kalau dihapus juga, orangnya bebas sekarang TAPI ter-ban lagi setelah
       // restart — dan owner sudah dikasih tahu "berhasil", jadi dia bingung
       // kenapa orangnya balik ter-ban sendiri.
-      const simpan = await simpanTetap('unban', () => pool.execute(
-        'DELETE FROM blacklist WHERE bot_id = ? AND jid = ?', [botId, target]
-      ));
+      const simpan = await simpanTetap('unban', () => db.blacklist.hapus(botId, target));
       if (simpan.ok) getBlockedSet(botId).delete(target);
       await client.message.send(jid, {
         type: 'text',
@@ -276,7 +268,7 @@ module.exports = async function ownerHandler(ctx) {
     case 'listblacklist': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
       try {
-        const [rows] = await pool.execute('SELECT jid, reason FROM blacklist WHERE bot_id = ?', [botId]);
+        const rows = await db.blacklist.daftar(botId);
         if (rows.length === 0) { await reply('Daftar ban kosong'); return true; }
         const mentions = rows.map(r => r.jid);
         const list = rows.map((r, i) => `${i + 1}. @${r.jid.split('@')[0]} — ${r.reason}`).join('\n');
@@ -518,12 +510,8 @@ module.exports = async function ownerHandler(ctx) {
       // terlanjur naik. Dulu urutannya terbalik DAN error-nya dibuang, jadi
       // warning bisa "kelihatan" naik di grup padahal hilang saat restart —
       // member yang seharusnya sudah di-kick justru aman.
-      const simpan = await simpanTetap('warn', () => pool.execute(
-        `INSERT INTO warn_records (bot_id, group_jid, member_jid, warn_count, warn_limit)
-         VALUES (?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE warn_count = ?, updated_at = NOW()`,
-        [botId, jid, target, warnObj.count + 1, warnObj.limit, warnObj.count + 1]
-      ));
+      const simpan = await simpanTetap('warn', () =>
+        db.warn.naikkan(botId, jid, target, warnObj.count + 1, warnObj.limit));
       warnObj.count++;
       if (!simpan.ok) await reply(pesanGagalSimpan(`Warn @${target.split('@')[0]}`));
 
@@ -550,10 +538,7 @@ module.exports = async function ownerHandler(ctx) {
       const target  = mentioned[0];
       const warnObj = getWarn(botId, jid, target);
       const baru  = Math.max(0, warnObj.count - 1);
-      const simpan = await simpanTetap('unwarn', () => pool.execute(
-        'UPDATE warn_records SET warn_count = ? WHERE bot_id = ? AND group_jid = ? AND member_jid = ?',
-        [baru, botId, jid, target]
-      ));
+      const simpan = await simpanTetap('unwarn', () => db.warn.set(botId, jid, target, baru));
       if (simpan.ok) warnObj.count = baru;
       await client.message.send(jid, {
         text: simpan.ok
@@ -570,10 +555,7 @@ module.exports = async function ownerHandler(ctx) {
       if (!mentioned[0]) { await reply(`Penggunaan: ${p}delwarn @target`); return true; }
       const target = mentioned[0];
       const key    = getWarnKey(botId, jid, target);
-      const simpan = await simpanTetap('delwarn', () => pool.execute(
-        'DELETE FROM warn_records WHERE bot_id = ? AND group_jid = ? AND member_jid = ?',
-        [botId, jid, target]
-      ));
+      const simpan = await simpanTetap('delwarn', () => db.warn.hapus(botId, jid, target));
       // Memori baru dihapus kalau DB benar-benar sudah terhapus. Kalau dibalik,
       // warn yang gagal dihapus dari DB akan MUNCUL LAGI setelah restart.
       if (simpan.ok) warnData.delete(key);
@@ -590,10 +572,7 @@ module.exports = async function ownerHandler(ctx) {
       if (!isGroup) { await reply(mess.OnlyGroup); return true; }
       // Reset semua warn di grup ini
       const keysToDelete = [...warnData.keys()].filter(k => k.startsWith(`${botId}:${jid}:`));
-      const simpan = await simpanTetap('resetwarn', () => pool.execute(
-        'DELETE FROM warn_records WHERE bot_id = ? AND group_jid = ?',
-        [botId, jid]
-      ));
+      const simpan = await simpanTetap('resetwarn', () => db.warn.hapusGrup(botId, jid));
       if (simpan.ok) keysToDelete.forEach(k => warnData.delete(k));
       await reply(simpan.ok
         ? '✅ Semua warn di grup ini direset'
@@ -614,10 +593,7 @@ module.exports = async function ownerHandler(ctx) {
       // yang tahu. Sekarang kegagalannya dilaporkan.
       const prefix    = `${botId}:${jid}:`;
       const entriGrup = [...warnData.entries()].filter(([k]) => k.startsWith(prefix));
-      const simpan    = await simpanTetap('setwarnlimit', () => pool.execute(
-        'UPDATE warn_records SET warn_limit = ? WHERE bot_id = ? AND group_jid = ?',
-        [limit, botId, jid]
-      ));
+      const simpan    = await simpanTetap('setwarnlimit', () => db.warn.setLimit(botId, jid, limit));
       if (!simpan.ok) {
         // Memori sengaja TIDAK diubah: yang tampil harus sama dengan yang
         // tersimpan, jadi owner melihat "gagal" dan mengulang — bukan melihat
@@ -644,10 +620,7 @@ module.exports = async function ownerHandler(ctx) {
       let rows = entries;
       if (!rows.length) {
         try {
-          const [dbRows] = await pool.execute(
-            'SELECT member_jid, warn_count, warn_limit FROM warn_records WHERE bot_id = ? AND group_jid = ? AND warn_count > 0 ORDER BY warn_count DESC',
-            [botId, jid]
-          );
+          const dbRows = await db.warn.daftarGrup(botId, jid);
           rows = dbRows.map(r => ({ jid: r.member_jid, count: r.warn_count, limit: r.warn_limit }));
         } catch {}
       }
@@ -675,10 +648,7 @@ module.exports = async function ownerHandler(ctx) {
       if (!target) { await reply(`Penggunaan: ${p}addprem @target [hari]\nContoh: ${p}addprem @628xxx 30`); return true; }
 
       // Cek apakah target sudah daftar
-      const [regCheck] = await pool.execute(
-        'SELECT registered, name FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const regCheck = [await db.rpg.find(botId, target)];
       if (!regCheck[0] || regCheck[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar di bot ini!\n\nSuruh dia ketik *${p}uptname <nama>* dulu.`,
@@ -694,10 +664,7 @@ module.exports = async function ownerHandler(ctx) {
         : null;
 
       try {
-        await pool.execute(
-          `UPDATE rpg_members SET premium = 1, premium_expired = ? WHERE bot_id = ? AND jid = ?`,
-          [expired, botId, target]
-        );
+        await db.rpg.ubah(botId, target, { premium: 1, premium_expired: expired });
         const expStr = expired ? expired.toLocaleDateString('id-ID') : 'Permanen';
         const nama   = regCheck[0].name || target.split('@')[0];
         await ctx.client.message.send(ctx.jid,
@@ -716,10 +683,7 @@ module.exports = async function ownerHandler(ctx) {
       if (!target) { await reply(`Penggunaan: ${p}delprem @target`); return true; }
 
       try {
-        const [checkRows] = await pool.execute(
-          'SELECT name, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-          [botId, target]
-        );
+        const checkRows = [await db.rpg.find(botId, target)];
         if (!checkRows[0] || checkRows[0].registered !== 1) {
           await ctx.client.message.send(ctx.jid,
             `❌ @${target.split('@')[0]} belum terdaftar di bot ini!`,
@@ -728,10 +692,7 @@ module.exports = async function ownerHandler(ctx) {
           return true;
         }
         const nama = checkRows[0].name || target.split('@')[0];
-        await pool.execute(
-          'UPDATE rpg_members SET premium = 0, premium_expired = NULL WHERE bot_id = ? AND jid = ?',
-          [botId, target]
-        );
+        await db.rpg.ubah(botId, target, { premium: 0, premium_expired: null });
         await ctx.client.message.send(ctx.jid,
           `✅ Premium @${target.split('@')[0]} (${nama}) dicabut`,
           { mentions: [target] }
@@ -744,12 +705,7 @@ module.exports = async function ownerHandler(ctx) {
     case 'listprem': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
       try {
-        const [rows] = await pool.execute(
-          `SELECT jid, premium_expired FROM rpg_members
-           WHERE bot_id = ? AND premium = 1
-           ORDER BY premium_expired ASC`,
-          [botId]
-        );
+        const rows = await db.rpg.daftarPremiumExpired(botId);
         if (rows.length === 0) { await reply('Tidak ada member premium'); return true; }
         const fmtDate = (d) => d ? new Date(d).toLocaleDateString('id-ID') : 'Permanen';
         const list = rows.map((r, i) =>
@@ -800,15 +756,7 @@ module.exports = async function ownerHandler(ctx) {
         if (!ms) { await reply('❌ Format durasi tidak valid. Gunakan: 1d, 7d, 1mo, 1y'); return true; }
 
         try {
-          await pool.execute(
-            `INSERT INTO bot_sewa (bot_id, group_jid, group_name, expired_at, pending_ms, warned)
-             VALUES (?, ?, ?, NULL, ?, 0)
-             ON DUPLICATE KEY UPDATE
-               pending_ms = ?,
-               expired_at = NULL,
-               warned = 0`,
-            [botId, jidArg, jidArg.split('@')[0], ms, ms]
-          );
+          await db.sewa.simpanPending(botId, jidArg, jidArg.split('@')[0], ms);
           await reply(
             `✅ *Sewa Pending Disimpan!*\n\n` +
             `🆔 Group JID: ${jidArg}\n` +
@@ -860,21 +808,9 @@ module.exports = async function ownerHandler(ctx) {
             if (meta?.subject) groupName = meta.subject;
           } catch {}
 
-          const expiredAt = Date.now() + ms;
-          await pool.execute(
-            `INSERT INTO bot_sewa (bot_id, group_jid, group_name, expired_at, warned)
-             VALUES (?, ?, ?, ?, 0)
-             ON DUPLICATE KEY UPDATE
-               expired_at = IF(expired_at > UNIX_TIMESTAMP()*1000, expired_at + ?, ?),
-               group_name = VALUES(group_name),
-               warned = 0`,
-            [botId, groupJid, groupName, expiredAt, ms, expiredAt]
-          );
+          await db.sewa.aktivasi(botId, groupJid, groupName, ms);
 
-          const [[row]] = await pool.execute(
-            'SELECT expired_at FROM bot_sewa WHERE bot_id = ? AND group_jid = ?',
-            [botId, groupJid]
-          );
+          const row = await db.sewa.get(botId, groupJid);
           const expDate = new Date(Number(row.expired_at));
 
           // Kirim pesan selamat datang ke grup
@@ -935,21 +871,9 @@ module.exports = async function ownerHandler(ctx) {
           if (meta?.subject) groupName = meta.subject;
         } catch {}
 
-        const expiredAt = Date.now() + ms;
-        await pool.execute(
-          `INSERT INTO bot_sewa (bot_id, group_jid, group_name, expired_at, warned)
-           VALUES (?, ?, ?, ?, 0)
-           ON DUPLICATE KEY UPDATE
-             expired_at = IF(expired_at > UNIX_TIMESTAMP()*1000, expired_at + ?, ?),
-             group_name = VALUES(group_name),
-             warned = 0`,
-          [botId, jid, groupName, expiredAt, ms, expiredAt]
-        );
+        await db.sewa.aktivasi(botId, jid, groupName, ms);
 
-        const [[row]] = await pool.execute(
-          'SELECT expired_at FROM bot_sewa WHERE bot_id = ? AND group_jid = ?',
-          [botId, jid]
-        );
+        const row = await db.sewa.get(botId, jid);
         const expDate = new Date(Number(row.expired_at));
         await reply(
           `✅ *Sewa Bot Aktif!*\n\n` +
@@ -991,10 +915,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       try {
-        const [res] = await pool.execute(
-          'DELETE FROM bot_sewa WHERE bot_id = ? AND group_jid = ?',
-          [botId, targetJid]
-        );
+        const res = await db.sewa.hapus(botId, targetJid);
         if (res.affectedRows === 0) {
           await reply('❌ Grup ini tidak terdaftar sewa');
         } else {
@@ -1034,12 +955,7 @@ module.exports = async function ownerHandler(ctx) {
         } catch {}
 
         const expiredAt = Date.now() + ms;
-        await pool.execute(
-          `INSERT INTO bot_sewa (bot_id, group_jid, group_name, expired_at, warned)
-           VALUES (?, ?, ?, ?, 0)
-           ON DUPLICATE KEY UPDATE expired_at = ?, group_name = ?, warned = 0`,
-          [botId, jid, groupName, expiredAt, expiredAt, groupName]
-        );
+        await db.sewa.setExpired(botId, jid, groupName, expiredAt);
         const expDate = new Date(expiredAt);
         await reply(
           `✅ *Sewa di-reset!*\n\n📅 Expired baru: ${expDate.toLocaleString('id-ID')}`
@@ -1052,10 +968,7 @@ module.exports = async function ownerHandler(ctx) {
     case 'ceksewa': {
       if (!isGroup) { await reply(mess.OnlyGroup); return true; }
       try {
-        const [[row]] = await pool.execute(
-          'SELECT group_name, expired_at FROM bot_sewa WHERE bot_id = ? AND group_jid = ?',
-          [botId, jid]
-        );
+        const row = await db.sewa.get(botId, jid);
         if (!row) {
           await reply('❌ Grup ini belum terdaftar sewa bot');
           return true;
@@ -1081,10 +994,7 @@ module.exports = async function ownerHandler(ctx) {
     case 'listsewa': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
       try {
-        const [rows] = await pool.execute(
-          'SELECT group_jid, group_name, expired_at, pending_ms FROM bot_sewa WHERE bot_id = ? ORDER BY expired_at IS NULL DESC, expired_at ASC',
-          [botId]
-        );
+        const rows = await db.sewa.daftar(botId);
         if (rows.length === 0) { await reply('Belum ada grup yang sewa bot'); return true; }
 
         // Simpan index → JID untuk .delsewa <nomor>
@@ -1488,7 +1398,7 @@ module.exports = async function ownerHandler(ctx) {
           const { url, expires } = await uploadInfo(buffer, filename, mime, { v2: true, timeout: 30000 });
 
           // Simpan ke DB dan update botData
-          await pool.execute('UPDATE bots SET qris_url = ? WHERE id = ?', [url, botId]);
+          await db.bot.setQris(botId, url);
           botData.qris_url = url;
 
           await reply(`✅ *QRIS berhasil diupload & disimpan!*\n\n🔗 URL: ${url}\n⏳ Expired: ${expires || 'Permanen'}\n\nKetik ${p}pay untuk test.`);
@@ -1502,7 +1412,7 @@ module.exports = async function ownerHandler(ctx) {
       const url = args[0];
       if (url && url.startsWith('http')) {
         try {
-          await pool.execute('UPDATE bots SET qris_url = ? WHERE id = ?', [url, botId]);
+          await db.bot.setQris(botId, url);
           botData.qris_url = url;
           await reply(`✅ QRIS berhasil disimpan!\n\n🔗 URL: ${url}\n\nKetik ${p}pay untuk test.`);
         } catch (e) { await reply(`Gagal: ${rapikanError(e)}`); }
@@ -1532,10 +1442,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const [rows] = await pool.execute(
-        'SELECT xp, level, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar di bot ini!`,
@@ -1554,10 +1461,7 @@ module.exports = async function ownerHandler(ctx) {
         newLevel++;
       }
 
-      await pool.execute(
-        'UPDATE rpg_members SET xp = ?, level = ? WHERE bot_id = ? AND jid = ?',
-        [newXp, newLevel, botId, target]
-      );
+      await db.rpg.ubah(botId, target, { xp: newXp, level: newLevel });
 
       const mention = target.split('@')[0];
       await ctx.client.message.send(ctx.jid,
@@ -1580,10 +1484,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const [rows] = await pool.execute(
-        'SELECT money, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar di bot ini!`,
@@ -1593,10 +1494,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       const newMoney = (Number(rows[0].money) || 0) + jumlah;
-      await pool.execute(
-        'UPDATE rpg_members SET money = ? WHERE bot_id = ? AND jid = ?',
-        [newMoney, botId, target]
-      );
+      await db.rpg.tambah(botId, target, { money: jumlah });
 
       const mention = target.split('@')[0];
       await ctx.client.message.send(ctx.jid,
@@ -1619,10 +1517,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const [rows] = await pool.execute(
-        'SELECT lim, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar di bot ini!`,
@@ -1632,10 +1527,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       const newLim = (Number(rows[0].lim) || 0) + jumlah;
-      await pool.execute(
-        'UPDATE rpg_members SET lim = ? WHERE bot_id = ? AND jid = ?',
-        [newLim, botId, target]
-      );
+      await db.rpg.tambah(botId, target, { lim: jumlah });
 
       await ctx.client.message.send(ctx.jid,
         `💎 *ADD LIMIT*\n\n@${target.split('@')[0]} mendapat *+${jumlah} limit*\nTotal limit: *${newLim}*`,
@@ -1657,10 +1549,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const [rows] = await pool.execute(
-        'SELECT healt, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar di bot ini!`,
@@ -1670,10 +1559,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       const newHp = (Number(rows[0].healt) || 0) + jumlah;
-      await pool.execute(
-        'UPDATE rpg_members SET healt = ? WHERE bot_id = ? AND jid = ?',
-        [newHp, botId, target]
-      );
+      await db.rpg.tambah(botId, target, { healt: jumlah });
 
       await ctx.client.message.send(ctx.jid,
         `❤️ *ADD HEALTH*\n\n@${target.split('@')[0]} mendapat *+${jumlah} Health*\nTotal Health: *${newHp}*`,
@@ -1716,10 +1602,7 @@ module.exports = async function ownerHandler(ctx) {
         // Reset limit user tertentu
         const results = [];
         for (const t of mentioned) {
-          await pool.execute(
-            'UPDATE rpg_members SET lim = ? WHERE bot_id = ? AND jid = ?',
-            [limitReset, botId, t]
-          );
+          await db.rpg.setLimit(botId, t, limitReset);
           results.push(`@${t.split('@')[0]}`);
         }
         await ctx.client.message.send(ctx.jid,
@@ -1728,11 +1611,7 @@ module.exports = async function ownerHandler(ctx) {
         );
       } else if (grup && anggota.length) {
         // Reset member grup ini aja
-        const ph  = anggota.map(() => '?').join(',');
-        const [res] = await pool.execute(
-          `UPDATE rpg_members SET lim = ? WHERE bot_id = ? AND jid IN (${ph})`,
-          [limitReset, botId, ...anggota]
-        );
+        const res = await db.rpg.setLimitBanyak(botId, anggota, limitReset);
         await reply(`✅ *RESET LIMIT*\n\nLimit member grup ini direset ke *${limitReset}*!\nTotal: *${res.affectedRows} user*`);
       } else if (gagalBaca) {
         await reply('⚠️ Nggak bisa baca daftar member grup ini, limit nggak direset.');
@@ -1743,10 +1622,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply('⚠️ Nggak ada member grup ini yang bisa dipetakan ke nomor, limit nggak direset.');
       } else {
         // Chat pribadi -> semua user bot ini
-        const [res] = await pool.execute(
-          'UPDATE rpg_members SET lim = ? WHERE bot_id = ?',
-          [limitReset, botId]
-        );
+        const res = await db.rpg.setLimitSemua(botId, limitReset);
         await reply(`✅ *RESET LIMIT*\n\nLimit semua member direset ke *${limitReset}*!\nTotal: *${res.affectedRows} user*`);
       }
       return true;
@@ -1756,10 +1632,7 @@ module.exports = async function ownerHandler(ctx) {
     case 'listuser': {
       if (!ctx.isOwner) { await reply(mess.ownerOnly); return true; }
 
-      const [rows] = await pool.execute(
-        'SELECT name, jid, premium, premium_expired FROM rpg_members WHERE bot_id = ? AND registered = 1 ORDER BY name ASC',
-        [botId]
-      );
+      const rows = await db.rpg.daftarMember(botId);
 
       if (!rows.length) {
         await reply(`📋 *LIST USER*\n\nBelum ada user yang terdaftar.`);
@@ -1795,10 +1668,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}dellevel @user <jumlah>\n\nContoh: ${p}dellevel @John 5`);
         return true;
       }
-      const [rows] = await pool.execute(
-        'SELECT level, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1806,7 +1676,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       const newLevel = Math.max(1, (Number(rows[0].level) || 1) - jumlah);
-      await pool.execute('UPDATE rpg_members SET level = ? WHERE bot_id = ? AND jid = ?', [newLevel, botId, target]);
+      await db.rpg.ubah(botId, target, { level: newLevel });
       await ctx.client.message.send(ctx.jid,
         `📉 *DEL LEVEL*\n\n@${target.split('@')[0]} level dikurangi *-${jumlah}*\nLevel sekarang: *${newLevel}*`,
         { mentions: [target] }
@@ -1824,10 +1694,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}addlevel @user <jumlah>\n\nContoh: ${p}addlevel @John 5`);
         return true;
       }
-      const [rows] = await pool.execute(
-        'SELECT xp, level, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1841,10 +1708,7 @@ module.exports = async function ownerHandler(ctx) {
       const xpForLvl = (lv) => lv <= 0 ? 1 : lv * 100;
       while (newXp >= xpForLvl(newLevel)) newXp -= xpForLvl(newLevel);
 
-      await pool.execute(
-        'UPDATE rpg_members SET xp = ?, level = ? WHERE bot_id = ? AND jid = ?',
-        [newXp, newLevel, botId, target]
-      );
+      await db.rpg.ubah(botId, target, { xp: newXp, level: newLevel });
       await ctx.client.message.send(ctx.jid,
         `✨ *ADD LEVEL*\n\n@${target.split('@')[0]} naik *+${jumlah} level*\nLevel sekarang: *${newLevel}*\nXP: *${newXp}*`,
         { mentions: [target] }
@@ -1862,10 +1726,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}delmoney @user <jumlah>\n\nContoh: ${p}delmoney @John 1000`);
         return true;
       }
-      const [rows] = await pool.execute(
-        'SELECT money, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1873,7 +1734,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       const newMoney = Math.max(0, (Number(rows[0].money) || 0) - jumlah);
-      await pool.execute('UPDATE rpg_members SET money = ? WHERE bot_id = ? AND jid = ?', [newMoney, botId, target]);
+      await db.rpg.ubah(botId, target, { money: newMoney });
       await ctx.client.message.send(ctx.jid,
         `💸 *DEL MONEY*\n\n@${target.split('@')[0]} uang dikurangi *-${jumlah.toLocaleString('id-ID')}*\nUang tersisa: *${newMoney.toLocaleString('id-ID')}*`,
         { mentions: [target] }
@@ -1891,10 +1752,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}delxp @user <jumlah>\n\nContoh: ${p}delxp @John 500`);
         return true;
       }
-      const [rows] = await pool.execute(
-        'SELECT xp, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1902,7 +1760,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       const newXp = Math.max(0, (Number(rows[0].xp) || 0) - jumlah);
-      await pool.execute('UPDATE rpg_members SET xp = ? WHERE bot_id = ? AND jid = ?', [newXp, botId, target]);
+      await db.rpg.ubah(botId, target, { xp: newXp });
       await ctx.client.message.send(ctx.jid,
         `📉 *DEL XP*\n\n@${target.split('@')[0]} XP dikurangi *-${jumlah}*\nXP tersisa: *${newXp}*`,
         { mentions: [target] }
@@ -1920,10 +1778,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}dellimit @user <jumlah>\n\nContoh: ${p}dellimit @John 5`);
         return true;
       }
-      const [rows] = await pool.execute(
-        'SELECT lim, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1931,7 +1786,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       const newLim = Math.max(0, (Number(rows[0].lim) || 0) - jumlah);
-      await pool.execute('UPDATE rpg_members SET lim = ? WHERE bot_id = ? AND jid = ?', [newLim, botId, target]);
+      await db.rpg.ubah(botId, target, { lim: newLim });
       await ctx.client.message.send(ctx.jid,
         `💎 *DEL LIMIT*\n\n@${target.split('@')[0]} limit dikurangi *-${jumlah}*\nLimit tersisa: *${newLim}*`,
         { mentions: [target] }
@@ -1949,10 +1804,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}cekprofil @user`);
         return true;
       }
-      const [rows] = await pool.execute(
-        'SELECT * FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1989,10 +1841,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}resetprofil @user\n\n⚠️ Ini akan mereset semua stat RPG user ke default!`);
         return true;
       }
-      const [rows] = await pool.execute(
-        'SELECT registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, target]
-      );
+      const rows = [await db.rpg.find(botId, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -2000,12 +1849,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       const defLim = parseInt(process.env.DEFAULT_LIMIT || '20', 10);
-      await pool.execute(
-        `UPDATE rpg_members SET level=1, xp=0, money=0, bank_money=0, healt=100, energi=100,
-         last_energi=NULL, job=NULL, jobexp=0, lim=?, hewan_json=NULL
-         WHERE bot_id = ? AND jid = ?`,
-        [defLim, botId, target]
-      );
+      await db.rpg.resetProfil(botId, target, defLim);
       await ctx.client.message.send(ctx.jid,
         `🔄 *RESET PROFIL*\n\n@${target.split('@')[0]} stat RPG telah direset ke default!`,
         { mentions: [target] }
@@ -2016,12 +1860,7 @@ module.exports = async function ownerHandler(ctx) {
     // ── listrank ─────────────────────────────────────────────────────────────
     case 'listrank': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
-      const [rows] = await pool.execute(
-        `SELECT name, jid, level, xp FROM rpg_members
-         WHERE bot_id = ? AND registered = 1
-         ORDER BY level DESC, xp DESC LIMIT 20`,
-        [botId]
-      );
+      const rows = await db.rpg.topRank(botId);
       if (!rows.length) { await reply('Belum ada user terdaftar.'); return true; }
       const lines = rows.map((r, i) => {
         const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
@@ -2061,9 +1900,7 @@ module.exports = async function ownerHandler(ctx) {
         if (!groups || !groups.length) { await reply('Bot tidak ada di grup mana pun.'); return true; }
 
         // Ambil data sewa dan main_groups
-        const [sewaRows] = await pool.execute(
-          'SELECT group_jid, expired_at FROM bot_sewa WHERE bot_id = ?', [botId]
-        );
+        const sewaRows = await db.sewa.ringkas(botId);
         const sewaMap = new Map(sewaRows.map(r => [r.group_jid, r.expired_at]));
 
         const mainGroupsRaw = ctx.botData.main_groups || '';
@@ -2129,7 +1966,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       const val = next.join(',') || null;
-      await pool.execute('UPDATE bots SET main_groups = ? WHERE id = ?', [val, botId]);
+      await db.bot.setMainGroups(botId, val);
       botData.main_groups = val; // objek yang sama dengan gate grup di engine
 
       let nama = jid.split('@')[0];
@@ -2161,33 +1998,15 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       // Simpan ke group_settings — tambahkan kolom limit_daily jika belum ada
-      await pool.execute(
-        `INSERT INTO group_settings (bot_id, group_jid)
-         VALUES (?, ?)
-         ON DUPLICATE KEY UPDATE bot_id = bot_id`,
-        [botId, jid]
-      );
-      // Coba update kolom limit_daily (kalau belum ada kolom ini, akan error)
+      await db.groupSettings.pastikan(botId, jid);
       try {
-        await pool.execute(
-          'UPDATE group_settings SET limit_daily = ? WHERE bot_id = ? AND group_jid = ?',
-          [jumlah, botId, jid]
-        );
+        await db.groupSettings.set(botId, jid, { limit_daily: jumlah });
         await reply(jumlah === 0
           ? `✅ Limit harian di grup ini dihapus (pakai setting bot default).`
           : `✅ Limit harian di grup ini diset *${jumlah}* per hari.`
         );
-      } catch {
-        // Kolom belum ada, buat dulu
-        await pool.execute('ALTER TABLE group_settings ADD COLUMN IF NOT EXISTS limit_daily INT DEFAULT NULL');
-        await pool.execute(
-          'UPDATE group_settings SET limit_daily = ? WHERE bot_id = ? AND group_jid = ?',
-          [jumlah, botId, jid]
-        );
-        await reply(jumlah === 0
-          ? `✅ Limit harian di grup ini dihapus (pakai setting bot default).`
-          : `✅ Limit harian di grup ini diset *${jumlah}* per hari.`
-        );
+      } catch (e) {
+        await reply(`❌ Gagal simpan limit grup: ${rapikanError(e)}`);
       }
       return true;
     }
@@ -2205,20 +2024,8 @@ module.exports = async function ownerHandler(ctx) {
       const ms = parseDurasi(durStr);
       if (!ms) { await reply('❌ Format durasi tidak valid. Gunakan: 1d, 7d, 1mo, 1y'); return true; }
       const expiredAt = new Date(Date.now() + ms).toISOString().slice(0, 19).replace('T', ' ');
-      const [res] = await pool.execute(
-        `UPDATE rpg_members SET premium = 1, premium_expired = ?
-         WHERE bot_id = ? AND jid IN (
-           SELECT jid FROM (
-             SELECT DISTINCT jid FROM rpg_members WHERE bot_id = ? AND registered = 1
-           ) AS sub
-         )`,
-        [expiredAt, botId, botId]
-      );
-      // Cara aman tanpa subquery: update langsung
-      const [res2] = await pool.execute(
-        'UPDATE rpg_members SET premium = 1, premium_expired = ? WHERE bot_id = ? AND registered = 1',
-        [expiredAt, botId]
-      );
+      await db.rpg.ubahSemua(botId, { premium: 1, premium_expired: expiredAt }, { terdaftarSaja: true });
+      const res2 = await db.rpg.ubahSemua(botId, { premium: 1, premium_expired: expiredAt }, { terdaftarSaja: true });
       await reply(
         `✅ *PREMIUM GRUP*\n\nSemua member terdaftar di bot ini mendapat premium!\n` +
         `👥 Total: *${res2.affectedRows} user*\n⏳ Durasi: *${durStr}*\n📅 Expired: *${expiredAt}*`
@@ -2231,10 +2038,7 @@ module.exports = async function ownerHandler(ctx) {
     case 'delpremgrup': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
       if (!ctx.isGroup) { await reply(mess.OnlyGroup); return true; }
-      const [res] = await pool.execute(
-        'UPDATE rpg_members SET premium = 0, premium_expired = NULL WHERE bot_id = ? AND registered = 1',
-        [botId]
-      );
+      const res = await db.rpg.ubahSemua(botId, { premium: 0, premium_expired: null }, { terdaftarSaja: true });
       await reply(
         `✅ *DEL PREMIUM GRUP*\n\nPremium semua member dicabut!\nTotal: *${res.affectedRows} user*`
       );
@@ -2257,10 +2061,7 @@ module.exports = async function ownerHandler(ctx) {
 
       try {
         // Cek apakah grup ini adalah grup sewa (bukan grup utama)
-        const [sewaRows] = await pool.execute(
-          'SELECT expired_at FROM bot_sewa WHERE bot_id = ? AND group_jid = ? LIMIT 1',
-          [botId, jid]
-        );
+        const sewaRows = [await db.sewa.get(botId, jid)];
         if (!sewaRows[0]) {
           await reply('❌ Grup ini bukan grup sewa. Gunakan perintah ini hanya di grup sewa aktif.');
           return true;
@@ -2272,10 +2073,7 @@ module.exports = async function ownerHandler(ctx) {
         const baseTime   = currentExp > now ? currentExp : now;
         const newExpired = baseTime + ms;
 
-        await pool.execute(
-          'UPDATE bot_sewa SET expired_at = ?, warned = 0 WHERE bot_id = ? AND group_jid = ?',
-          [newExpired, botId, jid]
-        );
+        await db.sewa.perpanjangHingga(botId, jid, newExpired);
 
         const expDate = new Date(newExpired);
         const sisaLama = currentExp > now ? `(sebelumnya: ${new Date(currentExp).toLocaleDateString('id-ID')})` : '(sudah habis)';
@@ -2296,18 +2094,6 @@ module.exports = async function ownerHandler(ctx) {
     case 'addrespon': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
 
-      // Cek tabel auto_respon ada, buat kalau belum
-      await pool.execute(`
-        CREATE TABLE IF NOT EXISTS auto_respon (
-          id INT AUTO_INCREMENT PRIMARY KEY,
-          bot_id INT UNSIGNED NOT NULL,
-          trigger_key VARCHAR(255) NOT NULL,
-          response TEXT NOT NULL,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          UNIQUE KEY uniq_bot_key (bot_id, trigger_key)
-        )
-      `).catch(() => {});
-
       const rawText = ctx.args.join(' ').trim();
       const sepIdx  = rawText.indexOf('|');
       if (sepIdx === -1) {
@@ -2322,10 +2108,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       try {
-        await pool.execute(
-          'INSERT INTO auto_respon (bot_id, trigger_key, response) VALUES (?, ?, ?)',
-          [botId, triggerKey, response]
-        );
+        await db.autoRespon.tambah(botId, triggerKey, response);
         await reply(`✅ *Auto Respon Ditambahkan!*\n\n🔑 Key: *${triggerKey}*\n💬 Respon: ${response}`);
       } catch (e) {
         if (e.code === 'ER_DUP_ENTRY') {
@@ -2355,10 +2138,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       try {
-        const [res] = await pool.execute(
-          'UPDATE auto_respon SET response = ? WHERE bot_id = ? AND trigger_key = ?',
-          [response, botId, triggerKey]
-        );
+        const res = await db.autoRespon.ubah(botId, triggerKey, response);
         if (res.affectedRows === 0) {
           await reply(`❌ Key *${triggerKey}* tidak ditemukan. Gunakan ${p}addrespon untuk menambahkan.`);
         } else {
@@ -2379,10 +2159,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       try {
-        const [res] = await pool.execute(
-          'DELETE FROM auto_respon WHERE bot_id = ? AND trigger_key = ?',
-          [botId, triggerKey]
-        );
+        const res = await db.autoRespon.hapus(botId, triggerKey);
         if (res.affectedRows === 0) {
           await reply(`❌ Key *${triggerKey}* tidak ditemukan.`);
         } else {
@@ -2397,10 +2174,7 @@ module.exports = async function ownerHandler(ctx) {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
 
       try {
-        const [rows] = await pool.execute(
-          'SELECT trigger_key, response FROM auto_respon WHERE bot_id = ? ORDER BY trigger_key ASC',
-          [botId]
-        );
+        const rows = await db.autoRespon.daftar(botId);
         if (!rows.length) { await reply('Belum ada auto respon yang terdaftar.'); return true; }
 
         const CHUNK = 20;
@@ -2418,18 +2192,6 @@ module.exports = async function ownerHandler(ctx) {
     case 'addlist': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
 
-      // Buat tabel gudang_list jika belum ada
-      await pool.execute(`
-        CREATE TABLE IF NOT EXISTS gudang_list (
-          id INT AUTO_INCREMENT PRIMARY KEY,
-          bot_id INT UNSIGNED NOT NULL,
-          list_key VARCHAR(255) NOT NULL,
-          description TEXT NOT NULL,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          UNIQUE KEY uniq_bot_listkey (bot_id, list_key)
-        )
-      `).catch(() => {});
-
       const rawText = ctx.args.join(' ').trim();
       const sepIdx  = rawText.indexOf('|');
       if (sepIdx === -1) {
@@ -2444,10 +2206,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       try {
-        await pool.execute(
-          'INSERT INTO gudang_list (bot_id, list_key, description) VALUES (?, ?, ?)',
-          [botId, listKey, listDesc]
-        );
+        await db.gudang.tambah(botId, listKey, listDesc);
         await reply(`✅ *List Ditambahkan!*\n\n🔑 Key: *${listKey}*\n📝 Deskripsi:\n${listDesc}`);
       } catch (e) {
         if (e.code === 'ER_DUP_ENTRY') {
@@ -2477,10 +2236,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       try {
-        const [res] = await pool.execute(
-          'UPDATE gudang_list SET description = ? WHERE bot_id = ? AND list_key = ?',
-          [listDesc, botId, listKey]
-        );
+        const res = await db.gudang.ubah(botId, listKey, listDesc);
         if (res.affectedRows === 0) {
           await reply(`❌ Key *${listKey}* tidak ditemukan. Gunakan ${p}addlist untuk menambahkan.`);
         } else {
@@ -2512,19 +2268,19 @@ module.exports = async function ownerHandler(ctx) {
         const defLim = parseInt(process.env.DEFAULT_LIMIT || '20', 10);
         let msg = '';
         if (target === 'all') {
-          await pool.execute(
-            'UPDATE rpg_members SET level=1, xp=0, money=0, bank_money=0, healt=100, energi=100, last_energi=NULL, job=NULL, jobexp=0, lim=?, hewan_json=NULL WHERE bot_id=? AND registered=1',
-            [defLim, botId]
-          );
+          await db.rpg.ubahSemua(botId, {
+            level: 1, xp: 0, money: 0, bank_money: 0, healt: 100, energi: 100,
+            last_energi: null, job: null, jobexp: 0, lim: defLim, hewan_json: null,
+          }, { terdaftarSaja: true });
           msg = '✅ *RESET ALL* — semua stat RPG user direset ke default!';
         } else if (target === 'limit') {
-          await pool.execute('UPDATE rpg_members SET lim=? WHERE bot_id=? AND registered=1', [defLim, botId]);
+          await db.rpg.ubahSemua(botId, { lim: defLim }, { terdaftarSaja: true });
           msg = `✅ *RESET LIMIT* — semua limit user direset ke *${defLim}*!`;
         } else if (target === 'xp') {
-          await pool.execute('UPDATE rpg_members SET xp=0 WHERE bot_id=? AND registered=1', [botId]);
+          await db.rpg.ubahSemua(botId, { xp: 0 }, { terdaftarSaja: true });
           msg = '✅ *RESET XP* — semua XP user direset ke 0!';
         } else if (target === 'money') {
-          await pool.execute('UPDATE rpg_members SET money=0, bank_money=0 WHERE bot_id=? AND registered=1', [botId]);
+          await db.rpg.ubahSemua(botId, { money: 0, bank_money: 0 }, { terdaftarSaja: true });
           msg = '✅ *RESET MONEY* — semua uang user direset ke 0!';
         } else {
           await reply(`❌ Target tidak dikenal: *${target}*`); return true;
@@ -2596,7 +2352,7 @@ module.exports = async function ownerHandler(ctx) {
         } catch { /* log doang, jangan ikut meledak */ }
         // Kalau gagal, hidupin balik botnya biar user nggak ditinggal mati.
         try {
-          const [rows] = await pool.execute('SELECT * FROM bots WHERE id = ?', [botId]);
+          const rows = [await db.bot.get(botId)];
           const { startWhatsAppBot } = require('../../engine/whatsappEngine');
           if (rows[0]) await startWhatsAppBot(rows[0], false);
         } catch { /* udah mentok, cukup di log */ }

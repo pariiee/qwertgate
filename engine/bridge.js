@@ -72,11 +72,10 @@ function pasangRelay(broadcastFn) {
 /** Op yang dilayani. Bot yang bukan platform app ini ditolak. */
 async function jalankan({ op, botId, args }) {
   const wa = require('./whatsappEngine');
-  const { pool } = require('../config/database');
+  const { db } = require('./store');
 
-  const [rows] = await pool.execute('SELECT * FROM bots WHERE id = ?', [botId]);
-  if (!rows.length) { const e = new Error('Bot tidak ditemukan'); e.status = 404; throw e; }
-  const botData = rows[0];
+  const botData = await db.bot.get(botId);
+  if (!botData) { const e = new Error('Bot tidak ditemukan'); e.status = 404; throw e; }
 
   if (botData.platform !== PLATFORM_SINI) {
     const e = new Error(`Bot ini bukan bot ${PLATFORM_SINI} — jalankan dari panel yang biasa.`);

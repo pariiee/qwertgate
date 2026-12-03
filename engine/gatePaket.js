@@ -16,7 +16,7 @@
  * query tambahan (pemilik + `settings`) — jalur terpanas di seluruh sistem.
  * Konsekuensinya: perubahan paket terasa paling lama 60 detik kemudian.
  */
-const { pool } = require('../config/database');
+const { db } = require('./store');
 const pricingStore = require('../config/pricingStore');
 const { ADMIN_ROLE, SUBADMIN_ROLE, TRIAL, DEFAULT_PLANS, LIMIT_DEFAULT, aktif, kuotaBot } = require('../config/plan');
 
@@ -34,13 +34,7 @@ async function pemilikBot(botId) {
 
   let nilai = null;
   try {
-    const [rows] = await pool.execute(
-      `SELECT u.id, u.role, u.plan, u.plan_expired_at
-         FROM bots b JOIN users u ON u.id = b.user_id
-        WHERE b.id = ? LIMIT 1`,
-      [botId]
-    );
-    nilai = rows[0] || null;
+    nilai = (await db.user.paketPemilik(botId)) || null;
   } catch { /* DB error — jangan blokir bot gara-gara ini */ }
 
   cachePemilik.set(botId, { nilai, sampai: kini + TTL_MS });
@@ -102,11 +96,7 @@ async function batasKuota(botId, botData) {
  */
 async function jatahTambahan(botId) {
   try {
-    const [rows] = await pool.execute(
-      'SELECT jumlah FROM kuota_tambahan WHERE bot_id = ? LIMIT 1',
-      [botId]
-    );
-    return Math.max(0, Number(rows[0]?.jumlah) || 0);
+    return await db.kuota.tambahan(botId);
   } catch {
     // Tabel belum ada (DB lama sebelum sync-schema) → anggap tidak ada top-up.
     return 0;
@@ -141,10 +131,7 @@ async function kuotaHabis(botId, botData) {
     // `received_count` sudah menghitung SELURUH pemakaian, jadi menambah
     // pencatat kedua (mis. kolom `terpakai`) berarti dua angka yang bisa
     // berbeda — dan kuota bonus jadi terhitung dua kali.
-    const [res] = await pool.execute(
-      'UPDATE bots SET received_count = received_count + 1 WHERE id = ? AND received_count < ?',
-      [botId, batas]
-    );
+    const res = await db.bot.tambahReceived(botId, batas);
     return res.affectedRows === 0;
   } catch {
     return false;
@@ -180,16 +167,7 @@ async function kuotaHarian(botData) {
  * kolomnya NULL, dan tanpa syarat itu botnya ikut dimatikan.
  */
 async function botKedaluwarsa() {
-  const [rows] = await pool.execute(
-    `SELECT b.id, b.platform, b.user_id, b.bot_name, u.username, u.plan, u.plan_expired_at
-       FROM bots b JOIN users u ON u.id = b.user_id
-      WHERE b.is_running = 1
-        AND u.role NOT IN (?, ?)
-        AND u.plan_expired_at IS NOT NULL
-        AND u.plan_expired_at < DATE_SUB(NOW(), INTERVAL 1 HOUR)`,
-    [ADMIN_ROLE, SUBADMIN_ROLE]
-  );
-  return rows;
+  return db.bot.daftarKedaluwarsa(ADMIN_ROLE, SUBADMIN_ROLE);
 }
 
 module.exports = {

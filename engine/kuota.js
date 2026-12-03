@@ -14,7 +14,7 @@
  * Ambang dikirim SEKALI per perubahan ambang, bukan tiap pesan — kalau tidak,
  * nomor owner kebanjiran pesan "kuota hampir habis".
  */
-const { pool } = require('../config/database');
+const { db } = require('./store');
 const pricingStore = require('../config/pricingStore');
 const { ADMIN_ROLE, SUBADMIN_ROLE, DEFAULT_PLANS, TRIAL, aktif, kuotaBot } = require('../config/plan');
 
@@ -28,13 +28,7 @@ const sudahKirim = new Map(); // botId -> ambang terakhir yang dikabarkan
 
 /** Paket yang sedang berlaku buat pemilik bot ini (null = habis/tak dikenal). */
 async function paketBot(botId) {
-  const [rows] = await pool.execute(
-    `SELECT u.id, u.role, u.plan, u.plan_expired_at
-       FROM bots b JOIN users u ON u.id = b.user_id
-      WHERE b.id = ? LIMIT 1`,
-    [botId]
-  );
-  const u = rows[0];
+  const u = await db.user.paketPemilik(botId);
   if (!u || !aktif(u)) return null;
   return { pemilik: u, paket: [...(pricingStore.plans() || DEFAULT_PLANS), TRIAL].find((p) => p.id === u.plan) || null };
 }
@@ -44,17 +38,10 @@ async function paketBot(botId) {
  * Bentuknya siap dipakai halaman web, jadi halaman nggak perlu hitung sendiri.
  */
 async function sisaKuota(botId) {
-  const [botRows] = await pool.execute(
-    'SELECT id, user_id, receive_limit, received_count, daily_limit FROM bots WHERE id = ? LIMIT 1',
-    [botId]
-  );
-  const bot = botRows[0];
+  const bot = await db.bot.kuotaInfo(botId);
   if (!bot) return null;
 
-  const [uRows] = await pool.execute(
-    'SELECT id, role, plan, plan_expired_at FROM users WHERE id = ? LIMIT 1', [bot.user_id]
-  );
-  const u = uRows[0];
+  const u = await db.user.get(bot.user_id);
   if (!u) return null;
   if ([ADMIN_ROLE, SUBADMIN_ROLE].includes(u.role)) return { tanpaBatas: true, paketAktif: true, habis: false };
 
@@ -124,9 +111,7 @@ async function peringatanKuota(botId, botData) {
         `membalas sampai paket ditambah.\n\n` +
         `Tambah kuota: /pricing`;
 
-    await kirimKeOwner(botData?.user_id || (await pool.execute(
-      'SELECT user_id FROM bots WHERE id = ? LIMIT 1', [botId]
-    ))[0][0]?.user_id, pesan);
+    await kirimKeOwner(botData?.user_id || (await db.bot.userId(botId)), pesan);
     return String(lewat);
   } catch {
     return null; // peringatan itu bonus — jangan sampai bikin pesan gagal

@@ -22,7 +22,7 @@
 const fs   = require('fs');
 const os   = require('os');
 const path = require('path');
-const { pool } = require('../../config/database');
+const { db }   = require('../../engine/store');
 const { rapikanError } = require('../../engine/pesanError');
 
 // Tabel yang isinya MILIK SATU BOT, semua dengan kolom `bot_id`.
@@ -45,44 +45,14 @@ const MAX_BARIS = 50000;   // ponytail: penjaga ukuran; paginasi kalau sampai ke
 // Bot punya DB SQLite sesi WhatsApp sendiri (session.db). File ini BUKAN data
 // user, dan TIDAK ikut dicadangkan: menyalinnya saat bot sedang jalan bisa
 // merusak sesi yang sedang dipakai (file handle terbuka).
-function kolomBot() {
-  return `
-    id, platform, bot_name, bot_number, owner_number, owner_name, prefix,
-    footer_text, description, channel_id, qris_url, banner_url, main_groups,
-    daily_limit, receive_limit, received_count, created_at, updated_at`;
-}
-
 /** Kumpulkan seluruh data bot ini. Semua query difilter `bot_id`. */
 async function kumpulkan(botId) {
-  const [botRows] = await pool.execute(
-    `SELECT ${kolomBot()} FROM bots WHERE id = ? LIMIT 1`, [botId]
-  );
-  if (!botRows.length) throw new Error('Bot tidak ditemukan');
-  const bot = botRows[0];
+  // Query hanya lewat store: kolom yang dipilih sudah tanpa kredensial, dan
+  // nama tabel divalidasi di sisi store (node tidak pernah mengirim SQL).
+  const bot = await db.bot.untukBackup(botId);
+  if (!bot) throw new Error('Bot tidak ditemukan');
 
-  // Jangan pernah ikutkan kredensial bot ke file yang dikirim keluar.
-  delete bot.telegram_token;
-
-  const data = {};
-  const jumlah = {};
-  for (const tabel of TABEL_BOT) {
-    try {
-      const [rows] = await pool.execute(
-        `SELECT * FROM \`${tabel}\` WHERE bot_id = ? LIMIT ${MAX_BARIS + 1}`,
-        [botId]
-      );
-      data[tabel] = rows;
-      jumlah[tabel] = rows.length;
-      if (rows.length > MAX_BARIS) {
-        jumlah[tabel] = MAX_BARIS;
-        data[tabel] = rows.slice(0, MAX_BARIS);
-      }
-    } catch (e) {
-      // Tabel belum ada di DB lama — catat, jangan gagalkan seluruh backup.
-      data[tabel] = [];
-      jumlah[tabel] = `dilewati: ${e.code || e.message}`;
-    }
-  }
+  const { data, jumlah } = await db.sistem.dumpBot(botId, TABEL_BOT, MAX_BARIS);
 
   return {
     berkas: {

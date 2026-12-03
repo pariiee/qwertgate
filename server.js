@@ -430,6 +430,7 @@ app.get('/api/admin/wallet/konsistensi',              auth.requireAuth, auth.req
 app.get('/api/admin/wallet/pendapatan',               auth.requireAuth, auth.requireSuperAdmin, wallet.adminPendapatan);
 
 app.get('/api/sistem/kapasitas',  auth.requireAuth, auth.requireKing, sistem.kapasitasSnap);
+app.get('/api/sistem/db-profil',  auth.requireAuth, auth.requireKing, sistem.dbProfil);
 app.get('/api/admin/sistem',      auth.requireAuth, auth.requireKing, sistem.status);
 app.get('/api/admin/audit',       auth.requireAuth, auth.requireKing, sistem.audit);
 app.get('/api/admin/system-logs', auth.requireAuth, auth.requireKing, sistem.getSystemLogs);

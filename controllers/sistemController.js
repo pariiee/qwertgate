@@ -16,6 +16,19 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const { pool } = require('../config/database');
+const dbProfiler = require('../config/dbProfiler');
+
+/**
+ * GET /api/sistem/db-profil — 30 bentuk query teratas sejak proses terakhir start.
+ * Read-only, tanpa query DB sendiri.
+ */
+function dbProfil(req, res) {
+  return res.json({
+    ok: true,
+    uptimeMenit: +((Date.now() - dbProfiler.mulai) / 60000).toFixed(1),
+    profil: dbProfiler.ringkas(30),
+  });
+}
 
 function sendError(res, status, message) {
   return res.status(status).json({ ok: false, message });
@@ -418,7 +431,8 @@ async function publicHealth(req, res) {
         telegram: { status: counts.tg > 0 ? 'healthy' : 'idle', online_bots: counts.tg },
         discord:  { status: counts.dc > 0 ? 'healthy' : 'idle', online_bots: counts.dc }
       },
-      logs: cleanLogs
+      logs: cleanLogs,
+      runtime: require('../engine/botRunner').info(),
     });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });
@@ -436,4 +450,4 @@ function kapasitasSnap(req, res) {
   return res.json(s);
 }
 
-module.exports = { status, kapasitasSnap, audit, pendapatan, broadcast, catatAudit, catatLogSistem, getSystemLogs, publicHealth };
+module.exports = { status, kapasitasSnap, audit, pendapatan, broadcast, catatAudit, catatLogSistem, getSystemLogs, publicHealth, dbProfil };

@@ -19,6 +19,9 @@ const pool = mysql.createPool({
   timezone:        '+00:00',
 });
 
+// Profiler query DB (Tahap 0d). Data hanya di memori, direset saat restart.
+require('./dbProfiler').bungkus(pool);
+
 /**
  * Test the MySQL connection and log result.
  */

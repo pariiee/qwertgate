@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Manajemen Ruang — qwertygate</title>
 <!-- @include head.html -->
-<link rel="stylesheet" href="/assets/grup.css?v=5" />
+<link rel="stylesheet" href="/assets/grup.css?v=7" />
 </head>
 <body class="page-dashboard page-bot page-ruang"><div class="rg-app">
 
-<header class="rg-top">
+<div class="rg-top">
   <a href="#" id="back-link" class="rg-icbtn" aria-label="Kembali ke bot">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </a>
@@ -25,9 +25,9 @@
     <a class="rg-btn rg-btn-sm rg-btn-ghost" id="btn-stats"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Statistik</a>
     <a class="rg-btn rg-btn-sm rg-btn-ghost" id="btn-config">Config Bot</a>
   </div>
-</header>
+</div>
 
-<main class="rg-wrap">
+<div class="rg-wrap">
 
   <div class="rg-banner" id="banner" role="status" aria-live="polite">
     <span class="rg-banner-ico" id="banner-ico">!</span>
@@ -35,7 +35,7 @@
     <button type="button" class="rg-btn rg-btn-sm" id="banner-btn" data-do="retry">Coba lagi</button>
   </div>
 
-  <section class="rg-stats" aria-label="Ringkasan">
+  <div class="rg-stats" role="group" aria-label="Ringkasan">
     <div class="rg-stat">
       <span class="k" id="st-ruang-lbl">Ruang terdeteksi</span>
       <b id="st-ruang">—</b>
@@ -51,11 +51,11 @@
       <b class="rg-stat-sm" id="st-sync">—</b>
       <small id="st-sync-sub">diperbarui otomatis dari platform</small>
     </div>
-  </section>
+  </div>
 
   <div class="rg-grid" id="grid">
 
-    <aside class="rg-panel rg-list-panel" id="panel-list">
+    <div class="rg-panel rg-list-panel" id="panel-list">
       <div class="rg-panel-head">
         <h2>Daftar ruang <span class="rg-count" id="jml-grup">0</span></h2>
         <button type="button" class="rg-btn rg-btn-sm rg-btn-ghost rg-btn-ic" id="btn-refresh" data-do="refresh" title="Sinkron ulang" aria-label="Sinkron ulang">
@@ -67,14 +67,14 @@
         <input id="cari" class="rg-search-in" type="text" inputmode="search" enterkeyhint="search" placeholder="Cari nama ruang…" autocomplete="off" autocapitalize="off" spellcheck="false" />
       </label>
       <div class="rg-list" id="daftar"></div>
-    </aside>
+    </div>
 
-    <section class="rg-panel rg-detail-panel" id="detail" aria-live="polite"></section>
+    <div class="rg-panel rg-detail-panel" id="detail" aria-live="polite"></div>
 
   </div>
-</main>
+</div>
 
 </div>
-<script src="/js/grup.js?v=5"></script>
+<script src="/js/grup.js?v=7"></script>
 </body>
 </html>

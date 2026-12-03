@@ -13,7 +13,7 @@
  * JANGAN sampai bikin pembayaran gagal.
  */
 
-const { pool } = require('../config/database');
+const { db } = require('./store');
 
 /**
  * Kirim teks ke nomor owner milik `userId`, lewat bot-nya sendiri yang online.
@@ -23,12 +23,7 @@ async function kirimKeOwner(userId, teks) {
   if (!userId || !teks) return false;
 
   // owner_number boleh berisi beberapa nomor dipisah koma — ambil yang pertama.
-  const [rows] = await pool.execute(
-    `SELECT id, owner_number FROM bots
-      WHERE user_id = ? AND owner_number IS NOT NULL AND owner_number <> ''
-      ORDER BY id`,
-    [userId]
-  );
+  const rows = await db.bot.daftarOwnerNotif(userId);
 
   for (const b of rows) {
     const nomor = String(b.owner_number).split(',')[0].replace(/\D/g, '');
@@ -111,8 +106,7 @@ async function kirimLewatBot(botId, nomor, teks) {
 /** Nomor HP user (buat jalur kedua). '' kalau belum diisi. */
 async function nomorHpUser(userId) {
   try {
-    const [r] = await pool.execute('SELECT phone FROM users WHERE id = ? LIMIT 1', [userId]);
-    return String(r[0]?.phone || '').replace(/\D/g, '');
+    return String((await db.user.phone(userId)) || '').replace(/\D/g, '');
   } catch {
     return ''; // kolomnya belum ada (DB lama) — notif WA tetap jalan
   }

@@ -16,7 +16,7 @@
  *     di-restart dan justru bikin putus-nyambung tanpa henti.
  */
 
-const { pool } = require('../config/database');
+const { db } = require('./store');
 
 const JEDA_MINIMAL_MS = 120000;      // jangan coba bot yang sama lebih dari sekali / 2 menit
 const percobaanTerakhir = new Map(); // botId -> timestamp
@@ -51,10 +51,7 @@ function starterFor(platform, mod) {
 async function jalankan() {
   const hasil = { diperiksa: 0, dinyalakan: [], dilewati: 0 };
 
-  const [bots] = await pool.execute(
-    `SELECT * FROM bots
-      WHERE (stop_reason IS NULL OR stop_reason <> 'expired')`
-  );
+  const bots = await db.bot.daftarSupervisor();
   hasil.diperiksa = bots.length;
 
   for (const bot of bots) {
@@ -74,7 +71,7 @@ async function jalankan() {
     percobaanTerakhir.set(bot.id, Date.now());
     try {
       // is_running dikembalikan ke 1 supaya dashboard jujur soal niat.
-      await pool.execute('UPDATE bots SET is_running = 1 WHERE id = ?', [bot.id]);
+      await db.bot.setRunning(bot.id, 1);
       await starterFor(bot.platform, mod)(bot);
       hasil.dinyalakan.push(`${bot.platform}:${bot.bot_name}`);
       console.log(`[Supervisor] Bot "${bot.bot_name}" (${bot.platform}) dinyalakan ulang`);

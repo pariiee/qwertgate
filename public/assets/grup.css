@@ -175,6 +175,7 @@ body.page-ruang .rg-wrap *{box-sizing:border-box}
   .rg-dact .rg-btn{flex:1}
   .rg-stats{grid-template-columns:1fr 1fr}
   .rg-stats .rg-stat:last-child{grid-column:1/-1}
+  .rg-live #live-txt{display:none}
   .rg-live{padding:0 12px}
 }
 
@@ -318,3 +319,27 @@ body.page-ruang .rg-app .rg-top .rg-btn:active{transform:none}
   body.page-ruang .rg-app .rg-top .rg-top-r .rg-btn{flex:1 1 0;justify-content:center;padding:0 10px}
   body.page-ruang .rg-app .rg-top .rg-top-txt{flex:1 1 auto}
 }
+
+/* =====================================================================
+   v6 — anti-bentrok tema: jarak halaman dipegang oleh .rg-app (kelas sendiri),
+   bukan body/main/header. Semua wadah memakai div + kelas rg-*.
+   ===================================================================== */
+body.page-ruang{padding:0!important;margin:0!important}
+body.page-ruang .rg-app{width:100%;max-width:1360px;margin:0 auto!important;padding:16px 16px 56px!important;display:flex;flex-direction:column;gap:16px;box-sizing:border-box}
+body.page-ruang .rg-app .rg-wrap{width:100%;max-width:none;margin:0!important;padding:0!important;display:flex;flex-direction:column;gap:16px}
+body.page-ruang .rg-app .rg-top{position:relative!important;top:auto!important;left:auto!important;right:auto!important;margin:0!important}
+body.page-ruang .rg-app .rg-panel{background:#fff!important;border:2.5px solid #151515!important;border-radius:24px!important;box-shadow:4px 4px 0 #151515!important}
+body.page-ruang .rg-app .rg-list-panel{padding:18px 16px 14px!important}
+body.page-ruang .rg-app .rg-detail-panel{min-height:320px}
+body.page-ruang .rg-app .rg-detail-panel:empty{display:none}
+@media (max-width:560px){
+  body.page-ruang .rg-app{padding:10px 10px 48px!important;gap:12px}
+  body.page-ruang .rg-app .rg-wrap{gap:12px}
+}
+
+/* ===== v7 — penimpa rule body tema =====
+   Tema punya body:not(.page-index):not(.page-auth){padding:8px!important} (2 kelas)
+   yang mengalahkan body.page-ruang (1 kelas) di <=760px, sehingga jarak halaman
+   dobel (body 8px + .rg-app 10px). Rule di bawah menyamakan sasaran dengan
+   spesifisitas lebih tinggi (elemen + 3 kelas) supaya jarak halaman dipegang .rg-app saja. */
+html body.page-ruang:not(.page-index):not(.page-auth){padding:0!important;margin:0!important}

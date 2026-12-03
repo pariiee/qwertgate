@@ -10,7 +10,7 @@ const path = require('path');
 const fs   = require('fs');
 require('dotenv').config();
 
-const { pool, incrementStat } = require('../config/database');
+const { db } = require('./store');
 const { jadwalkanNotifMati } = require('./watchdog');
 const { activeBots, activeGroupsPerBot, activeChannelsPerBot } = require('../controllers/botController');
 const { botIdentities } = require('./runtime');
@@ -151,10 +151,7 @@ function broadcast(botId, type, payload) {
 async function logBot(botId, level, message) {
   broadcast(botId, 'log', { level, message });
   try {
-    await pool.execute(
-      'INSERT INTO bot_logs (bot_id, level, message) VALUES (?, ?, ?)',
-      [botId, level, String(message).slice(0, 2000)]
-    );
+    await db.logs.tambah(botId, level, String(message).slice(0, 2000));
   } catch { /* non-critical */ }
 }
 
@@ -354,7 +351,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   // lewat (tombol Start, restart, auto-start boot, dan auto-start sesudah bayar).
   // Kalau tidak dibersihkan, bot yang sudah dinyalakan manual akan dinyalakan
   // LAGI setiap kali user bayar paket berikutnya.
-  await pool.execute("UPDATE bots SET status = 'connecting', stop_reason = NULL WHERE id = ?", [botId]);
+  await db.bot.setStatus(botId, 'connecting', { hapusStopReason: true });
   broadcast(botId, 'status', { status: 'connecting' });
 
   const store  = buildStore(dbPath);
@@ -416,7 +413,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       await QRCode.toFile(path.join(dirQr, `qr_bot_${botId}.png`), qr, { width: 450, margin: 2 });
     } catch {}
     broadcast(botId, 'qr', { qr, ttlMs });
-    await pool.execute("UPDATE bots SET status = 'qr_pending' WHERE id = ?", [botId]);
+    await db.bot.setStatus(botId, 'qr_pending');
     broadcast(botId, 'status', { status: 'qr_pending' });
   });
 
@@ -436,7 +433,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       console.log(`[Bot ${botId}] ✅ Terhubung ke WhatsApp`);
       await logBot(botId, 'info', 'Bot terhubung ke WhatsApp');
       botConnectedAt.set(botId, Date.now());
-      await pool.execute("UPDATE bots SET status = 'connected', is_running = 1 WHERE id = ?", [botId]);
+      await db.bot.setStatus(botId, 'connected', { isRunning: 1 });
       require('./watchdog').batalkanNotifMati(botId); // nyambung lagi -> kabar matinya dibatalkan
       broadcast(botId, 'status', { status: 'connected' });
       liveNumber = String(client.getCredentials?.()?.meJid || botData.bot_number || '').split('@')[0].split(':')[0];
@@ -460,10 +457,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       const sewaTimer = setInterval(async () => {
         try {
           const now = Date.now();
-          const [rows] = await pool.execute(
-            'SELECT group_jid, group_name, expired_at, warned FROM bot_sewa WHERE bot_id = ? AND expired_at IS NOT NULL',
-            [botId]
-          );
+          const rows = await db.sewa.berjalan(botId);
           for (const row of rows) {
             const exp   = Number(row.expired_at);
             const sisa  = exp - now;
@@ -479,10 +473,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
                 await new Promise(r => setTimeout(r, 2000));
                 await client.group.leaveGroup([gjid]);
               } catch {}
-              await pool.execute(
-                'DELETE FROM bot_sewa WHERE bot_id = ? AND group_jid = ?',
-                [botId, gjid]
-              );
+              await db.sewa.hapus(botId, gjid);
               console.log(`[Bot ${botId}] 🚪 Leave grup sewa expired: ${gname}`);
               continue;
             }
@@ -495,10 +486,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
                   `⚠️ *Peringatan Sewa Bot!*\n\nMasa sewa di grup ini akan habis dalam *${menit} menit*.\n\nSegera hubungi owner untuk perpanjang sewa agar bot tidak keluar dari grup.`
                 );
               } catch {}
-              await pool.execute(
-                'UPDATE bot_sewa SET warned = 1 WHERE bot_id = ? AND group_jid = ?',
-                [botId, gjid]
-              );
+              await db.sewa.setWarned(botId, gjid);
             }
           }
         } catch (e) {
@@ -515,7 +503,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     if (status === 'close') {
       console.log(`[Bot ${botId}] ❌ Koneksi terputus: ${reason}`);
       await logBot(botId, 'warn', `Koneksi terputus: ${reason}`);
-      await pool.execute("UPDATE bots SET status = 'disconnected', is_running = 0 WHERE id = ?", [botId]);
+      await db.bot.setStatus(botId, 'disconnected', { isRunning: 0 });
       broadcast(botId, 'status', { status: 'disconnected', reason });
 
       // Kabari pemiliknya. Ini kabar penting: tanpa ini, satu-satunya cara tahu
@@ -553,8 +541,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
             // Tunggu socket lama benar-benar tutup di sisi OS sebelum start baru,
             // supaya WA tidak lihat dua sesi paralel (stream_error_replaced).
             await new Promise(r => setTimeout(r, 3000));
-            const [rows] = await pool.execute('SELECT * FROM bots WHERE id = ?', [botId]);
-            const freshBotData = rows[0] || botData;
+            const freshBotData = (await db.bot.get(botId)) || botData;
             await startWhatsAppBot(freshBotData, false);
           } catch (e) {
             console.error(`[Bot ${botId}] 💥 Reconnect error: ${e.message}`);
@@ -601,12 +588,9 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       try {
         const { proto } = require('zapo-js');
         const ST = proto.WebMessageInfo.StubType;
-        const [gsRows] = await pool.execute(
-          'SELECT detect FROM group_settings WHERE bot_id = ? AND group_jid = ? LIMIT 1',
-          [botId, stubJid]
-        ).catch(() => [[]]);
+        const gs = await db.groupSettings.get(botId, stubJid).catch(() => null);
 
-        if (gsRows[0]?.detect) {
+        if (gs?.detect) {
           const actor = key?.participant || '';
           const edtr  = actor ? `@${actor.split('@')[0]}` : 'Seseorang';
           const mentions = actor ? [actor] : [];
@@ -656,7 +640,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     if (SKIP_TYPES.includes(msgType)) return;
     if (msgType === 'protocolMessage' && !isDeleteEvent) return;
 
-    await incrementStat('total_messages');
+    await db.stats.tambah('total_messages');
 
     const jid = event.chatJid || key?.remoteJid || '';
 
@@ -717,12 +701,9 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     // Inject isPremium — query DB, cek juga premium_expired
     ctx.isPremium = false;
     try {
-      const [pmRows] = await pool.execute(
-        'SELECT premium, premium_expired FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, ctx.sender]
-      );
-      if (pmRows.length > 0 && pmRows[0].premium) {
-        const exp = pmRows[0].premium_expired;
+      const pm = await db.rpg.premium(botId, ctx.sender);
+      if (pm && pm.premium) {
+        const exp = pm.premium_expired;
         ctx.isPremium = !exp || new Date(exp) > new Date();
       }
     } catch { /* fallback false */ }
@@ -851,35 +832,20 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
           // Cek grup sewa aktif
           let isSewaGroup = false;
           if (!isMainGroup) {
-            const { pool: dbPool } = require('../config/database');
-
             // Cek pending sewa (expired_at NULL, pending_ms ada) → aktifkan sekarang
-            const [pendingRows] = await dbPool.execute(
-              'SELECT id, pending_ms FROM bot_sewa WHERE bot_id = ? AND group_jid = ? AND expired_at IS NULL AND pending_ms IS NOT NULL LIMIT 1',
-              [botId, jid]
-            );
-            if (pendingRows.length > 0) {
-              const { id, pending_ms } = pendingRows[0];
-              const expiredAt = Date.now() + Number(pending_ms);
-              await dbPool.execute(
-                'UPDATE bot_sewa SET expired_at = ?, pending_ms = NULL, group_name = COALESCE(NULLIF(group_name, ?), group_name) WHERE id = ?',
-                [expiredAt, jid.split('@')[0], id]
-              );
+            const pending = await db.sewa.pending(botId, jid);
+            if (pending) {
+              const expiredAt = Date.now() + Number(pending.pending_ms);
+              await db.sewa.aktifkanPending(pending.id, jid.split('@')[0], expiredAt);
               // Coba update nama grup
               try {
                 const meta = await client.group.queryGroupMetadata(jid);
-                if (meta?.subject) {
-                  await dbPool.execute('UPDATE bot_sewa SET group_name = ? WHERE id = ?', [meta.subject, id]);
-                }
+                if (meta?.subject) await db.sewa.setNama(pending.id, meta.subject);
               } catch {}
               console.log(`[Bot ${botId}] ✅ Sewa pending diaktifkan untuk grup: ${jid}`);
               isSewaGroup = true;
             } else {
-              const [sewaRows] = await dbPool.execute(
-                'SELECT id FROM bot_sewa WHERE bot_id = ? AND group_jid = ? AND expired_at > (UNIX_TIMESTAMP() * 1000) LIMIT 1',
-                [botId, jid]
-              );
-              isSewaGroup = sewaRows.length > 0;
+              isSewaGroup = await db.sewa.aktif(botId, jid);
             }
           }
           if (!isMainGroup && !isSewaGroup) {
@@ -946,12 +912,8 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     // kirim command apapun. Nama = pushName WA saat itu (bisa diganti via .uptname).
     if (ctx.isCmd) {
       try {
-        const { pool: dbPool } = require('../config/database');
-        const [regRows] = await dbPool.execute(
-          'SELECT registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-          [botId, ctx.sender]
-        );
-        const isRegistered = regRows[0]?.registered === 1;
+        const regRows = await db.rpg.terdaftar(botId, ctx.sender);
+        const isRegistered = regRows?.registered === 1;
 
         if (!isRegistered) {
           // Owner — auto-daftar pakai owner_name, tanpa interrupt apapun
@@ -960,24 +922,14 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
               .replace(/[^a-zA-Z0-9 ]/g, '').trim().slice(0, 20);
             const namaOwner = baseName || 'Owner';
             const defaultLim = botData.daily_limit || parseInt(process.env.DEFAULT_LIMIT || '20', 10);
-            await dbPool.execute(
-              `INSERT INTO rpg_members (bot_id, jid, name, registered, level, xp, money, lim, healt)
-               VALUES (?, ?, ?, 1, 1, 0, 0, ?, 100)
-               ON DUPLICATE KEY UPDATE name = VALUES(name), registered = 1, level = 1, xp = 0, money = 0, lim = ?, healt = 100`,
-              [botId, ctx.sender, namaOwner, defaultLim, defaultLim]
-            );
+            await db.rpg.daftarPemilik(botId, ctx.sender, namaOwner, defaultLim);
           } else {
             // User biasa — auto-register pakai pushName WA
             const baseName = (ctx.pushName || 'User')
               .replace(/[^a-zA-Z0-9 ]/g, '').trim().slice(0, 20);
             const namaUser = baseName || 'User';
             const defaultLim = botData.daily_limit || parseInt(process.env.DEFAULT_LIMIT || '20', 10);
-            await dbPool.execute(
-              `INSERT INTO rpg_members (bot_id, jid, name, registered, level, xp, money, lim, healt)
-               VALUES (?, ?, ?, 1, 1, 0, 0, ?, 100)
-               ON DUPLICATE KEY UPDATE name = IF(name IS NULL, VALUES(name), name), registered = 1`,
-              [botId, ctx.sender, namaUser, defaultLim]
-            );
+            await db.rpg.daftarUser(botId, ctx.sender, namaUser, defaultLim);
             // Kasih tahu sekali aja — user baru auto-register
             const notifKey = `auto:${botId}:${ctx.sender}`;
             if (!notifiedUnregistered.has(notifKey)) {
@@ -1027,12 +979,8 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     // ada di PLUGIN_LIMITED_CMDS (dikumpulkan dari tiap plugin saat boot)
     if (ctx.isCmd && !ctx.isOwner && !ctx.isPremium && PLUGIN_LIMITED_CMDS.has(ctx.command)) {
       try {
-        const { pool: dbPool } = require('../config/database');
-        const [limRows] = await dbPool.execute(
-          'SELECT lim FROM rpg_members WHERE bot_id = ? AND jid = ? AND registered = 1 LIMIT 1',
-          [botId, ctx.sender]
-        );
-        const curLim = limRows[0]?.lim ?? 0;
+        const limRows = await db.rpg.limit(botId, ctx.sender);
+        const curLim = limRows?.lim ?? 0;
         if (curLim <= 0) {
           await client.message.send(ctx.jid,
             `❌ *Limit habis!*\n\nLimit kamu sudah habis hari ini.\n💎 Sisa limit: *0*\n\nTunggu reset harian jam *00:00* atau hubungi owner untuk tambah limit.`
@@ -1040,10 +988,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
           return;
         }
         // Potong 1 limit
-        await dbPool.execute(
-          'UPDATE rpg_members SET lim = lim - 1 WHERE bot_id = ? AND jid = ? AND registered = 1',
-          [botId, ctx.sender]
-        );
+        await db.rpg.pakaiLimit(botId, ctx.sender);
       } catch { /* non-critical, lanjut */ }
     }
 
@@ -1095,11 +1040,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       if (!jid || !participants?.length) return;
       if (!['add', 'remove', 'request'].includes(action)) return;
 
-      const [settingsRows] = await pool.execute(
-        'SELECT welcome_msg, bye_msg, autoacc FROM group_settings WHERE bot_id = ? AND group_jid = ? LIMIT 1',
-        [botId, jid]
-      );
-      const settings = settingsRows[0];
+      const settings = await db.groupSettings.get(botId, jid);
 
       // ── Autoacc — approve join request ─────────────────────────────────────
       if (settings?.autoacc && action === 'request') {
@@ -1214,14 +1155,13 @@ async function stopWhatsAppBot(botId) {
 // ninggalin bot ini. Di sini: tandai restartingBots + is_running=1 DULUAN.
 async function restartWhatsAppBot(botId) {
   botId = Number(botId);
-  const [rows] = await pool.execute('SELECT * FROM bots WHERE id = ?', [botId]);
-  const botData = rows[0];
+  const botData = await db.bot.get(botId);
   if (!botData) throw new Error('Bot tidak ditemukan');
   if (!activeBots.has(botId)) throw new Error('Bot tidak sedang berjalan');
 
   restartingBots.add(botId);
   try {
-    await pool.execute('UPDATE bots SET is_running = 1 WHERE id = ?', [botId]);
+    await db.bot.setRunning(botId, 1);
     await stopWhatsAppBot(botId);
     return await startWhatsAppBot(botData, pairingBots.has(botId));
   } catch (e) {

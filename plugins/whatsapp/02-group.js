@@ -1487,7 +1487,7 @@ module.exports = async function groupHandler(ctx) {
     case 'setleft':
     case 'setbye': {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
-      const { pool: dbPool } = require('../../config/database');
+      const { db } = require('../../engine/store');
       const isWelcome = command === 'setwelcome';
       // welcome/left = sepasang: kolom teks + kolom saklarnya.
       const [colMsg, colOn] = isWelcome
@@ -1511,12 +1511,7 @@ module.exports = async function groupHandler(ctx) {
         return true;
       }
       // Sekalian nyalain — admin yang barusan nulis pesannya nggak mungkin niat matiin.
-      await dbPool.execute(
-        `INSERT INTO group_settings (bot_id, group_jid, ${colMsg}, ${colOn})
-         VALUES (?, ?, ?, 1)
-         ON DUPLICATE KEY UPDATE ${colMsg} = VALUES(${colMsg}), ${colOn} = 1`,
-        [botData.id, jid, teks]
-      );
+      await db.groupSettings.setPesan(botData.id, jid, isWelcome ? 'welcome' : 'bye', teks);
       await reply(
         `✅ *Pesan ${judul} Berhasil Diatur!*\n\n` +
         (isWelcome
@@ -1530,13 +1525,10 @@ module.exports = async function groupHandler(ctx) {
     // ── delwelcome ────────────────────────────────────────────────────────────
     case 'delwelcome': {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
-      const { pool: dbPool } = require('../../config/database');
+      const { db } = require('../../engine/store');
       // Saklarnya sekalian dimatiin: kalau cuma di-NULL, engine jatuh balik ke
       // teks default .env dan sambutan tetep kekirim — padahal niatnya berhenti.
-      await dbPool.execute(
-        'UPDATE group_settings SET welcome_msg = NULL, welcome_on = 0 WHERE bot_id = ? AND group_jid = ?',
-        [botData.id, jid]
-      );
+      await db.groupSettings.hapusPesan(botData.id, jid, 'welcome');
       await reply(`✅ Pesan welcome dihapus & sambutan dimatikan.\n\n_Nyalain lagi: ${p}on welcome_`);
       return true;
     }
@@ -1544,11 +1536,8 @@ module.exports = async function groupHandler(ctx) {
     // ── delbye ────────────────────────────────────────────────────────────────
     case 'delbye': {
       if (!await isAdmin()) { await reply(mess.GrupAdmin); return true; }
-      const { pool: dbPool } = require('../../config/database');
-      await dbPool.execute(
-        'UPDATE group_settings SET bye_msg = NULL, bye_on = 0 WHERE bot_id = ? AND group_jid = ?',
-        [botData.id, jid]
-      );
+      const { db } = require('../../engine/store');
+      await db.groupSettings.hapusPesan(botData.id, jid, 'bye');
       await reply(`✅ Pesan bye dihapus & ucapan keluar dimatikan.\n\n_Nyalain lagi: ${p}on left_`);
       return true;
     }
@@ -1563,26 +1552,12 @@ module.exports = async function groupHandler(ctx) {
         await reply(`Penggunaan: ${p}banmember @target\n\nKick member dan larang masuk kembali ke grup ini.`);
         return true;
       }
-      const { pool: dbPool } = require('../../config/database');
-      // Pastikan tabel group_ban ada
-      await dbPool.execute(`
-        CREATE TABLE IF NOT EXISTS group_ban (
-          id INT AUTO_INCREMENT PRIMARY KEY,
-          bot_id INT UNSIGNED NOT NULL,
-          group_jid VARCHAR(100) NOT NULL,
-          jid VARCHAR(100) NOT NULL,
-          banned_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          UNIQUE KEY uniq_group_ban (bot_id, group_jid, jid)
-        )
-      `).catch(() => {});
+      const { db } = require('../../engine/store');
 
       const banned = [];
       for (const target of mentionedBan) {
         try { await client.group.removeParticipants(jid, [target]); } catch {}
-        await dbPool.execute(
-          'INSERT IGNORE INTO group_ban (bot_id, group_jid, jid) VALUES (?, ?, ?)',
-          [botData.id, jid, target]
-        ).catch(() => {});
+        await db.groupBan.tambah(botData.id, jid, target).catch(() => {});
         banned.push(`@${target.split('@')[0]}`);
       }
       await client.message.send(jid, {
@@ -1602,13 +1577,10 @@ module.exports = async function groupHandler(ctx) {
         await reply(`Penggunaan: ${p}unbanmember @target`);
         return true;
       }
-      const { pool: dbPoolUnban } = require('../../config/database');
+      const { db } = require('../../engine/store');
       const unbanned = [];
       for (const target of mentionedUnban) {
-        await dbPoolUnban.execute(
-          'DELETE FROM group_ban WHERE bot_id = ? AND group_jid = ? AND jid = ?',
-          [botData.id, jid, target]
-        ).catch(() => {});
+        await db.groupBan.hapusSatu(botData.id, jid, target).catch(() => {});
         unbanned.push(`@${target.split('@')[0]}`);
       }
       await client.message.send(jid, {
@@ -1745,26 +1717,9 @@ module.exports = async function groupHandler(ctx) {
       const kolomJam  = isOpen ? 'open_time' : 'close_time';
       const kolomTeks = isOpen ? 'open_msg' : 'close_msg';
 
-      const { pool: dbPool } = require('../../config/database');
+      const { db } = require('../../engine/store');
       // COALESCE: cuma ganti teks = jadwal lama jangan kehapus (dan sebaliknya).
-      const simpan = () => dbPool.execute(
-        `INSERT INTO group_settings (bot_id, group_jid, ${kolomJam}, ${kolomTeks})
-         VALUES (?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE ${kolomJam} = COALESCE(VALUES(${kolomJam}), ${kolomJam}),
-                                 ${kolomTeks} = VALUES(${kolomTeks})`,
-        [botData.id, jid, jam, teks || null]
-      );
-      try { await simpan(); }
-      catch {
-        // DB lama belum punya kolomnya — bikin dulu, terus ulang.
-        for (const ddl of [
-          'ALTER TABLE group_settings ADD COLUMN open_time VARCHAR(10) NULL',
-          'ALTER TABLE group_settings ADD COLUMN close_time VARCHAR(10) NULL',
-          'ALTER TABLE group_settings ADD COLUMN open_msg TEXT NULL',
-          'ALTER TABLE group_settings ADD COLUMN close_msg TEXT NULL',
-        ]) await dbPool.execute(ddl).catch(() => {});
-        await simpan();
-      }
+      await db.groupSettings.setJam(botData.id, jid, kolomJam, kolomTeks, jam, teks || null);
 
       await reply(
         `✅ *${isOpen ? 'BUKA' : 'TUTUP'} grup disimpan!*\n` +

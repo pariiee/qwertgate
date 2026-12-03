@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { pool } = require('../config/database');
+const { db } = require('./store');
 const { activeBots, activeGroupsPerBot } = require('./runtime');
 
 const CACHE_DIR = path.resolve(process.env.GROUP_CACHE_DIR || path.join(process.cwd(), 'data'));
@@ -106,15 +106,10 @@ async function replaceCache(bot, identity, groups, epoch) {
       group.username || null,
       group.username ? `@${String(group.username).replace(/^@/, '')}` : null,
     ].filter(Boolean)))];
-    if (settingKeys.length) {
-      const placeholders = settingKeys.map(() => '?').join(',');
-      await pool.execute(
-        `DELETE FROM group_settings WHERE bot_id = ? AND group_jid NOT IN (${placeholders})`,
-        [bot.id, ...settingKeys]
-      );
-    } else {
-      await pool.execute('DELETE FROM group_settings WHERE bot_id = ?', [bot.id]);
-    }
+    // Daftar grup kosong = pembacaan platform gagal / belum siap, bukan bukti
+    // bot keluar semua. Jangan tandai apa pun supaya setting tidak hilang.
+    if (settingKeys.length) await db.groupSettings.tandaiKeluarKecuali(bot.id, settingKeys);
+    await db.groupSettings.bersihkanKeluar().catch(() => {});
     assertEpoch(bot.id, epoch);
   });
 }
@@ -168,8 +163,7 @@ async function telegramCandidates(botId) {
       for (const id of Object.keys(saved || {})) ids.add(String(id));
     }
   } catch {}
-  for (const table of ['group_settings', 'bot_sewa']) {
-    const [rows] = await pool.execute(`SELECT DISTINCT group_jid FROM ${table} WHERE bot_id = ?`, [botId]);
+  for (const rows of [await db.groupSettings.semuaId(botId), await db.sewa.semuaId(botId)]) {
     for (const row of rows) ids.add(String(row.group_jid));
   }
   return [...ids].filter(id => /^-?\d{5,20}$/.test(id) || /^@[A-Za-z0-9_]{5,32}$/.test(id));
@@ -297,7 +291,7 @@ async function invalidateGroups(botId, options = {}) {
     if (options.clearObserved) {
       try { require('./telegramEngine').tgActiveGroups.get(botId)?.clear(); } catch {}
     }
-    if (options.deleteSettings) await pool.execute('DELETE FROM group_settings WHERE bot_id = ?', [botId]);
+    if (options.deleteSettings) await db.groupSettings.tandaiKeluarSemua(botId);
     if (options.status) broadcast(botId, 'status', options.status);
     if (options.broadcast) broadcast(botId, 'groups', { groups: [], cleared: true });
   });
@@ -308,35 +302,11 @@ async function invalidateGroups(botId, options = {}) {
 
 function requestKey(botId, jid) { return `${botId}:${jid}`; }
 
-let tabelTelegramSiap = null;
-function pastikanTabelTelegram() {
-  if (!tabelTelegramSiap) {
-    tabelTelegramSiap = pool.execute(`
-      CREATE TABLE IF NOT EXISTS telegram_join_requests (
-        bot_id INT NOT NULL,
-        chat_id VARCHAR(32) NOT NULL,
-        user_id VARCHAR(32) NOT NULL,
-        username VARCHAR(255) DEFAULT NULL,
-        nama VARCHAR(255) DEFAULT NULL,
-        waktu BIGINT DEFAULT NULL,
-        PRIMARY KEY (bot_id, chat_id, user_id),
-        KEY idx_waktu (bot_id, chat_id, waktu)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `).catch((error) => {
-      tabelTelegramSiap = null;
-      console.error('[telegram] gagal menyiapkan tabel join request:', error.message);
-    });
-  }
-  return tabelTelegramSiap;
-}
-
+// Tabel telegram_join_requests dibuat di migrasi panel (scripts/migrasi-0e.js).
+// Node tidak menjalankan DDL.
 function simpanTelegramRequest(botId, jid, data) {
-  pastikanTabelTelegram().then(() => pool.execute(
-    `INSERT INTO telegram_join_requests (bot_id, chat_id, user_id, username, nama, waktu)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE username=VALUES(username), nama=VALUES(nama), waktu=VALUES(waktu)`,
-    [botId, String(jid), data.jid, data.username, data.nama, data.waktu]
-  )).catch((error) => console.error('[telegram] gagal menyimpan join request:', error.message));
+  db.joinRequests.simpan(botId, jid, data)
+    .catch((error) => console.error('[telegram] gagal menyimpan join request:', error.message));
 }
 
 function recordTelegramRequest(botId, jid, request) {
@@ -362,12 +332,7 @@ function listTelegramRequests(botId, jid) {
 async function listTelegramRequestsAsync(botId, jid) {
   const hasil = new Map();
   try {
-    await pastikanTabelTelegram();
-    const [rows] = await pool.execute(
-      `SELECT user_id, username, nama, waktu FROM telegram_join_requests
-       WHERE bot_id=? AND chat_id=? ORDER BY waktu DESC`,
-      [botId, String(jid)]
-    );
+    const rows = await db.joinRequests.daftarChat(botId, jid);
     for (const row of rows) {
       hasil.set(String(row.user_id), {
         jid: String(row.user_id), phone: null, lid: false, nomor: null,
@@ -397,17 +362,12 @@ function removeTelegramRequest(botId, jid, userId) {
 
 async function removeTelegramRequestAsync(botId, jid, userId) {
   hapusDariMemori(botId, jid, userId);
-  await pastikanTabelTelegram();
-  await pool.execute(
-    'DELETE FROM telegram_join_requests WHERE bot_id=? AND chat_id=? AND user_id=?',
-    [botId, String(jid), String(userId)]
-  );
+  await db.joinRequests.hapus(botId, jid, userId);
 }
 
 async function hydrateTelegramRequests() {
   try {
-    await pastikanTabelTelegram();
-    const [rows] = await pool.execute('SELECT bot_id, chat_id, user_id, username, nama, waktu FROM telegram_join_requests');
+    const rows = await db.joinRequests.semua();
     for (const row of rows) {
       const key = requestKey(row.bot_id, row.chat_id);
       if (!telegramRequests.has(key)) telegramRequests.set(key, new Map());
@@ -467,4 +427,4 @@ module.exports = {
   avatarFor, getGroupAvatarUrl,
 };
 
-pastikanTabelTelegram().then(hydrateTelegramRequests).catch(() => {});
+hydrateTelegramRequests().catch(() => {});

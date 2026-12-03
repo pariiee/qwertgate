@@ -20,7 +20,7 @@
  * supaya kerusakan database tetap bisa dilaporkan.
  */
 
-const { pool } = require('../config/database');
+const { db } = require('./store');
 
 const GAGAL_BERTURUT = 3;                      // ~3 menit sebelum alarm
 const ULANG_ALARM_MS = 60 * 60 * 1000;         // kalau masih rusak, ingatkan tiap jam
@@ -35,7 +35,7 @@ async function cek() {
   const h = { ok: true, db: false, bots_online: 0, bots_harus_jalan: 0, alasan: [] };
 
   try {
-    await pool.execute('SELECT 1');
+    await db.sistem.ping();
     h.db = true;
   } catch (e) {
     h.alasan.push('database tidak bisa dihubungi');
@@ -43,11 +43,9 @@ async function cek() {
 
   if (h.db) {
     try {
-      const [r] = await pool.execute(
-        "SELECT SUM(is_running = 1) AS harus, SUM(status = 'connected') AS online FROM bots"
-      );
-      h.bots_harus_jalan = Number(r[0]?.harus || 0);
-      h.bots_online = Number(r[0]?.online || 0);
+      const r = await db.bot.ringkasanHealth();
+      h.bots_harus_jalan = Number(r.harus || 0);
+      h.bots_online = Number(r.online || 0);
       const kurang = h.bots_harus_jalan - h.bots_online;
       if (kurang > TOLERANSI_BOT) {
         h.alasan.push(`${kurang} bot seharusnya jalan tapi belum terhubung`);

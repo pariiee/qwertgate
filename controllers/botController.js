@@ -12,7 +12,7 @@ const SESSIONS_DIR = path.resolve(process.env.SESSIONS_DIR || './sessions');
 
 const { activeBots, activeGroupsPerBot, activeChannelsPerBot, botIdentities } = require('../engine/runtime');
 const groupDirectory = require('../engine/groupDirectory');
-const engineBus = require('../config/engineBus');
+const runner = require('../engine/botRunner');
 const redisBus = require('../config/redisBus');
 
 const os = require('os');
@@ -399,7 +399,7 @@ async function deleteBot(req, res) {
     const bot = await assertOwnership(req, res, req.params.id);
     if (!bot) return;
 
-    await engineBus.stopIfRunning(bot.id);
+    await runner.stopIfRunning(bot.id);
 
     const dir = getBotDir(bot.id);
     if (fs.existsSync(dir)) {
@@ -454,7 +454,7 @@ async function startBot(req, res) {
     }
 
     const usePairingCode = req.body.use_pairing_code === true;
-    const out = await engineBus.start(bot.id, usePairingCode);
+    const out = await runner.start(bot, { pairingCode: usePairingCode });
     redisBus.publishEvent({ botId: bot.id, type: 'status', payload: { status: 'connecting' }, ts: Date.now() });
     return res.json({ ok: true, message: out.message });
   } catch (err) {
@@ -470,7 +470,7 @@ async function stopBot(req, res) {
     const bot = await assertOwnership(req, res, req.params.id);
     if (!bot) return;
 
-    const out = await engineBus.stop(bot.id);
+    const out = await runner.stop(bot);
     redisBus.publishEvent({ botId: bot.id, type: 'status', payload: { status: 'disconnected' }, ts: Date.now() });
 
     return res.json({ ok: true, message: out.message });
@@ -487,7 +487,7 @@ async function restartBot(req, res) {
 
     await pool.execute('DELETE FROM bot_logs WHERE bot_id = ?', [bot.id]);
 
-    const out = await engineBus.restart(bot.id);
+    const out = await runner.restart(bot);
     redisBus.publishEvent({ botId: bot.id, type: 'status', payload: { status: 'connecting' }, ts: Date.now() });
     return res.json({ ok: true, message: out.message });
   } catch (err) {
@@ -514,7 +514,7 @@ async function clearSession(req, res) {
     const bot = await assertOwnership(req, res, req.params.id);
     if (!bot) return;
 
-    await engineBus.stopIfRunning(bot.id);
+    await runner.stopIfRunning(bot.id);
     redisBus.publishEvent({ botId: bot.id, type: 'status', payload: { status: 'disconnected' }, ts: Date.now() });
     redisBus.publishEvent({ botId: bot.id, type: 'clear_terminal', ts: Date.now() });
 

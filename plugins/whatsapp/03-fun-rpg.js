@@ -9,7 +9,7 @@
 
 const { rapikanError } = require('../../engine/pesanError');
 const crypto = require('crypto');
-const { pool } = require('../../config/database');
+const { db }   = require('../../engine/store');
 const mess = require('../../config/mess');
 const { isJlidUser } = require('../../engine/jid');
 
@@ -439,23 +439,7 @@ function cdRemain(lastRaw, cooldownMs) {
 const KOLOM_ANGKA = new Set(['money', 'lim', 'bank_money', 'healt', 'energi']);
 
 async function klaimBerkala(botId, jid, kolomWaktu, ambangMs, tambah = {}, absolut = {}) {
-  const batas = new Date(Date.now() - ambangMs);
-  const set = [`\`${kolomWaktu}\` = NOW()`];
-  const nilai = [];
-  for (const [k, v] of Object.entries(tambah)) {
-    if (!KOLOM_ANGKA.has(k)) throw new Error(`klaimBerkala: '${k}' bukan kolom angka`);
-    set.push(`\`${k}\` = \`${k}\` + ?`); nilai.push(Number(v) || 0);
-  }
-  for (const [k, v] of Object.entries(absolut)) {
-    set.push(`\`${k}\` = ?`); nilai.push(v);
-  }
-  const [res] = await pool.execute(
-    `UPDATE rpg_members SET ${set.join(', ')}
-      WHERE bot_id = ? AND jid = ?
-        AND (\`${kolomWaktu}\` IS NULL OR \`${kolomWaktu}\` <= ?)`,
-    [...nilai, botId, jid, batas]
-  );
-  return res.affectedRows === 1;
+  return db.rpg.klaimBerkala(botId, jid, { kolomWaktu, ambangMs, tambah, absolut });
 }
 
 /**
@@ -477,50 +461,15 @@ async function klaimBerkala(botId, jid, kolomWaktu, ambangMs, tambah = {}, absol
  * # ponytail: dua query (hitung energi → UPDATE). Energi regen berbasis waktu,
  * jadi tidak ada lost-update nyata; yang penting cooldown tidak dobel.
  */
-async function klaimBerEnergi(botId, jid, { kolomWaktu, ambangMs, biayaEnergi = 0, energiBaru, tambah = {}, absolut = {} }) {
-  const batas = new Date(Date.now() - ambangMs);
-  const set = [`\`${kolomWaktu}\` = NOW()`];
-  const nilai = [];
-
-  if (biayaEnergi > 0) {
-    set.push('`energi` = ?', '`last_energi` = NOW()');
-    nilai.push(energiBaru);   // sudah dikurangi biaya oleh pemanggil
-  }
-  for (const [k, v] of Object.entries(tambah)) {
-    if (!KOLOM_ANGKA.has(k)) throw new Error(`klaimBerEnergi: '${k}' bukan kolom angka`);
-    set.push(`\`${k}\` = \`${k}\` + ?`); nilai.push(Number(v) || 0);
-  }
-  for (const [k, v] of Object.entries(absolut)) {
-    set.push(`\`${k}\` = ?`); nilai.push(v);
-  }
-
-  // Syarat energi: baris hanya lolos kalau energi saat ini masih cukup.
-  // `energi` bisa NULL di baris lama → anggap penuh (ENERGI_MAKS) seperti
-  // `energiSekarang()` yang memperlakukan user lama sebagai penuh.
-  const syaratEnergi = biayaEnergi > 0
-    ? ' AND COALESCE(`energi`, ' + ENERGI_MAKS + ') >= ' + Number(biayaEnergi)
-    : '';
-
-  const [res] = await pool.execute(
-    `UPDATE rpg_members SET ${set.join(', ')}
-      WHERE bot_id = ? AND jid = ?
-        AND (\`${kolomWaktu}\` IS NULL OR \`${kolomWaktu}\` <= ?)${syaratEnergi}`,
-    [...nilai, botId, jid, batas]
-  );
-  return res.affectedRows === 1;
+async function klaimBerEnergi(botId, jid, opsi) {
+  return db.rpg.klaimBerEnergi(botId, jid, opsi);
 }
 
 /** Ambil atau buat row RPG member di DB */
 async function getOrCreateMember(botId, jid, name) {
   if (!isJlidUser(jid)) return undefined;   // grup/newsletter/LID: nggak punya baris RPG
-  const serial = crypto.createHash('md5').update(`${botId}:${jid}`).digest('hex');
-  await pool.execute(
-    `INSERT INTO rpg_members (bot_id, jid, name, serial)
-     VALUES (?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE name = IF(name IS NULL, VALUES(name), name)`,
-    [botId, jid, name || null, serial]
-  );
-  return findMember(botId, jid);
+  await db.rpg.pastikan(botId, jid, name);
+  return db.rpg.find(botId, jid);
 }
 
 /**
@@ -537,29 +486,7 @@ async function getOrCreateMember(botId, jid, name) {
  * `UPDATE ... WHERE money + ? >= 0` kalau throughput penting.
  */
 async function updateMoneyDelta(botId, jid, delta) {
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [rows] = await conn.execute(
-      'SELECT money FROM rpg_members WHERE bot_id = ? AND jid = ? FOR UPDATE',
-      [botId, jid]
-    );
-    if (!rows[0]) { await conn.rollback(); return { ok: false, reason: 'not_found' }; }
-    const cur = Number(rows[0].money) || 0;
-    const next = cur + delta;
-    if (next < 0) { await conn.rollback(); return { ok: false, reason: 'insufficient' }; }
-    await conn.execute(
-      'UPDATE rpg_members SET money = ? WHERE bot_id = ? AND jid = ?',
-      [next, botId, jid]
-    );
-    await conn.commit();
-    return { ok: true, money: next };
-  } catch (e) {
-    try { await conn.rollback(); } catch {}
-    throw e;
-  } finally {
-    conn.release();
-  }
+  return db.rpg.ubahMoney(botId, jid, delta);
 }
 
 /**
@@ -575,39 +502,7 @@ async function updateMoneyDelta(botId, jid, delta) {
  * dalam urutan yang sama.
  */
 async function transferMoney(botId, pengirim, penerima, nominal, potong = nominal) {
-  if (nominal <= 0) throw new Error('nominal harus > 0');
-  if (potong < nominal) throw new Error('potong tidak boleh < nominal');
-  const [a, b] = [pengirim, penerima].sort();
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    // Kunci dalam urutan JID (sorted) — deadlock-proof.
-    const [rows] = await conn.execute(
-      'SELECT jid, money FROM rpg_members WHERE bot_id = ? AND jid IN (?, ?) ORDER BY jid FOR UPDATE',
-      [botId, a, b]
-    );
-    const byJid = Object.fromEntries(rows.map(r => [r.jid, Number(r.money) || 0]));
-    const dari   = byJid[pengirim];
-    const ke     = byJid[penerima];
-    if (dari == null) { await conn.rollback(); return { ok: false, reason: 'sender_not_found' }; }
-    if (ke   == null) { await conn.rollback(); return { ok: false, reason: 'target_not_found' }; }
-    if (dari < potong) { await conn.rollback(); return { ok: false, reason: 'insufficient' }; }
-    await conn.execute(
-      'UPDATE rpg_members SET money = ? WHERE bot_id = ? AND jid = ?',
-      [dari - potong, botId, pengirim]
-    );
-    await conn.execute(
-      'UPDATE rpg_members SET money = ? WHERE bot_id = ? AND jid = ?',
-      [ke + nominal,   botId, penerima]
-    );
-    await conn.commit();
-    return { ok: true, dariBaru: dari - potong, keBaru: ke + nominal };
-  } catch (e) {
-    try { await conn.rollback(); } catch {}
-    throw e;
-  } finally {
-    conn.release();
-  }
+  return db.rpg.transferMoney(botId, pengirim, penerima, nominal, potong);
 }
 
 /**
@@ -618,37 +513,7 @@ async function transferMoney(botId, pengirim, penerima, nominal, potong = nomina
  * supaya transfer berlawanan (A->B dan B->A) tidak deadlock.
  */
 async function transferLimit(botId, pengirim, penerima, nominal) {
-  if (nominal <= 0) throw new Error('nominal harus > 0');
-  const [a, b] = [pengirim, penerima].sort();
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [rows] = await conn.execute(
-      'SELECT jid, lim FROM rpg_members WHERE bot_id = ? AND jid IN (?, ?) ORDER BY jid FOR UPDATE',
-      [botId, a, b]
-    );
-    const byJid = Object.fromEntries(rows.map(r => [r.jid, Number(r.lim) || 0]));
-    const dari = byJid[pengirim];
-    const ke   = byJid[penerima];
-    if (dari == null) { await conn.rollback(); return { ok: false, reason: 'sender_not_found' }; }
-    if (ke   == null) { await conn.rollback(); return { ok: false, reason: 'target_not_found' }; }
-    if (dari < nominal) { await conn.rollback(); return { ok: false, reason: 'insufficient' }; }
-    await conn.execute(
-      'UPDATE rpg_members SET lim = ? WHERE bot_id = ? AND jid = ?',
-      [dari - nominal, botId, pengirim]
-    );
-    await conn.execute(
-      'UPDATE rpg_members SET lim = ? WHERE bot_id = ? AND jid = ?',
-      [ke + nominal, botId, penerima]
-    );
-    await conn.commit();
-    return { ok: true, dariBaru: dari - nominal, keBaru: ke + nominal };
-  } catch (e) {
-    try { await conn.rollback(); } catch {}
-    throw e;
-  } finally {
-    conn.release();
-  }
+  return db.rpg.transferLimit(botId, pengirim, penerima, nominal);
 }
 
 
@@ -662,45 +527,26 @@ function hariWIB() {
 
 /** Jumlah transfer yang sudah dilakukan pengirim hari ini. */
 async function hitungTransferHari(botId, jid) {
-  const [rows] = await pool.execute(
-    'SELECT COUNT(*) AS n FROM rpg_transfers WHERE bot_id = ? AND from_jid = ? AND hari = ?',
-    [botId, jid, hariWIB()]
-  );
-  return Number(rows[0] && rows[0].n) || 0;
+  return db.rpg.hitungTransferHari(botId, jid, hariWIB());
 }
 
 /** Catat transfer sukses: audit trail + dasar hitung limit harian. */
 async function catatTransfer(botId, dari, ke, nominal, diterima, pajak) {
-  await pool.execute(
-    'INSERT INTO rpg_transfers (bot_id, from_jid, to_jid, nominal, diterima, pajak, hari) VALUES (?,?,?,?,?,?,?)',
-    [botId, dari, ke, nominal, diterima, pajak, hariWIB()]
-  );
+  return db.rpg.catatTransfer(botId, dari, ke, nominal, diterima, pajak, hariWIB());
 }
 
 /** Ambil row RPG member — TANPA auto-create. Return undefined kalau belum ada. */
 async function findMember(botId, jid) {
-  const [rows] = await pool.execute(
-    'SELECT * FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-    [botId, jid]
-  );
-  return rows[0];
+  return db.rpg.find(botId, jid);
 }
 
 /** Update field RPG member. Value number utk kolom last_* otomatis dikonversi ke DATETIME string. */
 async function updateMember(botId, jid, fields) {
-  const keys   = Object.keys(fields);
-  if (keys.length === 0) return;
-  const values = keys.map(k => {
-    let v = fields[k];
-    // Kolom timestamp: konversi ms → DATETIME string biar MySQL simpen bener
-    if (k.startsWith('last_') && typeof v === 'number') v = toDbTime(v);
-    return v;
-  });
-  const set = keys.map(k => `\`${k}\` = ?`).join(', ');
-  await pool.execute(
-    `UPDATE rpg_members SET ${set} WHERE bot_id = ? AND jid = ?`,
-    [...values, botId, jid]
-  );
+  const isi = { ...fields };
+  for (const k of Object.keys(isi)) {
+    if (k.startsWith('last_') && typeof isi[k] === 'number') isi[k] = toDbTime(isi[k]);
+  }
+  return db.rpg.ubah(botId, jid, isi);
 }
 
 function formatNum(n) {
@@ -1611,10 +1457,7 @@ module.exports = async function funRpgHandler(ctx) {
         return true;
       }
       try {
-        const [rows] = await pool.execute(
-          'SELECT jid, name, money FROM rpg_members WHERE bot_id = ? ORDER BY money DESC LIMIT 10',
-          [botData.id]
-        );
+        const rows = await db.rpg.topKaya(botData.id);
         if (rows.length === 0) { await reply('Belum ada data RPG'); return true; }
         const list     = rows.map((r, i) => `${i + 1}. @${resolveMentionNum(r.jid)} — ${formatNum(r.money)} 🪙`).join('\n');
         const mentions = rows.map(r => r.jid);
@@ -1720,36 +1563,21 @@ module.exports = async function funRpgHandler(ctx) {
       // semuanya. `hewan_json` itu read-modify-write JSON — tidak bisa
       // diekspresikan `col = col + ?`, jadi butuh kunci baris supaya dua
       // berburu paralel tidak saling menimpa hasil hewan.
-      const conn = await pool.getConnection();
-      let dapat = false;
-      try {
-        await conn.beginTransaction();
-        const [[kini]] = await conn.execute(
-          'SELECT money, hewan_json, last_berburu FROM rpg_members WHERE bot_id=? AND jid=? FOR UPDATE',
-          [botId, sender]
-        );
+      const txHasil = await db.rpg.transaksi(botId, sender, 'money, hewan_json, last_berburu', async (kini, tx) => {
         if (kini && cdRemain(kini.last_berburu, 3600000) <= 0) {
           // ditulis sebagai kolom terpisah, JANGAN JSON.stringify(map
           // hasil `member.hewan_json` — nilainya bisa string kalau driver balikin
           // JSON mentah, dan JSON.stringify(string) = string ber-quote dobel.
           const hewanData = bacaJson(kini);
           NAMA.forEach((n, i) => { hewanData[n] = (Number(hewanData[n]) || 0) + hasil[i]; });
-          await conn.execute(
-            `UPDATE rpg_members
-                SET money = money + ?, hewan_json = ?, last_berburu = NOW(),
-                    energi = ?, last_energi = NOW()
-              WHERE bot_id = ? AND jid = ?`,
-            [totalKoin, JSON.stringify(hewanData), energiAwal - 20, botId, sender]
-          );
-          dapat = true;
+          await tx.tambah({ money: totalKoin });
+          await tx.set({ hewan_json: JSON.stringify(hewanData), energi: energiAwal - 20 });
+          await tx.sekarang('last_berburu', 'last_energi');
+          return true;
         }
-        await conn.commit();
-      } catch (e) {
-        try { await conn.rollback(); } catch {}
-        throw e;
-      } finally {
-        conn.release();
-      }
+        return false;
+      });
+      const dapat = txHasil.ok && txHasil.hasil === true;
       if (!dapat) {
         await reply(`Sepertinya kamu sudah kecapean!\n\nCoba lagi nanti.`);
         return true;
@@ -1981,13 +1809,7 @@ module.exports = async function funRpgHandler(ctx) {
       // UPDATE bersyarat: cooldown di WHERE. `jobexp` dibatasi 500 di SQL
       // (LEAST) supaya tidak perlu baca-ubah-tulis di JS.
       const batas = new Date(Date.now() - 86400000);
-      const [res] = await pool.execute(
-        `UPDATE rpg_members
-            SET money = money + ?, jobexp = LEAST(500, COALESCE(jobexp, 0) + 1), last_gajian = NOW()
-          WHERE bot_id = ? AND jid = ?
-            AND (last_gajian IS NULL OR last_gajian <= ?)`,
-        [gaji, botId, sender, batas]
-      );
+      const res = await db.rpg.gajian(botId, sender, gaji, batas);
       if (res.affectedRows !== 1) {
         await reply(`Kamu sudah ambil gaji hari ini!\n\nTunggu sampai besok.`);
         return true;
@@ -2116,10 +1938,7 @@ module.exports = async function funRpgHandler(ctx) {
       const isLevel = mode === 'level' || mode === 'lvl';
 
       if (isLevel) {
-        const [rows] = await pool.execute(
-          `SELECT name, level, xp FROM rpg_members WHERE bot_id = ? ORDER BY level DESC, xp DESC LIMIT 10`,
-          [botId]
-        );
+        const rows = await db.rpg.topLevel(botId);
         if (!rows.length) { await reply('Belum ada data RPG.'); return true; }
         let txt = `🏆 *TOP LEVEL*\n\n`;
         rows.forEach((r, i) => {
@@ -2129,10 +1948,7 @@ module.exports = async function funRpgHandler(ctx) {
         txt += `\nKetik ${p}lb untuk top Money`;
         await reply(txt);
       } else {
-        const [rows] = await pool.execute(
-          `SELECT name, money, bank_money FROM rpg_members WHERE bot_id = ? ORDER BY (money + bank_money) DESC LIMIT 10`,
-          [botId]
-        );
+        const rows = await db.rpg.topSaldo(botId);
         if (!rows.length) { await reply('Belum ada data RPG.'); return true; }
         let txt = `💰 *TOP MONEY*\n\n`;
         rows.forEach((r, i) => {
@@ -2588,10 +2404,7 @@ module.exports = async function funRpgHandler(ctx) {
 
       // Auto-buat row kalau belum ada, lalu set nama
       await getOrCreateMember(botId, targetJid, nama);
-      await pool.execute(
-        'UPDATE rpg_members SET name = ? WHERE bot_id = ? AND jid = ?',
-        [nama, botId, targetJid]
-      );
+      await db.rpg.setName(botId, targetJid, nama);
 
       await reply(
         `✅ *Nama berhasil diubah!*\n\n` +
@@ -2620,10 +2433,7 @@ module.exports = async function funRpgHandler(ctx) {
         }
       }
 
-      const [checkRows] = await pool.execute(
-        'SELECT name, registered FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-        [botId, targetJid]
-      );
+      const checkRows = [await db.rpg.find(botId, targetJid)];
 
       if (!checkRows[0] || !checkRows[0].registered) {
         await reply(`❌ ${targetJid === sender ? 'Kamu' : targetLabel} belum terdaftar!`);
@@ -2633,17 +2443,7 @@ module.exports = async function funRpgHandler(ctx) {
       const namaTarget = checkRows[0].name || targetLabel;
 
       // Reset data — hapus registered dan nama, reset semua stat
-      await pool.execute(
-        `UPDATE rpg_members SET
-          name = NULL, registered = 0,
-          level = 0, xp = 0, money = 0, lim = 0, healt = 0,
-          job = 'Pengangguran',
-          last_daily = NULL, last_kerja = 0, last_hourly = 0, last_weekly = 0,
-          last_dailymisi = 0, last_adventure = 0, last_koboy = 0,
-          last_airdrop = 0, last_maling = 0
-        WHERE bot_id = ? AND jid = ?`,
-        [botId, targetJid]
-      );
+      await db.rpg.unreg(botId, targetJid);
 
       if (targetJid === sender) {
         await reply(`✅ Akunmu (*${namaTarget}*) telah dihapus dari bot ini.\n\nKamu akan terdaftar otomatis lagi saat kirim command apa pun.`);

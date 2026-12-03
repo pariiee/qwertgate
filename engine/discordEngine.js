@@ -7,7 +7,7 @@
  */
 
 const fs = require('fs');
-const { pool } = require('../config/database');
+const { db } = require('./store');
 const { botIdentities } = require('./runtime');
 const groupDirectory = require('./groupDirectory');
 const { buildUniversalContext } = require('./universalAdapter');
@@ -51,10 +51,7 @@ function broadcast(botId, type, payload) {
 
 async function logBot(botId, level, message) {
   try {
-    await pool.execute(
-      'INSERT INTO bot_logs (bot_id, level, message) VALUES (?, ?, ?)',
-      [botId, level, message]
-    );
+    await db.logs.tambah(botId, level, message);
     broadcast(botId, 'log', { level, message, ts: Date.now() });
   } catch { /* non-critical */ }
 }
@@ -322,7 +319,7 @@ async function handleDiscordMessage(client, message, botData, botId) {
   if (!text) return;
 
   try {
-    await pool.execute("UPDATE stats SET stat_value = stat_value + 1 WHERE stat_key = 'total_messages'");
+    await db.stats.tambah('total_messages');
   } catch {}
 
   const ctx = buildUniversalContext({
@@ -537,7 +534,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
   }
 
   try {
-    await pool.execute("UPDATE stats SET stat_value = stat_value + 1 WHERE stat_key = 'total_messages'");
+    await db.stats.tambah('total_messages');
   } catch {}
 
   const ctx = buildUniversalContext({
@@ -571,7 +568,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
       const newP = interaction.options.getString('prefix');
       if (newP) {
         botData.prefix = newP;
-        await pool.execute('UPDATE bots SET prefix = ? WHERE id = ?', [newP, botId]).catch(() => {});
+        await db.bot.setPrefix(botId, newP).catch(() => {});
         return ctx.reply(`✅ Prefix berhasil diubah menjadi: \`${newP}\``);
       }
     }
@@ -579,7 +576,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
       const r = interaction.options.getString('role');
       if (r) {
         botData.discord_autorole = r;
-        await pool.execute('UPDATE bots SET main_groups = ? WHERE id = ?', [r, botId]).catch(() => {});
+        await db.bot.setMainGroups(botId, r).catch(() => {});
         return ctx.reply(`✅ Auto-Role default untuk anggota baru diatur ke: **${r}**`);
       }
     }
@@ -768,7 +765,7 @@ async function startDiscordBot(botData) {
     } catch (e) {
       console.warn(`[Bot ${botId}] Gagal register slash commands:`, e.message);
     }
-    await pool.execute("UPDATE bots SET status = 'connected', is_running = 1 WHERE id = ?", [botId]);
+    await db.bot.setStatus(botId, 'connected', { isRunning: 1 });
     botIdentities.set(botId, { id: client.user.id, username: client.user.tag, platform: 'discord' });
     broadcast(botId, 'status', { status: 'connected', username: client.user.tag });
     groupDirectory.syncOnConnect(botData, { client }).catch(() => {});
@@ -927,7 +924,7 @@ async function stopDiscordBot(botId) {
     try { client.destroy(); } catch {}
     activeDiscordBots.delete(botId);
   }
-  await pool.execute("UPDATE bots SET status = 'stopped', is_running = 0 WHERE id = ?", [botId]);
+  await db.bot.setStatus(botId, 'stopped', { isRunning: 0 });
   broadcast(botId, 'status', { status: 'stopped' });
 }
 

@@ -6,7 +6,7 @@
  * Setiap bot punya instance TelegramBot tersendiri dengan token dari DB.
  */
 
-const { pool } = require('../config/database');
+const { db } = require('./store');
 const { activeBots } = require('../controllers/botController');
 const { botIdentities } = require('./runtime');
 const groupDirectory = require('./groupDirectory');
@@ -37,10 +37,7 @@ function broadcast(botId, type, payload) {
 // ─── Log helper ───────────────────────────────────────────────────────────────
 async function logBot(botId, level, message) {
   try {
-    await pool.execute(
-      'INSERT INTO bot_logs (bot_id, level, message) VALUES (?, ?, ?)',
-      [botId, level, message]
-    );
+    await db.logs.tambah(botId, level, message);
     broadcast(botId, 'log', { level, message, ts: Date.now() });
   } catch { /* non-critical */ }
 }
@@ -218,7 +215,7 @@ async function handleMessage(tgBot, msg, botData, botId) {
   if (!text) return;
 
   // Hitung pesan masuk ke stats
-  try { await pool.execute("UPDATE stats SET stat_value = stat_value + 1 WHERE stat_key = 'total_messages'"); } catch {}
+  try { await db.stats.tambah('total_messages'); } catch {}
 
   // Catat grup aktif & jalankan Anti-Link Guard di grup Telegram
   const isGroup = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
@@ -329,7 +326,7 @@ async function startTelegramBot(botData) {
   }
 
   await logBot(botId, 'info', 'Memulai Telegram bot...');
-  await pool.execute("UPDATE bots SET status = 'connecting' WHERE id = ?", [botId]);
+  await db.bot.setStatus(botId, 'connecting');
   broadcast(botId, 'status', { status: 'connecting' });
 
   // Bersihkan webhook lama jika ada agar long-polling langsung aktif mulus
@@ -345,7 +342,7 @@ async function startTelegramBot(botData) {
         await tgBot.stopPolling();
       } catch { /* ignore */ }
       // Tandai berhenti di DB — biar nggak ke-auto-start lagi pas boot
-      await pool.execute("UPDATE bots SET status = 'disconnected', is_running = 0 WHERE id = ?", [botId]).catch(() => {});
+      await db.bot.setStatus(botId, 'disconnected', { isRunning: 0 }).catch(() => {});
     },
     platform: 'telegram',
     instance: tgBot,
@@ -363,7 +360,7 @@ async function startTelegramBot(botData) {
     // Hanya matikan bot jika token beneran invalid/revoked (401), jangan matikan jika cuma timeout/502/network glitch
     if (isUnauthorized) {
       broadcast(botId, 'status', { status: 'disconnected' });
-      await pool.execute("UPDATE bots SET status = 'disconnected', is_running = 0 WHERE id = ?", [botId]);
+      await db.bot.setStatus(botId, 'disconnected', { isRunning: 0 });
     }
   });
 
@@ -562,10 +559,10 @@ async function startTelegramBot(botData) {
 
     // Simpan username bot aktif agar cache dan frontend tidak memakai akun lama.
     if (me.username) {
-      await pool.execute("UPDATE bots SET bot_number = ? WHERE id = ?", [me.username, botId]).catch(() => {});
+      await db.bot.setBotNumber(botId, me.username).catch(() => {});
     }
 
-    await pool.execute("UPDATE bots SET status = 'connected', is_running = 1 WHERE id = ?", [botId]);
+    await db.bot.setStatus(botId, 'connected', { isRunning: 1 });
     broadcast(botId, 'status', { status: 'connected', username: me.username });
     groupDirectory.syncOnConnect(
       { ...botData, bot_number: me.username || String(me.id) },
@@ -573,7 +570,7 @@ async function startTelegramBot(botData) {
     ).catch(() => {});
   } catch (e) {
     await logBot(botId, 'error', `Gagal verifikasi token: ${e.message}`);
-    await pool.execute("UPDATE bots SET status = 'disconnected', is_running = 0 WHERE id = ?", [botId]);
+    await db.bot.setStatus(botId, 'disconnected', { isRunning: 0 });
     activeBots.delete(botId);
     throw e;
   }

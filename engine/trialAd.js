@@ -5,7 +5,7 @@
  * Dikontrol penuh oleh Super Admin dari /kountole/harga.
  */
 
-const { pool } = require('../config/database');
+const { db } = require('./store');
 const pricingStore = require('../config/pricingStore');
 const { activeBots, activeGroupsPerBot } = require('../controllers/botController');
 
@@ -17,16 +17,7 @@ async function broadcastIklanTrial() {
 
   try {
     // Ambil semua bot online milik akun ber-plan 'trial' yang belum kirim iklan selama `intervalHours`
-    const [bots] = await pool.execute(
-      `SELECT b.id, b.bot_name, b.platform, b.main_groups
-         FROM bots b
-         JOIN users u ON u.id = b.user_id
-        WHERE u.plan = 'trial'
-          AND b.is_running = 1
-          AND b.status = 'connected'
-          AND (b.last_ad_sent_at IS NULL OR b.last_ad_sent_at <= DATE_SUB(NOW(), INTERVAL ? HOUR))`,
-      [intervalHours]
-    );
+    const bots = await db.bot.daftarIklanTrial(intervalHours);
 
     if (!bots.length) return;
 
@@ -58,7 +49,7 @@ async function broadcastIklanTrial() {
       }
 
       if (sent > 0) {
-        await pool.execute('UPDATE bots SET last_ad_sent_at = NOW() WHERE id = ?', [bot.id]);
+        await db.bot.setIklanTerakhir(bot.id);
         console.log(`[TrialAd] Iklan terkirim ke ${sent} grup via Bot #${bot.id} (${bot.bot_name})`);
       }
     }

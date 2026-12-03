@@ -353,12 +353,9 @@ module.exports = async function infoHandler(ctx) {
       let limUser  = null;
       const maxLim = botData.daily_limit || parseInt(process.env.DEFAULT_LIMIT || '20', 10);
       try {
-        const { pool } = require('../../config/database');
-        const [rows] = await pool.execute(
-          'SELECT name, lim FROM rpg_members WHERE bot_id = ? AND jid = ? LIMIT 1',
-          [botData.id, sender]
-        );
-        if (rows[0]) { namaUser = rows[0].name || namaUser; limUser = rows[0].lim; }
+        const { db } = require('../../engine/store');
+        const baris = await db.rpg.ringkas(botData.id, sender);
+        if (baris) { namaUser = baris.name || namaUser; limUser = baris.lim; }
       } catch { /* DB opsional — menu tetap terkirim */ }
       // Owner sudah otomatis terdaftar di engine, tapi user biasa juga dibuat
       // saat kirim pesan — jadi limit hampir selalu ada. Fallback: tampilkan max.
@@ -625,12 +622,9 @@ module.exports = async function infoHandler(ctx) {
     }
 
     case 'limit': {
-        const { pool } = require('../../config/database');
+        const { db } = require('../../engine/store');
         try {
-        const [rows] = await pool.execute(
-          'SELECT name, lim, premium FROM rpg_members WHERE bot_id = ? AND jid = ? AND registered = 1 LIMIT 1',
-          [botData.id, sender]
-        );
+        const rows = [await db.rpg.profil(botData.id, sender)];
         if (!rows[0]) { await reply(`❌ Kamu belum punya profil RPG.\nKetik *${p}uptname <nama>* untuk mulai (profil dibuat otomatis).`); return true; }
         const { name, lim } = rows[0];
         const defLimit = parseInt(process.env.DEFAULT_LIMIT || '20', 10);
