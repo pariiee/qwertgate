@@ -2715,33 +2715,54 @@ module.exports = async function funRpgHandler(ctx) {
     }
 
     // ── transfer / tf ─────────────────────────────────────────────────────────
+    // .tf money @user 1000  → pindah Money (pajak 2%)
+    // .tf limit @user 20    → pindah kuota limit (tanpa pajak)
+    // .tf @user 1000        → tanpa opsi = money, command lama tetap jalan
+    case 'tflimit':
+    case 'tfl':
+    case 'bagilimit':
     case 'transfer':
     case 'tf': {
       if (!isGroup) { await reply('Transfer hanya bisa dilakukan di grup.'); return true; }
-      const botId    = botData.id;
-      // .tf limit — cek sisa kuota transfer hari ini
-      if ((args[0] || '').toLowerCase() === 'limit') {
-        const sudah = await hitungTransferHari(botId, sender);
-        const sisa  = Math.max(0, TRANSFER_LIMIT_HARIAN - sudah);
+      const botId     = botData.id;
+      const dariAlias = ['tflimit', 'tfl', 'bagilimit'].includes(command);
+
+      // Opsi jenis transfer di kata pertama; tanpa opsi = money.
+      const JENIS_TF = { money: 'money', uang: 'money', koin: 'money', limit: 'limit', lim: 'limit' };
+      const kata0    = (args[0] || '').toLowerCase();
+      let jenis      = dariAlias ? 'limit' : 'money';
+      let sisaArgs   = args;
+      if (!dariAlias && JENIS_TF[kata0]) { jenis = JENIS_TF[kata0]; sisaArgs = args.slice(1); }
+
+      const mentioned = getMentioned(ctx);
+      const target    = mentioned[0];
+      const nominal   = parseInt(sisaArgs.filter(a => !a.startsWith('@')).join(''), 10);
+
+      if (!target || !nominal || isNaN(nominal)) {
+        if (jenis === 'limit') {
+          const sudah = await hitungTransferHari(botId, sender);
+          const saya  = await findMember(botId, sender);
+          await reply(
+            '💎 *TRANSFER LIMIT*\n\n' +
+            'Limit kamu: *' + (Number(saya && saya.lim) || 0) + '*\n' +
+            'Kuota transfer hari ini: *' + sudah + '/' + TRANSFER_LIMIT_HARIAN + '*\n\n' +
+            'Penggunaan: ' + p + 'tf limit @user <jumlah>\n' +
+            'Contoh: ' + p + 'tf limit @John 20'
+          );
+          return true;
+        }
         await reply(
-          '📊 *LIMIT TRANSFER HARI INI*\n\n' +
-          'Terpakai: *' + sudah + '/' + TRANSFER_LIMIT_HARIAN + '*\n' +
-          'Sisa: *' + sisa + '*\n\n' +
-          '_Reset tiap 00:00 WIB_'
+          'Penggunaan:\n' +
+          p + 'tf money @user <jumlah>\n' +
+          p + 'tf limit @user <jumlah>\n\n' +
+          'Contoh: ' + p + 'tf money @John 1000\n' +
+          '_Tanpa opsi = money._'
         );
         return true;
       }
-      const mentioned = getMentioned(ctx);
-      const target   = mentioned[0];
-      const nominal  = parseInt(args.filter(a => !a.startsWith('@')).join(''), 10);
-
-      if (!target || !nominal) {
-        await reply(`Penggunaan: ${p}transfer @user <jumlah>\n\nContoh: ${p}transfer @John 500\n\nCek sisa kuota: ${p}transfer limit`);
-        return true;
-      }
       if (target === sender) { await reply('❌ Tidak bisa transfer ke diri sendiri!'); return true; }
-      if (nominal <= 0 || isNaN(nominal)) { await reply('❌ Jumlah tidak valid!'); return true; }
-      if (nominal < 10) { await reply('❌ Minimal transfer 10 Money!'); return true; }
+      if (nominal <= 0) { await reply('❌ Jumlah tidak valid!'); return true; }
+      if (jenis === 'money' && nominal < 10) { await reply('❌ Minimal transfer 10 Money!'); return true; }
 
       // Pastikan kedua row ada — di luar transaksi; idempotent.
       const pengirim = await getOrCreateMember(botId, sender, pushName);
@@ -2753,15 +2774,56 @@ module.exports = async function funRpgHandler(ctx) {
       const sudah = await hitungTransferHari(botId, sender);
       if (sudah >= TRANSFER_LIMIT_HARIAN) {
         await reply(
-          '\u274C *Limit transfer harian habis!*\n\n' +
-          'Maksimal *' + TRANSFER_LIMIT_HARIAN + '\u00D7* transfer per hari.\n' +
+          '❌ *Limit transfer harian habis!*\n\n' +
+          'Maksimal *' + TRANSFER_LIMIT_HARIAN + '×* transfer per hari (money maupun limit).\n' +
           'Sudah dipakai: *' + sudah + '/' + TRANSFER_LIMIT_HARIAN + '*\n\n' +
           'Coba lagi besok ya.'
         );
         return true;
       }
 
-      // Potong tax 2%
+      // ── jenis limit: potong kuota limit, tanpa pajak ──
+      if (jenis === 'limit') {
+        let resLim;
+        try {
+          resLim = await transferLimit(botId, sender, target, nominal);
+        } catch (e) {
+          await reply('❌ Gagal transfer limit: ' + rapikanError(e));
+          return true;
+        }
+        if (!resLim.ok) {
+          if (resLim.reason === 'insufficient') {
+            await reply(
+              '❌ Limit tidak cukup!\n\n' +
+              'Limit kamu: *' + (Number(pengirim.lim) || 0) + '*\n' +
+              'Dibutuhkan: *' + nominal + '*'
+            );
+          } else {
+            await reply('❌ Transfer limit gagal, coba lagi nanti.');
+          }
+          return true;
+        }
+
+        try {
+          await catatTransfer(botId, sender, target, nominal, nominal, 0);
+        } catch (e) {
+          console.error('[transfer] gagal catat riwayat limit:', e.message);
+        }
+
+        await client.message.send(jid,
+          '💎 *TRANSFER LIMIT BERHASIL*\n\n' +
+          'Dari  : @' + resolveMentionNum(sender) + '\n' +
+          'Ke    : @' + resolveMentionNum(target) + '\n' +
+          'Jumlah: *' + nominal + ' limit*\n\n' +
+          'Sisa limit kamu: *' + resLim.dariBaru + '*\n' +
+          'Limit @' + resolveMentionNum(target) + ': *' + resLim.keBaru + '*\n' +
+          'Kuota transfer hari ini: *' + (sudah + 1) + '/' + TRANSFER_LIMIT_HARIAN + '*',
+          { mentions: [sender, target] }
+        );
+        return true;
+      }
+
+      // ── jenis money: potong tax 2% ──
       const tax      = Math.floor(nominal * 0.02);
       const diterima = nominal - tax;
 
@@ -2796,64 +2858,7 @@ module.exports = async function funRpgHandler(ctx) {
         `Pajak : *${formatNum(tax)}* (2%)\n` +
         `Diterima: *${formatNum(diterima)}*\n\n` +
         `Sisa Money kamu: *${formatNum(res.dariBaru)}*\n` +
-        `Limit transfer hari ini: *${sudah + 1}/${TRANSFER_LIMIT_HARIAN}*`,
-        { mentions: [sender, target] }
-      );
-      return true;
-    }
-
-
-    // ── tflimit / tfl — transfer kuota LIMIT (bukan money) ───────────────────
-    case 'tflimit':
-    case 'tfl':
-    case 'bagilimit': {
-      if (!isGroup) { await reply('Transfer limit hanya bisa dilakukan di grup.'); return true; }
-      const botId     = botData.id;
-      const mentioned = getMentioned(ctx);
-      const target    = mentioned[0];
-      const nominal   = parseInt(args.filter(a => !a.startsWith('@')).join(''), 10);
-
-      if (!target || !nominal || isNaN(nominal)) {
-        await reply('Penggunaan: ' + p + 'tflimit @user <jumlah>\n\n' +
-          'Contoh: ' + p + 'tflimit @John 20\n\n' +
-          '_Ini transfer kuota limit, bukan money._');
-        return true;
-      }
-      if (target === sender) { await reply('❌ Tidak bisa transfer limit ke diri sendiri!'); return true; }
-      if (nominal <= 0) { await reply('❌ Jumlah tidak valid!'); return true; }
-
-      const pengirim = await getOrCreateMember(botId, sender, pushName);
-      if (!pengirim) { await reply('❌ User tidak valid.'); return true; }
-      let targetRow = await findMember(botId, target);
-      if (!targetRow) targetRow = await getOrCreateMember(botId, target, resolveMentionNum(target));
-      if (!targetRow) { await reply('❌ Target tidak valid.'); return true; }
-
-      // transferLimit mengunci kedua row dalam satu transaksi — anti double-spend.
-      let res;
-      try {
-        res = await transferLimit(botId, sender, target, nominal);
-      } catch (e) {
-        await reply('❌ Gagal transfer limit: ' + rapikanError(e));
-        return true;
-      }
-      if (!res.ok) {
-        if (res.reason === 'insufficient') {
-          await reply('❌ Limit tidak cukup!\n\n' +
-            'Limit kamu: *' + (Number(pengirim.lim) || 0) + '*\n' +
-            'Dibutuhkan: *' + nominal + '*');
-        } else {
-          await reply('❌ Transfer limit gagal, coba lagi nanti.');
-        }
-        return true;
-      }
-
-      await client.message.send(jid,
-        '💎 *TRANSFER LIMIT BERHASIL*\n\n' +
-        'Dari  : @' + resolveMentionNum(sender) + '\n' +
-        'Ke    : @' + resolveMentionNum(target) + '\n' +
-        'Jumlah: *' + nominal + ' limit*\n\n' +
-        'Sisa limit kamu: *' + res.dariBaru + '*\n' +
-        'Limit @' + resolveMentionNum(target) + ': *' + res.keBaru + '*',
+        `Kuota transfer hari ini: *${sudah + 1}/${TRANSFER_LIMIT_HARIAN}*`,
         { mentions: [sender, target] }
       );
       return true;
