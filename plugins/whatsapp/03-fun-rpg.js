@@ -610,6 +610,48 @@ async function transferMoney(botId, pengirim, penerima, nominal, potong = nomina
   }
 }
 
+/**
+ * transferLimit(botId, pengirim, penerima, nominal) — pindah kuota `lim` dari
+ * satu member ke member lain dalam SATU transaksi, tanpa pajak.
+ *
+ * Sama seperti transferMoney: kedua baris dikunci dalam urutan JID terurut
+ * supaya transfer berlawanan (A->B dan B->A) tidak deadlock.
+ */
+async function transferLimit(botId, pengirim, penerima, nominal) {
+  if (nominal <= 0) throw new Error('nominal harus > 0');
+  const [a, b] = [pengirim, penerima].sort();
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [rows] = await conn.execute(
+      'SELECT jid, lim FROM rpg_members WHERE bot_id = ? AND jid IN (?, ?) ORDER BY jid FOR UPDATE',
+      [botId, a, b]
+    );
+    const byJid = Object.fromEntries(rows.map(r => [r.jid, Number(r.lim) || 0]));
+    const dari = byJid[pengirim];
+    const ke   = byJid[penerima];
+    if (dari == null) { await conn.rollback(); return { ok: false, reason: 'sender_not_found' }; }
+    if (ke   == null) { await conn.rollback(); return { ok: false, reason: 'target_not_found' }; }
+    if (dari < nominal) { await conn.rollback(); return { ok: false, reason: 'insufficient' }; }
+    await conn.execute(
+      'UPDATE rpg_members SET lim = ? WHERE bot_id = ? AND jid = ?',
+      [dari - nominal, botId, pengirim]
+    );
+    await conn.execute(
+      'UPDATE rpg_members SET lim = ? WHERE bot_id = ? AND jid = ?',
+      [ke + nominal, botId, penerima]
+    );
+    await conn.commit();
+    return { ok: true, dariBaru: dari - nominal, keBaru: ke + nominal };
+  } catch (e) {
+    try { await conn.rollback(); } catch {}
+    throw e;
+  } finally {
+    conn.release();
+  }
+}
+
+
 // ── limit transfer harian ───────────────────────────────────────────────────
 const TRANSFER_LIMIT_HARIAN = 15; // maksimal transfer per pengirim per hari (WIB)
 
@@ -2760,6 +2802,63 @@ module.exports = async function funRpgHandler(ctx) {
       return true;
     }
 
+
+    // ── tflimit / tfl — transfer kuota LIMIT (bukan money) ───────────────────
+    case 'tflimit':
+    case 'tfl':
+    case 'bagilimit': {
+      if (!isGroup) { await reply('Transfer limit hanya bisa dilakukan di grup.'); return true; }
+      const botId     = botData.id;
+      const mentioned = getMentioned(ctx);
+      const target    = mentioned[0];
+      const nominal   = parseInt(args.filter(a => !a.startsWith('@')).join(''), 10);
+
+      if (!target || !nominal || isNaN(nominal)) {
+        await reply('Penggunaan: ' + p + 'tflimit @user <jumlah>\n\n' +
+          'Contoh: ' + p + 'tflimit @John 20\n\n' +
+          '_Ini transfer kuota limit, bukan money._');
+        return true;
+      }
+      if (target === sender) { await reply('❌ Tidak bisa transfer limit ke diri sendiri!'); return true; }
+      if (nominal <= 0) { await reply('❌ Jumlah tidak valid!'); return true; }
+
+      const pengirim = await getOrCreateMember(botId, sender, pushName);
+      if (!pengirim) { await reply('❌ User tidak valid.'); return true; }
+      let targetRow = await findMember(botId, target);
+      if (!targetRow) targetRow = await getOrCreateMember(botId, target, resolveMentionNum(target));
+      if (!targetRow) { await reply('❌ Target tidak valid.'); return true; }
+
+      // transferLimit mengunci kedua row dalam satu transaksi — anti double-spend.
+      let res;
+      try {
+        res = await transferLimit(botId, sender, target, nominal);
+      } catch (e) {
+        await reply('❌ Gagal transfer limit: ' + rapikanError(e));
+        return true;
+      }
+      if (!res.ok) {
+        if (res.reason === 'insufficient') {
+          await reply('❌ Limit tidak cukup!\n\n' +
+            'Limit kamu: *' + (Number(pengirim.lim) || 0) + '*\n' +
+            'Dibutuhkan: *' + nominal + '*');
+        } else {
+          await reply('❌ Transfer limit gagal, coba lagi nanti.');
+        }
+        return true;
+      }
+
+      await client.message.send(jid,
+        '💎 *TRANSFER LIMIT BERHASIL*\n\n' +
+        'Dari  : @' + resolveMentionNum(sender) + '\n' +
+        'Ke    : @' + resolveMentionNum(target) + '\n' +
+        'Jumlah: *' + nominal + ' limit*\n\n' +
+        'Sisa limit kamu: *' + res.dariBaru + '*\n' +
+        'Limit @' + resolveMentionNum(target) + ': *' + res.keBaru + '*',
+        { mentions: [sender, target] }
+      );
+      return true;
+    }
+
     // ── coinflip ──────────────────────────────────────────────────────────────
     case 'coinflip':
     case 'cf': {
@@ -3458,6 +3557,7 @@ module.exports._uji = {
 // satu pintu dari handler di file ini.
 module.exports.updateMoneyDelta = updateMoneyDelta;
 module.exports.transferMoney    = transferMoney;
+module.exports.transferLimit    = transferLimit;
 module.exports.klaimBerkala     = klaimBerkala;
 module.exports.klaimBerEnergi   = klaimBerEnergi;
 

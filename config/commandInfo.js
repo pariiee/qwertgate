@@ -421,6 +421,7 @@ const ALIAS = {
   "tourl2": ["upload2"],
   "tovn": ["2vo"],
   "transfer": ["tf"],
+  "tflimit": ["tfl", "bagilimit"],
   "translate": ["terjemah", "tr"],
   "twitter": ["twit", "xdl"],
   "upscale": ["enhance", "hd"],
