@@ -2677,12 +2677,24 @@ module.exports = async function funRpgHandler(ctx) {
     case 'tf': {
       if (!isGroup) { await reply('Transfer hanya bisa dilakukan di grup.'); return true; }
       const botId    = botData.id;
+      // .tf limit — cek sisa kuota transfer hari ini
+      if ((args[0] || '').toLowerCase() === 'limit') {
+        const sudah = await hitungTransferHari(botId, sender);
+        const sisa  = Math.max(0, TRANSFER_LIMIT_HARIAN - sudah);
+        await reply(
+          '📊 *LIMIT TRANSFER HARI INI*\n\n' +
+          'Terpakai: *' + sudah + '/' + TRANSFER_LIMIT_HARIAN + '*\n' +
+          'Sisa: *' + sisa + '*\n\n' +
+          '_Reset tiap 00:00 WIB_'
+        );
+        return true;
+      }
       const mentioned = getMentioned(ctx);
       const target   = mentioned[0];
       const nominal  = parseInt(args.filter(a => !a.startsWith('@')).join(''), 10);
 
       if (!target || !nominal) {
-        await reply(`Penggunaan: ${p}transfer @user <jumlah>\n\nContoh: ${p}transfer @John 500`);
+        await reply(`Penggunaan: ${p}transfer @user <jumlah>\n\nContoh: ${p}transfer @John 500\n\nCek sisa kuota: ${p}transfer limit`);
         return true;
       }
       if (target === sender) { await reply('❌ Tidak bisa transfer ke diri sendiri!'); return true; }
