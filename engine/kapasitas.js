@@ -133,7 +133,9 @@ let timer = null;
 /** Mulai sampler. Aman dipanggil berkali-kali. */
 function mulai(intervalMs = INTERVAL_MS) {
   if (timer) return;
-  catatSampel();
+  const awal = catatSampel();
+  console.log(`[Kapasitas] sampler jalan — RSS ${awal.rssMb}MB, tersedia ${awal.memAvailMb}MB, ` +
+              `sesi ${awal.sesi}, cadangan ${CADANGAN_MB}MB`);
   timer = setInterval(catatSampel, intervalMs);
   if (typeof timer.unref === 'function') timer.unref();
 }
