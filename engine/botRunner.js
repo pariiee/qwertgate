@@ -95,7 +95,20 @@ class LocalRunner {
   }
 }
 
-let runner = new LocalRunner();
+/**
+ * Pilih runner sesuai peran. MULTI_NODE=0 → LocalRunner (jalur lama, identik).
+ * MULTI_NODE=1 + panel → RemoteRunner (RPC ke node).
+ * MULTI_NODE=1 + node  → LocalRunner (node yang menjalankan engine).
+ * Require RemoteRunner sengaja malas supaya urutan muat modul tidak berubah.
+ */
+function runnerAwal() {
+  if (!multiNode.aktif) return new LocalRunner();
+  if (!multiNode.panel) return new LocalRunner();
+  const { RemoteRunner } = require('./nodeHub/remoteRunner');
+  return new RemoteRunner();
+}
+
+let runner = runnerAwal();
 
 function pakai(r) {
   runner = r;

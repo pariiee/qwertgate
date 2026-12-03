@@ -80,16 +80,32 @@ async function main() {
     console.log(`   dilewati: DB tidak terjangkau (${e.code || e.message})`);
   }
 
-  console.log('4) MULTI_NODE=1 harus gagal keras (proses terpisah)');
+  console.log('4) peran menentukan store (proses terpisah)');
   // Modul store sudah ter-cache di proses ini, jadi uji lewat proses anak.
   const { spawnSync } = require('child_process');
-  const anak = spawnSync(process.execPath, ['-e', "require('./engine/store').db.bot.list()"], {
-    cwd: path.join(__dirname, '..'),
-    env: { ...process.env, MULTI_NODE: '1' },
+  const akar = path.join(__dirname, '..');
+  // Proses anak wajib keluar sendiri: pool MySQL membuat event loop hidup,
+  // dan spawnSync akan menggantung tanpa process.exit.
+  const kode = "const d=require('./engine/store').db.bot.list();"
+    + "Promise.resolve(d).then(r=>{console.log('baris='+(r&&r.length));process.exit(0)})"
+    + ".catch(e=>{console.error(e.message);process.exit(1)})";
+
+  const anakNode = spawnSync(process.execPath, ['-e', kode], {
+    cwd: akar,
+    env: { ...process.env, MULTI_NODE: '1', PERAN: 'node', NODE_ID: 'uji-node', NODE_TOKEN: 'x'.repeat(24) },
     encoding: 'utf8',
+    timeout: 30000,
   });
-  cek('MULTI_NODE=1 keluar non-zero', anak.status !== 0);
-  cek('pesan NodeHub jelas', /NodeHub/.test(`${anak.stderr}${anak.stdout}`));
+  cek('MULTI_NODE=1 PERAN=node keluar non-zero', anakNode.status !== 0);
+  cek('pesan menyebut RemoteStore', /RemoteStore/.test(`${anakNode.stderr}${anakNode.stdout}`));
+
+  const anakPanel = spawnSync(process.execPath, ['-e', kode], {
+    cwd: akar,
+    env: { ...process.env, MULTI_NODE: '1', PERAN: 'panel', NODE_TOKEN: 'x'.repeat(24) },
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  cek('MULTI_NODE=1 PERAN=panel tetap bisa baca DB', anakPanel.status === 0, `${anakPanel.stderr}`.slice(0, 200));
 
   console.log(gagal === 0 ? '\n✓ SEMUA CEK LOLOS' : `\n✗ ${gagal} cek gagal`);
   process.exit(gagal === 0 ? 0 : 1);

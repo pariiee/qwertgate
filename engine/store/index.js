@@ -4,8 +4,9 @@
  * engine/store/index.js — pintu tunggal akses data untuk engine dan plugin.
  *
  * MULTI_NODE=0  → LocalStore (SQL lokal, perilaku sama seperti sebelum refactor).
- * MULTI_NODE=1  → RemoteStore, belum ada (Tahap 1). Sengaja gagal keras di sini
- *                 supaya tidak ada yang jalan setengah jadi.
+ * MULTI_NODE=1 + peran panel → LocalStore (panel pemilik DB).
+ * MULTI_NODE=1 + peran node  → RemoteStore, belum ada (Tahap 1b). Sengaja gagal
+ *                 keras di sini supaya node tidak diam-diam membuka DB sendiri.
  *
  * Pemakaian:
  *   const { db } = require('../store');
@@ -20,9 +21,10 @@ let impl = null;
 
 function muat() {
   if (impl) return impl;
-  if (multiNode.aktif) {
-    multiNode.pastikanSiap();
-    return null;
+  if (multiNode.aktif && !multiNode.panel) {
+    const e = new Error('RemoteStore belum dipasang (Tahap 1b) — node tidak membuka DB langsung');
+    e.status = 501;
+    throw e;
   }
   impl = require('./local');
   return impl;
