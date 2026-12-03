@@ -610,6 +610,31 @@ async function transferMoney(botId, pengirim, penerima, nominal, potong = nomina
   }
 }
 
+// ── limit transfer harian ───────────────────────────────────────────────────
+const TRANSFER_LIMIT_HARIAN = 15; // maksimal transfer per pengirim per hari (WIB)
+
+/** Tanggal WIB hari ini (YYYY-MM-DD). DB server jalan di UTC, jadi digeser +7 jam. */
+function hariWIB() {
+  return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** Jumlah transfer yang sudah dilakukan pengirim hari ini. */
+async function hitungTransferHari(botId, jid) {
+  const [rows] = await pool.execute(
+    'SELECT COUNT(*) AS n FROM rpg_transfers WHERE bot_id = ? AND from_jid = ? AND hari = ?',
+    [botId, jid, hariWIB()]
+  );
+  return Number(rows[0] && rows[0].n) || 0;
+}
+
+/** Catat transfer sukses: audit trail + dasar hitung limit harian. */
+async function catatTransfer(botId, dari, ke, nominal, diterima, pajak) {
+  await pool.execute(
+    'INSERT INTO rpg_transfers (bot_id, from_jid, to_jid, nominal, diterima, pajak, hari) VALUES (?,?,?,?,?,?,?)',
+    [botId, dari, ke, nominal, diterima, pajak, hariWIB()]
+  );
+}
+
 /** Ambil row RPG member — TANPA auto-create. Return undefined kalau belum ada. */
 async function findMember(botId, jid) {
   const [rows] = await pool.execute(
@@ -2671,6 +2696,17 @@ module.exports = async function funRpgHandler(ctx) {
       if (!targetRow) targetRow = await getOrCreateMember(botId, target, resolveMentionNum(target));
       if (!targetRow) { await reply('❌ Target tidak valid.'); return true; }
 
+      const sudah = await hitungTransferHari(botId, sender);
+      if (sudah >= TRANSFER_LIMIT_HARIAN) {
+        await reply(
+          '\u274C *Limit transfer harian habis!*\n\n' +
+          'Maksimal *' + TRANSFER_LIMIT_HARIAN + '\u00D7* transfer per hari.\n' +
+          'Sudah dipakai: *' + sudah + '/' + TRANSFER_LIMIT_HARIAN + '*\n\n' +
+          'Coba lagi besok ya.'
+        );
+        return true;
+      }
+
       // Potong tax 2%
       const tax      = Math.floor(nominal * 0.02);
       const diterima = nominal - tax;
@@ -2692,6 +2728,12 @@ module.exports = async function funRpgHandler(ctx) {
         return true;
       }
 
+      try {
+        await catatTransfer(botId, sender, target, nominal, diterima, tax);
+      } catch (e) {
+        console.error('[transfer] gagal catat riwayat:', e.message);
+      }
+
       await client.message.send(jid,
         `💸 *TRANSFER BERHASIL*\n\n` +
         `Dari  : @${resolveMentionNum(sender)}\n` +
@@ -2699,7 +2741,8 @@ module.exports = async function funRpgHandler(ctx) {
         `Jumlah: *${formatNum(nominal)}*\n` +
         `Pajak : *${formatNum(tax)}* (2%)\n` +
         `Diterima: *${formatNum(diterima)}*\n\n` +
-        `Sisa Money kamu: *${formatNum(res.dariBaru)}*`,
+        `Sisa Money kamu: *${formatNum(res.dariBaru)}*\n` +
+        `Limit transfer hari ini: *${sudah + 1}/${TRANSFER_LIMIT_HARIAN}*`,
         { mentions: [sender, target] }
       );
       return true;
@@ -3392,6 +3435,7 @@ module.exports._uji = {
   gearDipakai, gearLevel, gearDur, gearAktif, pasangGear, kurangiDur, bacaAtm, formatNum,
   bacaJson, bacaItem, KEY_ITEM, KEY_GEAR,
   bacaBahan, bacaSkill, sisaPenjara, sisaCdJson, pilihBobot, biayaSkill, emojiItem,
+  hitungTransferHari, catatTransfer, TRANSFER_LIMIT_HARIAN,
   KEY_BAHAN, KEY_SKILL, KEY_JAIL, KEY_CD, RESEP, KEJAHATAN, SPOT_BAHAN,
   SKILL_MAKS, SKILL_NAMA, CMD_RISIKO,
   ENERGI_MAKS, ENERGI_REGEN_MENIT, DUR_MAKS, STORE_ITEMS,
