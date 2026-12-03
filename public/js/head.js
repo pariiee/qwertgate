@@ -172,7 +172,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!u.is_superadmin) {
           document.documentElement.classList.add('is-staff');
           if (document.body) document.body.classList.add('is-staff');
-          var superOnly = ['/kountole/users', '/kountole/orders', '/kountole/saldo', '/kountole/harga'];
+          // Satu sumber: config/menuRole.js -> GET /js/menu-role.js
+          var superOnly = window.MENU_SUPER_ONLY || ['/kountole/users', '/kountole/orders', '/kountole/saldo', '/kountole/harga'];
           superOnly.forEach(function (href) {
             document.querySelectorAll('a[href="' + href + '"]').forEach(function (el) { el.remove(); });
           });

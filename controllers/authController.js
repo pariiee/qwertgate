@@ -63,6 +63,31 @@ async function requireAuth(req, res, next) {
   next();
 }
 
+
+// ─── Helper: sesi untuk NAVIGASI halaman (bukan API) ────────────────────────
+// Mengembalikan { id, username, role } atau null. Aturannya sama dengan
+// requireAuth (token_version harus cocok, akun harus aktif), tapi hasilnya
+// dipakai server.js untuk redirect, bukan JSON 401.
+async function sesiHalaman(req) {
+  try {
+    const token = req.cookies?.token;
+    if (!token) return null;
+
+    const decoded = jwt.verify(token, JWT_SECRET);
+
+    const [rows] = await pool.execute(
+      'SELECT id, username, role, is_active, token_version FROM users WHERE id = ?',
+      [decoded.id]
+    );
+    const u = rows[0];
+    if (!u || !u.is_active) return null;
+    if (Number(u.token_version || 0) !== Number(decoded.tv || 0)) return null;
+
+    return { id: u.id, username: u.username, role: u.role };
+  } catch {
+    return null;
+  }
+}
 // ─── Middleware: izin admin tertinggi (role internal `kawula`) ──────────────
 // Satu tempat untuk cek izin admin. Kalau nama role berubah, cukup ubah
 // ADMIN_ROLE di config/plan.js — jangan sebar string 'kawula' di file lain.
@@ -1136,5 +1161,5 @@ module.exports = {
   forgotPassword, resetPassword,
   googleRedirect, googleCallback,
   listUsers, updateUser, deleteUser,
-  requireAuth, requireKing, requireSuperAdmin,
+  requireAuth, requireKing, requireSuperAdmin, sesiHalaman,
 };

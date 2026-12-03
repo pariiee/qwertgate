@@ -71,6 +71,7 @@ const PORT = parseInt(process.env.PORT || '3000', 10);
 
 const { ENGINE_BOT_ID, mine, isMine } = require('./config/engineScope');
 const { ADMIN_ROLE, SUBADMIN_ROLE } = require('./config/roles');
+const { SUPER_ONLY } = require('./config/menuRole');
 const { resolveBotId, pastikanSlug } = require('./config/botSlug');
 
 app.use(helmet({
@@ -200,6 +201,53 @@ app.use('/js', async (req, res, next) => {
     }
   }
   next();
+});
+
+// ─── Guard: file public/*.html ber-@include tidak boleh disajikan mentah ─────
+// express.static didaftarkan SEBELUM halaman(), jadi tanpa guard ini
+// /admin.html tersaji apa adanya: komentar <!-- @include head.html --> tidak
+// diproses → halaman tanpa CSS/navbar. File-nya tetap dipakai 7 route
+// /kountole/*; yang ditutup hanya pintu masuk mentahnya.
+const BERINCLUDE = fs
+  .readdirSync(PUBLIC_HTML)
+  .filter((f) => f.endsWith('.html') && fs.readFileSync(path.join(PUBLIC_HTML, f), 'utf8').includes('@include'));
+
+// Alamat file -> route bersih yang merender include-nya. File yang butuh :id
+// atau cuma template sengaja tidak dipetakan: 404 lebih jujur dari halaman rusak.
+const ALIH_HALAMAN = {
+  'index.html': '/',
+  'admin.html': '/kountole',
+  'dashboard.html': '/dashboard',
+  'command.html': '/command',
+  'billing.html': '/billing',
+  'kuota.html': '/kuota',
+  'saldo.html': '/saldo',
+  'log.html': '/log',
+  'panduan.html': '/panduan',
+  'profil.html': '/profil',
+  'pricing.html': '/pricing',
+  'privacy.html': '/privacy',
+  'terms.html': '/terms',
+  'login.html': '/login',
+  'register-pending.html': '/register/pending',
+  'register-verify.html': '/register/verify',
+  'register-success.html': '/register/success',
+};
+
+if (BERINCLUDE.length) {
+  app.get(BERINCLUDE.map((f) => '/' + f), (req, res) => {
+    const berkas = decodeURIComponent(req.path).replace(/^\//, '');
+    const tujuan = ALIH_HALAMAN[berkas];
+    if (tujuan) return res.redirect(301, tujuan);
+    return res.status(404).type('txt').send('Not found');
+  });
+}
+
+// Daftar menu/izin hanya boleh punya SATU sumber (config/menuRole.js). File ini
+// disajikan ke browser supaya head.js tidak menyalin daftar superOnly.
+app.get('/js/menu-role.js', (_, res) => {
+  res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.type('application/javascript').send('window.MENU_SUPER_ONLY = ' + JSON.stringify(SUPER_ONLY) + ';\n');
 });
 
 app.use(compression());
@@ -405,6 +453,18 @@ const halaman = (nama, kode = 200) => (_, res) => {
     res.status(500).type('html').send('<h1>500</h1>');
   }
 };
+
+// Varian halaman() untuk area yang butuh sesi. Navigasi tidak dibalas JSON 401:
+// user yang belum login dibuang ke /login, staff yang membuka halaman khusus
+// super admin diarahkan ke /kountole/bots. Peran dibaca dari DB (auth.sesiHalaman),
+// bukan dari klaim di token — sama seperti requireKing.
+const halamanPrivat = (nama) => async (req, res) => {
+  const u = await auth.sesiHalaman(req);
+  if (!u) return res.redirect(302, '/login?next=' + encodeURIComponent(req.originalUrl));
+  if (![ADMIN_ROLE, SUBADMIN_ROLE].includes(u.role)) return res.redirect(302, '/dashboard');
+  if (SUPER_ONLY.includes(req.path) && u.role !== ADMIN_ROLE) return res.redirect(302, '/kountole/bots');
+  return halaman(nama)(req, res);
+};
 app.get('/dashboard', halaman('dashboard.html'));
 app.get('/bot/:id',   halaman('bot-detail.html'));
 app.get('/ruang/:id',  halaman('grup.html'));
@@ -429,7 +489,7 @@ app.get([
   '/kountole/harga',
   '/kountole/sistem',
   '/kountole/logs'
-], halaman('admin.html'));
+], halamanPrivat('admin.html'));
 app.get('/login',           halaman('login.html'));
 app.get('/register',        halaman('login.html'));
 app.get('/register/pending', halaman('register-pending.html'));

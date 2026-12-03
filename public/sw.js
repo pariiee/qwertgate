@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'qwertygate-pwa-v169';
+const CACHE_NAME = 'qwertygate-pwa-v170';
 const PRECACHE_ASSETS = [
   '/offline.html',
   '/assets/offline.js',
