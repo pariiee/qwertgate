@@ -18,18 +18,19 @@ const redisBus = require('../config/redisBus');
 const os = require('os');
 
 function cekKapasitasServer() {
-  const freeMemMb = os.freemem() / (1024 * 1024);
-  const totalMemMb = os.totalmem() / (1024 * 1024);
+  // Sisa slot dihitung dari RAM yang benar-benar terpakai per bot (lihat
+  // engine/kapasitas.js), bukan angka tetap 120 MB.
+  const k = require('../engine/kapasitas').hitung();
   const running = (typeof activeBots !== 'undefined' && activeBots) ? activeBots.size : 0;
   const maxConfig = parseInt(process.env.MAX_RUNNING_BOTS, 10);
-  const maxBots = Number.isInteger(maxConfig) && maxConfig > 0
-    ? maxConfig
-    : Math.max(1, Math.floor((totalMemMb - 300) / 120));
+  const maxBots = Number.isInteger(maxConfig) && maxConfig > 0 ? maxConfig : Math.max(1, k.maxSlot);
 
   return {
-    cukup: freeMemMb > 200 && running < maxBots,
-    freeMemMb: Math.round(freeMemMb),
-    totalMemMb: Math.round(totalMemMb),
+    cukup: k.sisaSlot > 0 && running < maxBots,
+    freeMemMb: Math.round(k.memTersediaMb),
+    totalMemMb: Math.round(k.memTotalMb),
+    perBotMb: k.perBotMb,
+    sisaSlot: k.sisaSlot,
     running,
     maxBots,
   };

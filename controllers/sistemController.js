@@ -141,13 +141,12 @@ async function status(req, res) {
     versi = require('../package.json').version || null;
   } catch { /* package.json tanpa version — bukan alasan gagal */ }
 
-  const totalMemMb = os.totalmem() / (1024 * 1024);
-  const freeMemMb = os.freemem() / (1024 * 1024);
+  // Angka slot dari engine/kapasitas: diukur dari RSS + jumlah sesi nyata,
+  // bukan tebakan 120 MB/bot. MAX_RUNNING_BOTS tetap bisa menimpa.
+  const k = require('../engine/kapasitas').hitung();
   const maxConfig = parseInt(process.env.MAX_RUNNING_BOTS, 10);
-  const maxBots = Number.isInteger(maxConfig) && maxConfig > 0
-    ? maxConfig
-    : Math.max(1, Math.floor((totalMemMb - 300) / 120));
-  const sisaSlotBot = Math.max(0, Math.floor((freeMemMb - 200) / 120));
+  const maxBots = Number.isInteger(maxConfig) && maxConfig > 0 ? maxConfig : Math.max(1, k.maxSlot);
+  const sisaSlotBot = Math.max(0, Math.min(k.sisaSlot, maxBots - k.sesi));
 
   return res.json({
     ok: true,
@@ -157,8 +156,15 @@ async function status(req, res) {
     kapasitas: {
       maxBots,
       sisaSlotBot,
-      estimasiPerBotMb: 120,
-      bufferOsMb: 300,
+      estimasiPerBotMb: k.perBotMb,
+      bufferOsMb: k.cadanganMb,
+      perBotMb: k.perBotMb,
+      sesiAktif: k.sesi,
+      rssMb: k.rssMb,
+      memTersediaMb: k.memTersediaMb,
+      maxSlot: k.maxSlot,
+      jumlahSampel: k.jumlahSampel,
+      diukurPada: k.diperbarui,
     },
     waktuServer: new Date().toISOString(),
   });

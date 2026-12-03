@@ -608,6 +608,10 @@ const heartbeat = setInterval(() => {
 
 wss.on('close', () => clearInterval(heartbeat));
 
+// Sampler kapasitas: tiap 5 menit catat RSS + jumlah sesi aktif, dipakai
+// hitung biaya RAM per bot dan sisa slot (engine/kapasitas.js).
+require('./engine/kapasitas').mulai();
+
 const redisBus = require('./config/redisBus');
 const INSTANCE_ID = Math.random().toString(36).slice(2);
 
