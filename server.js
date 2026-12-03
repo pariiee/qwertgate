@@ -70,7 +70,7 @@ const wss    = new WebSocket.Server({ server });
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
 const { ENGINE_BOT_ID, mine, isMine } = require('./config/engineScope');
-const { ADMIN_ROLE } = require('./config/roles');
+const { ADMIN_ROLE, SUBADMIN_ROLE } = require('./config/roles');
 const { resolveBotId, pastikanSlug } = require('./config/botSlug');
 
 app.use(helmet({
@@ -381,6 +381,7 @@ app.post('/api/admin/wallet/users/:userId/adjust',    moneyLimiter, auth.require
 app.get('/api/admin/wallet/konsistensi',              auth.requireAuth, auth.requireSuperAdmin, wallet.adminKonsistensi);
 app.get('/api/admin/wallet/pendapatan',               auth.requireAuth, auth.requireSuperAdmin, wallet.adminPendapatan);
 
+app.get('/api/sistem/kapasitas',  auth.requireAuth, auth.requireKing, sistem.kapasitasSnap);
 app.get('/api/admin/sistem',      auth.requireAuth, auth.requireKing, sistem.status);
 app.get('/api/admin/audit',       auth.requireAuth, auth.requireKing, sistem.audit);
 app.get('/api/admin/system-logs', auth.requireAuth, auth.requireKing, sistem.getSystemLogs);
@@ -453,6 +454,8 @@ app.use((err, req, res, _next) => {
 
 const botSubscribers = new Map();
 const userSubscribers = new Map();
+// Klien admin yang login — penerima event kapasitas (RAM/CPU/slot).
+const adminSubscribers = new Set();
 
 wss.on('connection', (ws, req) => {
   let subscribedBotId = null;
@@ -495,6 +498,14 @@ wss.on('connection', (ws, req) => {
           return;
         }
         subscribedUserId = decoded.id;
+        // Event kapasitas hanya untuk admin. Role dibaca dari DB, bukan dari
+        // token — role di token bisa basi setelah diubah.
+        try {
+          const { pool } = require('./config/database');
+          const [uRows] = await pool.execute('SELECT role, is_active FROM users WHERE id = ?', [decoded.id]);
+          const u = uRows[0];
+          if (u && u.is_active && [ADMIN_ROLE, SUBADMIN_ROLE].includes(u.role)) adminSubscribers.add(ws);
+        } catch { /* bukan admin — cukup diabaikan */ }
         if (!userSubscribers.has(subscribedUserId)) {
           userSubscribers.set(subscribedUserId, new Set());
         }
@@ -585,6 +596,7 @@ wss.on('connection', (ws, req) => {
         redisBus.unsubscribeBot(subscribedBotId);
       }
     }
+    adminSubscribers.delete(ws);
     if (subscribedUserId && userSubscribers.has(subscribedUserId)) {
       const set = userSubscribers.get(subscribedUserId);
       set.delete(ws);
@@ -608,9 +620,10 @@ const heartbeat = setInterval(() => {
 
 wss.on('close', () => clearInterval(heartbeat));
 
-// Sampler kapasitas: tiap 5 menit catat RSS + jumlah sesi aktif, dipakai
-// hitung biaya RAM per bot dan sisa slot (engine/kapasitas.js).
-require('./engine/kapasitas').mulai();
+// Kapasitas realtime: engine/kapasitas.js sampling tiap 2 detik (RAM host +
+// cgroup, p95 event loop, load per core). Satu instance untuk seluruh proses
+// supaya pesan()/selesai() di gate bikin bot benar-benar atomik.
+const kapasitas = require('./engine/kapasitasRuntime');
 
 const redisBus = require('./config/redisBus');
 const INSTANCE_ID = Math.random().toString(36).slice(2);
@@ -634,6 +647,19 @@ const broadcastFn = (data) => {
   broadcastLokal(data);
   redisBus.publishEvent({ ...data, _sender: INSTANCE_ID });
 };
+
+// Event kapasitas HANYA ke klien admin — daftar adminSubscribers diisi saat
+// subscribe_user dengan role admin (dibaca dari DB).
+const broadcastKapasitas = (s) => {
+  if (adminSubscribers.size === 0) return;
+  const payload = JSON.stringify({ type: 'kapasitas', ...s });
+  adminSubscribers.forEach((ws) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(payload);
+  });
+};
+
+kapasitas.on('update', broadcastKapasitas);
+kapasitas.start();
 
 redisBus.onEvent((data) => {
   if (data._sender === INSTANCE_ID) return;
@@ -671,21 +697,33 @@ async function autoStartBots() {
          AND (stop_reason IS NULL OR stop_reason <> 'expired')${sc}`, sp
     );
     if (rows.length === 0) return;
-    console.log(`[Boot] Auto-starting ${rows.length} bot(s)...`);
-    for (const botData of rows) {
-      try {
-        if (botData.platform === 'telegram') {
-          await startTelegramBot(botData);
-        } else if (botData.platform === 'discord') {
-          await startDiscordBot(botData);
-        } else {
-          await startWhatsAppBot(botData, botData.id === 4);
+    console.log(`[Boot] Auto-starting ${rows.length} bot(s) — maksimal 3 sekaligus...`);
+
+    // Nyalakan bertahap (maks 3 bersamaan) supaya lonjakan RAM tidak menumpuk.
+    // Bot yang memang sebelumnya jalan TIDAK ditolak gate: ini pemulihan boot,
+    // bukan permintaan user baru. Slotnya tetap dicatat lewat kejadian().
+    const antre = rows.slice();
+    const pekerja = async () => {
+      while (antre.length) {
+        const botData = antre.shift();
+        if (!botData) break;
+        try {
+          if (botData.platform === 'telegram') {
+            await startTelegramBot(botData);
+          } else if (botData.platform === 'discord') {
+            await startDiscordBot(botData);
+          } else {
+            await startWhatsAppBot(botData, botData.id === 4);
+          }
+          console.log(`[Boot] Bot "${botData.bot_name}" (${botData.platform}) started`);
+        } catch (e) {
+          console.error(`[Boot] Failed to start bot "${botData.bot_name}": ${e.message}`);
+        } finally {
+          kapasitas.kejadian();
         }
-        console.log(`[Boot] Bot "${botData.bot_name}" (${botData.platform}) started`);
-      } catch (e) {
-        console.error(`[Boot] Failed to start bot "${botData.bot_name}": ${e.message}`);
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, rows.length) }, pekerja));
   } catch (e) {
     console.error('[Boot] Auto-start error:', e.message);
   }

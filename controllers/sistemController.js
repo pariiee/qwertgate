@@ -141,12 +141,14 @@ async function status(req, res) {
     versi = require('../package.json').version || null;
   } catch { /* package.json tanpa version — bukan alasan gagal */ }
 
-  // Angka slot dari engine/kapasitas: diukur dari RSS + jumlah sesi nyata,
-  // bukan tebakan 120 MB/bot. MAX_RUNNING_BOTS tetap bisa menimpa.
-  const k = require('../engine/kapasitas').hitung();
+  // Angka kapasitas realtime: engine/kapasitasRuntime (sampling 2 detik).
+  const kap = require('../engine/kapasitasRuntime');
+  const k = kap.snap || kap.hitung(false) || {};
   const maxConfig = parseInt(process.env.MAX_RUNNING_BOTS, 10);
-  const maxBots = Number.isInteger(maxConfig) && maxConfig > 0 ? maxConfig : Math.max(1, k.maxSlot);
-  const sisaSlotBot = Math.max(0, Math.min(k.sisaSlot, maxBots - k.sesi));
+  const maxBots = Number.isInteger(maxConfig) && maxConfig > 0
+    ? maxConfig
+    : (Number(k.botAktif) || 0) + (Number(k.slot) || 0);
+  const sisaSlotBot = Math.max(0, Math.min(Number(k.slot) || 0, maxBots - (Number(k.botAktif) || 0)));
 
   return res.json({
     ok: true,
@@ -156,15 +158,18 @@ async function status(req, res) {
     kapasitas: {
       maxBots,
       sisaSlotBot,
-      estimasiPerBotMb: k.perBotMb,
-      bufferOsMb: k.cadanganMb,
-      perBotMb: k.perBotMb,
-      sesiAktif: k.sesi,
-      rssMb: k.rssMb,
-      memTersediaMb: k.memTersediaMb,
-      maxSlot: k.maxSlot,
-      jumlahSampel: k.jumlahSampel,
-      diukurPada: k.diperbarui,
+      estimasiPerBotMb: k.perBotMB || null,
+      bufferOsMb: k.cadanganMB || null,
+      perBotMb: k.perBotMB || null,
+      pembatas: k.pembatas || null,
+      sehat: k.sehat || null,
+      sesiAktif: k.botAktif || 0,
+      sedangStart: k.sedangStart || 0,
+      tersediaMB: k.tersediaMB || null,
+      loopP95Ms: k.loopP95Ms ?? null,
+      loadPerCore: k.loadPerCore ?? null,
+      maxSlot: k.slot || 0,
+      waktu: k.waktu || null,
     },
     waktuServer: new Date().toISOString(),
   });
@@ -420,4 +425,15 @@ async function publicHealth(req, res) {
   }
 }
 
-module.exports = { status, audit, pendapatan, broadcast, catatAudit, catatLogSistem, getSystemLogs, publicHealth };
+/**
+ * GET /api/sistem/kapasitas — snapshot kapasitas terkini (admin).
+ * Sinkron dan murah: cuma membaca angka terakhir, tidak menyentuh disk/DB.
+ */
+function kapasitasSnap(req, res) {
+  const kap = require('../engine/kapasitasRuntime');
+  const s = kap.snap || kap.hitung(false);
+  if (!s) return sendError(res, 503, 'Kapasitas belum siap, coba lagi sebentar lagi');
+  return res.json(s);
+}
+
+module.exports = { status, kapasitasSnap, audit, pendapatan, broadcast, catatAudit, catatLogSistem, getSystemLogs, publicHealth };

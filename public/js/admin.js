@@ -724,14 +724,41 @@
   };
 
   /** Satu kotak angka: label, nilai besar, keterangan kecil, plus bar progres opsional. */
-  const kotak = (label, nilai, sub = '', progress = null) =>
-    `<div class="sys-item" style="padding:12px 14px;background:var(--subtle);border:1px solid var(--edge);border-radius:14px;min-width:0;overflow:hidden;">` +
+  const kotak = (label, nilai, sub = '', progress = null, id = '') =>
+    `<div${id ? ` id="${id}"` : ''} class="sys-item" style="padding:12px 14px;background:var(--subtle);border:1px solid var(--edge);border-radius:14px;min-width:0;overflow:hidden;">` +
     `<div class="lbl" style="font-size:11px;font-weight:700;color:var(--mute);letter-spacing:0.5px;text-transform:uppercase;margin-bottom:6px;">${esc(label)}</div>` +
     `<div class="val" style="font-size:16px;font-weight:700;color:var(--ink);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(nilai)}</div>` +
     (progress !== null
       ? `<div style="width:100%;height:4px;background:rgba(255,255,255,0.08);border-radius:99px;margin-top:8px;overflow:hidden;"><div style="width:${Math.min(100, Math.max(0, progress))}%;height:100%;background:${progress > 85 ? '#ef4444' : '#6366f1'};border-radius:99px;"></div></div>`
       : '') +
     (sub ? `<div class="sub" style="font-size:11px;color:var(--mute);margin-top:6px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sub)}</div>` : '') + `</div>`;
+
+  /**
+   * Tile "Kapasitas Server" — dipanggil saat pane dibuka (GET sekali) dan tiap
+   * event WebSocket 'kapasitas'. Tanpa polling: server cuma kirim saat berubah
+   * atau tiap 10 detik (heartbeat).
+   */
+  function renderKapasitas(k) {
+    const tile = document.getElementById('kap-tile');
+    if (!tile || !k || typeof k.slot !== 'number') return;
+    const warna = k.sehat === 'penuh' ? '#ef4444' : k.sehat === 'waspada' ? '#f59e0b' : '#10b981';
+    const val = tile.querySelector('.val');
+    const sub = tile.querySelector('.sub');
+    if (val) { val.textContent = `sisa ~${k.slot} slot`; val.style.color = warna; }
+    if (sub) sub.textContent = `${k.perBotMB} MB/bot · pembatas: ${k.pembatas}`;
+    tile.style.borderColor = warna + '55';
+    tile.dataset.sehat = k.sehat;
+    tile.title = `pembatas: ${k.pembatas} · RAM tersedia ${Math.round(k.tersediaMB)} MB · ` +
+      `loop p95 ${k.loopP95Ms} ms · load ${k.loadPerCore} · bot aktif ${k.botAktif}` +
+      (k.envMaks ? ` · batas env ${k.envMaks}` : '');
+  }
+
+  async function muatKapasitas() {
+    try {
+      const k = await api('/api/sistem/kapasitas');
+      renderKapasitas(k);
+    } catch { /* pane kapasitas opsional — jangan gagalkan seluruh halaman */ }
+  }
 
   async function muatSistem() {
     const el = document.getElementById('sys-sehat');
@@ -752,12 +779,9 @@
       badge.style.borderColor = h.ok ? 'rgba(16,185,129,.25)' : 'rgba(239,68,68,.25)';
     }
 
-    const maxB  = d.kapasitas?.maxBots || '—';
-    const sisaB = d.kapasitas?.sisaSlotBot ?? '—';
-    const perB  = d.kapasitas?.perBotMb ? `${d.kapasitas.perBotMb} MB/bot` : '';
     el.innerHTML =
       kotak('Status', h.ok ? '✓ Sehat' : '⚠ Bermasalah', h.db ? 'DB tersambung' : 'DB TIDAK tersambung') +
-      kotak('Kapasitas Server', `~${maxB} Bot`, `sisa ~${sisaB} slot${perB ? ' · ' + perB : ''}`) +
+      kotak('Kapasitas Server', '—', 'memuat…', null, 'kap-tile') +
       kotak('Bot online', String(h.bots_online ?? 0), `dari ${h.bots_harus_jalan ?? 0} slot user`) +
       kotak('Waktu server', jamServer, tglServer);
 
@@ -777,6 +801,7 @@
       kotak('CPU', `${r.cpu?.inti ?? 0} inti`, (r.cpu?.load || []).map((n) => Number(n).toFixed(2)).join(' / ')) +
       kotak('Uptime proses', jam(r.uptimeProses), `sistem: ${jam(r.uptimeSistem)}`);
     document.getElementById('sys-load-catatan').textContent = r.cpu?.loadCatatan || 'Beban CPU & proses termonitor secara real-time.';
+    muatKapasitas();
   }
 
   async function muatAudit() {
@@ -1172,6 +1197,7 @@
     ws.onmessage = (e) => {
       try {
         const d = JSON.parse(e.data);
+        if (d.type === 'kapasitas') { renderKapasitas(d); return; }
         if (d.type === 'status' || d.type === 'order' || d.type === 'balance') {
           const activePane = document.querySelector('section[id^="pane-"][style*="display: block"]');
           if (activePane) {

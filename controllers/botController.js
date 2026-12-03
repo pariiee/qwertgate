@@ -17,24 +17,7 @@ const redisBus = require('../config/redisBus');
 
 const os = require('os');
 
-function cekKapasitasServer() {
-  // Sisa slot dihitung dari RAM yang benar-benar terpakai per bot (lihat
-  // engine/kapasitas.js), bukan angka tetap 120 MB.
-  const k = require('../engine/kapasitas').hitung();
-  const running = (typeof activeBots !== 'undefined' && activeBots) ? activeBots.size : 0;
-  const maxConfig = parseInt(process.env.MAX_RUNNING_BOTS, 10);
-  const maxBots = Number.isInteger(maxConfig) && maxConfig > 0 ? maxConfig : Math.max(1, k.maxSlot);
 
-  return {
-    cukup: k.sisaSlot > 0 && running < maxBots,
-    freeMemMb: Math.round(k.memTersediaMb),
-    totalMemMb: Math.round(k.memTotalMb),
-    perBotMb: k.perBotMb,
-    sisaSlot: k.sisaSlot,
-    running,
-    maxBots,
-  };
-}
 
 async function validasiTokenPlatform(platform, token, ignoreBotId = null) {
   if (!token || typeof token !== 'string') return { ok: true };
@@ -234,9 +217,9 @@ async function getBot(req, res) {
 
 async function createBot(req, res) {
   try {
-    const cap = cekKapasitasServer();
-    if (!cap.cukup && req.user.role !== ADMIN_ROLE) {
-      return sendError(res, 503, `Kapasitas server VPS sedang penuh (RAM sisa ${cap.freeMemMb}MB). Hubungi admin.`);
+    const snap = require('../engine/kapasitasRuntime').snap;
+    if (snap && snap.slot < 1) {
+      return sendError(res, 429, `Server penuh (pembatas: ${snap.pembatas}). Coba lagi nanti.`);
     }
 
     const [me] = await pool.execute(
@@ -447,15 +430,14 @@ async function deleteBot(req, res) {
 }
 
 async function startBot(req, res) {
+  // Gate kapasitas: pesan() sinkron, jadi dua request bersamaan tidak bisa
+  // lolos berdua. selesai() WAJIB di finally — kalau tidak, slot bocor.
+  const kapasitas = require('../engine/kapasitasRuntime');
+  if (!kapasitas.pesan()) {
+    const pembatas = (kapasitas.snap && kapasitas.snap.pembatas) || 'ram';
+    return res.status(429).json({ ok: false, error: `Server penuh (pembatas: ${pembatas}). Coba lagi nanti.` });
+  }
   try {
-    const cap = cekKapasitasServer();
-    if (!cap.cukup && req.user.role !== ADMIN_ROLE) {
-      if (cap.freeMemMb <= 200) {
-        return sendError(res, 503, `Kapasitas server sedang penuh (RAM sisa ${cap.freeMemMb}MB). Tunggu beberapa saat.`);
-      }
-      return sendError(res, 503, `Slot bot aktif di server sedang penuh (${cap.running}/${cap.maxBots} bot berjalan). Silakan coba beberapa saat lagi.`);
-    }
-
     const bot = await assertOwnership(req, res, req.params.id);
     if (!bot) return;
 
@@ -478,6 +460,8 @@ async function startBot(req, res) {
   } catch (err) {
     console.error('[Bot] startBot error:', err);
     return sendError(res, err.status || 500, pesanManusia(err));
+  } finally {
+    kapasitas.selesai();
   }
 }
 

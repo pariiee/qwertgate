@@ -53,6 +53,8 @@ async function start(botId, usePairingCode = false) {
     const { startWhatsAppBot } = require('../engine/whatsappEngine');
     await startWhatsAppBot(botData, usePairingCode === true);
   }
+  // Angka kapasitas langsung bereaksi, tidak menunggu sampling 2 detik.
+  try { require('../engine/kapasitasRuntime').kejadian(); } catch { /* opsional */ }
   return { ok: true, message: 'Bot dijalankan' };
 }
 
@@ -70,6 +72,7 @@ async function stop(botId) {
     const { stopWhatsAppBot } = require('../engine/whatsappEngine');
     await stopWhatsAppBot(botId);
   }
+  try { require('../engine/kapasitasRuntime').kejadian(); } catch { /* opsional */ }
   return { ok: true, message: 'Bot dihentikan' };
 }
 
@@ -89,6 +92,7 @@ async function restart(botId) {
     const { restartWhatsAppBot } = require('../engine/whatsappEngine');
     await restartWhatsAppBot(botId);
   }
+  try { require('../engine/kapasitasRuntime').kejadian(); } catch { /* opsional */ }
   return { ok: true, message: 'Bot direstart' };
 }
 
