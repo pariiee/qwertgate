@@ -18,6 +18,7 @@
 
 const data = new Map();
 const mulai = Date.now();
+const PENANDA_GRUP = Symbol.for('store.namespace');
 
 function catat(nama, ms, galat) {
   let x = data.get(nama);
@@ -31,6 +32,7 @@ function instrumen(obj, awalan = '') {
       const v = Reflect.get(target, kunci, penerima);
       if (typeof kunci !== 'string') return v;
       const nama = awalan + kunci;
+      if (v && v[PENANDA_GRUP]) return instrumen(v, nama + '.');
       if (typeof v === 'function') {
         return function (...args) {
           const t0 = process.hrtime.bigint();

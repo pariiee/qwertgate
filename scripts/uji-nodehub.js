@@ -10,7 +10,7 @@
  *   3. Token wajib: tanpa token / token salah → 401.
  *   4. Jalur selain POST /rpc → 404 / 405.
  *   5. ping & info menjawab dengan bentuk yang benar.
- *   6. Op bot yang belum dipasang → 501 (bukan diam-diam sukses).
+ *   6. Op bot tanpa baris bot dari panel → 400 (node tidak menebak data sendiri).
  *   7. Body bukan JSON → 400, body > 1 MB → 413.
  *   8. Panel MULTI_NODE=1 → RemoteRunner, dan panel memetakan node mati ke 503.
  *
@@ -136,12 +136,12 @@ async function utama() {
     cek('info ok', info.status === 200 && info.isi?.ok === true);
     cek('info.nodeId = uji-node', info.isi?.hasil?.nodeId === 'uji-node');
     cek('info.peran = node', info.isi?.hasil?.peran === 'node');
-    cek('info.siapBot = false (jujur)', info.isi?.hasil?.siapBot === false);
+    cek('info.siapBot = true (Tahap 1b)', info.isi?.hasil?.siapBot === true);
 
-    console.log('\n=== 6) op bot belum dipasang ===');
-    const opBot = await minta(port, { token: TOKEN, body: { v: 1, op: 'start', args: { bot: { id: 999999 } } } });
-    cek('start → 501', opBot.status === 501, 'dapat ' + opBot.status);
-    cek('pesan menyebut Tahap 1b', String(opBot.isi?.pesan || '').includes('Tahap 1b'), opBot.isi?.pesan);
+    console.log('\n=== 6) op bot tanpa data bot ===');
+    const opBot = await minta(port, { token: TOKEN, body: { v: 1, op: 'start', args: {} } });
+    cek('start tanpa data bot → 400', opBot.status === 400, 'dapat ' + opBot.status);
+    cek('pesan menyebut baris tabel bot', String(opBot.isi?.pesan || '').includes('baris tabel bot'), opBot.isi?.pesan);
 
     const opAsing = await minta(port, { token: TOKEN, body: { v: 1, op: 'drop-table', args: {} } });
     cek('op asing → 400', opAsing.status === 400, 'dapat ' + opAsing.status);

@@ -3,18 +3,16 @@
 /**
  * engine/nodeHub/node.js — sisi NODE: server RPC kecil untuk panel.
  *
- * Dipanggil dari node/main.js. Yang dilayani Tahap 1 baru `ping` dan `info`:
- * transport, token, dan bentuk jawaban. Op bot (start/stop/restart/status)
- * menunggu RemoteStore (Tahap 1b) — lebih jujur menjawab 501 daripada
- * pura-pura jalan lalu bot tidak hidup.
- *
- * Node TIDAK membuka koneksi DB di sini.
+ * Dipanggil dari node/main.js. Tahap 1a: `ping` dan `info`. Tahap 1b: op bot
+ * (start/stop/restart/status/stop-if-running) dijalankan di sini lewat
+ * pelaksana.js, dengan data bot yang dikirim panel — node tidak membuka DB.
  */
 
 const http = require('http');
 const os = require('os');
 const cfg = require('../../config/multiNode');
 const { cocokToken, opDikenal, bacaJson, balas, VERSI } = require('./protokol');
+const pelaksana = require('./pelaksana');
 
 const MULAI = Date.now();
 
@@ -38,7 +36,8 @@ function info() {
     node: process.version,
     // Ditampilkan supaya panel bisa memutuskan menaruh bot di sini atau tidak.
     beban: { rssMb: Math.round(process.memoryUsage().rss / 1048576), cpu: os.loadavg()[0] },
-    siapBot: false, // Tahap 1b: RemoteStore belum ada
+    siapBot: true, // Tahap 1b: store lewat panel, engine bisa hidup di node
+    store: 'remote',
   };
 }
 
@@ -50,13 +49,19 @@ async function layani(op, args) {
       return { ok: true, pong: true, nodeId: cfg.nodeId, ts: Date.now() };
     case 'info':
       return info();
-    case 'status': {
-      // Belum ada engine yang jalan di node; jujur balas tidak jalan.
-      return { running: false, identity: null };
-    }
+    case 'start':
+      return pelaksana.start(args);
+    case 'stop':
+      return pelaksana.stop(args);
+    case 'restart':
+      return pelaksana.restart(args);
+    case 'stop-if-running':
+      return pelaksana.stopIfRunning(args);
+    case 'status':
+      return pelaksana.status(args);
     default: {
-      const e = new Error('Op ' + op + ' belum dilayani node (Tahap 1b: RemoteStore)');
-      e.status = 501;
+      const e = new Error('Op ' + op + ' tidak dilayani node');
+      e.status = 400;
       throw e;
     }
   }
@@ -66,25 +71,25 @@ function buatServer() {
   return http.createServer(async (req, res) => {
     // Hanya /rpc; jalur lain ditolak supaya tidak jadi permukaan tambahan.
     const jalur = (req.url || '').split('?')[0];
-    if (jalur !== '/rpc') return balas(res, 404, { ok: false, pesan: 'Bukan jalur RPC' });
-    if (req.method !== 'POST') return balas(res, 405, { ok: false, pesan: 'Gunakan POST' });
+    if (jalur !== '/rpc') return balas(res, 404, { ok: false, status: 404, pesan: 'Bukan jalur RPC' });
+    if (req.method !== 'POST') return balas(res, 405, { ok: false, status: 405, pesan: 'Gunakan POST' });
 
     if (!cocokToken(tokenDari(req), cfg.token)) {
-      return balas(res, 401, { ok: false, pesan: 'Token node tidak sah' });
+      return balas(res, 401, { ok: false, status: 401, pesan: 'Token node tidak sah' });
     }
 
     let isi;
     try {
       isi = await bacaJson(req);
     } catch (e) {
-      return balas(res, e.status || 400, { ok: false, pesan: e.message });
+      return balas(res, e.status || 400, { ok: false, status: e.status || 400, pesan: e.message });
     }
 
     if (Number(isi.v) !== VERSI) {
-      return balas(res, 400, { ok: false, pesan: 'Versi protokol tidak cocok' });
+      return balas(res, 400, { ok: false, status: 400, pesan: 'Versi protokol tidak cocok' });
     }
     if (!opDikenal(isi.op)) {
-      return balas(res, 400, { ok: false, pesan: 'Op tidak dikenal' });
+      return balas(res, 400, { ok: false, status: 400, pesan: 'Op tidak dikenal' });
     }
 
     try {

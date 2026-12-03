@@ -98,9 +98,12 @@ function balas(res, status, obj) {
 function panggil(baseUrl, op, args = {}, opsi = {}) {
   const token = opsi.token;
   const timeoutMs = opsi.timeoutMs || TIMEOUT_MS;
+  // Panel juga lewat fungsi ini; sebutan menjaga pesan error tetap jujur.
+  const sebutan = opsi.label || 'Node';
   return new Promise((resolve, reject) => {
     let u;
-    try { u = new URL('/rpc', baseUrl); } catch {
+    // Panel dilayani di jalur lain (/internal/node-rpc); bawaannya tetap /rpc.
+    try { u = new URL(opsi.path || '/rpc', baseUrl); } catch {
       const e = new Error('Alamat node tidak sah');
       e.status = 500;
       return reject(e);
@@ -125,7 +128,7 @@ function panggil(baseUrl, op, args = {}, opsi = {}) {
         let isi = null;
         try { isi = JSON.parse(teks); } catch { /* ditangani di bawah */ }
         if (!isi || typeof isi !== 'object') {
-          const e = new Error('Jawaban node tidak terbaca');
+          const e = new Error(sebutan + ' menjawab dengan format tak dikenal');
           e.status = 502;
           return reject(e);
         }
@@ -137,7 +140,7 @@ function panggil(baseUrl, op, args = {}, opsi = {}) {
     });
 
     req.on('error', (err) => {
-      const e = new Error('Node tidak bisa dihubungi');
+      const e = new Error(sebutan + ' tidak bisa dihubungi');
       e.status = 503;
       e.sebab = err.code;
       reject(e);

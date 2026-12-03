@@ -36,12 +36,22 @@ async function ambilBot(botId) {
 }
 
 /**
+ * Baris bot untuk dipakai engine. Bawaannya dibaca dari DB panel (sekaligus
+ * cek kepemilikan). Kalau barisnya sudah dikirim panel — kasus node, yang tidak
+ * punya DB — pakai itu; otorisasi sudah dilakukan panel lewat engineScope.
+ */
+async function botUntuk(botId, botDataLuar) {
+  if (botDataLuar && typeof botDataLuar === 'object' && botDataLuar.id) return botDataLuar;
+  wajibMilikSaya(botId);
+  return ambilBot(botId);
+}
+
+/**
  * Nyalain bot. Nggak ada proses lain yang dipanggil — langsung ke engine.
  * Bot telegram tetap lewat engine telegram (dulu pun satu proses).
  */
-async function start(botId, usePairingCode = false) {
-  wajibMilikSaya(botId);
-  const botData = await ambilBot(botId);
+async function start(botId, usePairingCode = false, botDataLuar = null) {
+  const botData = await botUntuk(botId, botDataLuar);
 
   if (botData.platform === 'telegram') {
     const { startTelegramBot } = require('../engine/telegramEngine');
@@ -58,9 +68,8 @@ async function start(botId, usePairingCode = false) {
   return { ok: true, message: 'Bot dijalankan' };
 }
 
-async function stop(botId) {
-  wajibMilikSaya(botId);
-  const botData = await ambilBot(botId);
+async function stop(botId, botDataLuar = null) {
+  const botData = await botUntuk(botId, botDataLuar);
 
   if (botData.platform === 'telegram') {
     const { stopTelegramBot } = require('../engine/telegramEngine');
@@ -76,9 +85,8 @@ async function stop(botId) {
   return { ok: true, message: 'Bot dihentikan' };
 }
 
-async function restart(botId) {
-  wajibMilikSaya(botId);
-  const botData = await ambilBot(botId);
+async function restart(botId, botDataLuar = null) {
+  const botData = await botUntuk(botId, botDataLuar);
 
   if (botData.platform === 'telegram') {
     const { stopTelegramBot, startTelegramBot } = require('../engine/telegramEngine');
@@ -100,7 +108,14 @@ async function restart(botId) {
  * Matiin cuma kalau memang lagi jalan — dipakai deleteBot/clearSession.
  * Jangan lempar kalau bot nggak ada: pemanggilnya justru sedang menghapus.
  */
-async function stopIfRunning(botId) {
+async function stopIfRunning(botId, botDataLuar = null) {
+  // Node tidak membuka DB: status hidup dibaca dari runtime proses ini.
+  if (botDataLuar && typeof botDataLuar === 'object' && botDataLuar.id) {
+    const { activeBots } = require('../engine/runtime');
+    const hidup = activeBots.has(String(botId)) || activeBots.has(botId);
+    if (!hidup) return { ok: true, skipped: true };
+    return stop(botId, botDataLuar);
+  }
   const { pool } = require('./database');
   const [rows] = await pool.execute(
     'SELECT id, platform, is_running FROM bots WHERE id = ?', [botId]

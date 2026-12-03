@@ -92,12 +92,14 @@ async function main() {
 
   const anakNode = spawnSync(process.execPath, ['-e', kode], {
     cwd: akar,
-    env: { ...process.env, MULTI_NODE: '1', PERAN: 'node', NODE_ID: 'uji-node', NODE_TOKEN: 'x'.repeat(24) },
+    // HUB_URL diarahkan ke port mati: yang diuji "node memakai RPC, bukan DB",
+    // bukan apakah panel kebetulan hidup.
+    env: { ...process.env, MULTI_NODE: '1', PERAN: 'node', NODE_ID: 'uji-node', NODE_TOKEN: 'x'.repeat(24), HUB_URL: 'http://127.0.0.1:9' },
     encoding: 'utf8',
     timeout: 30000,
   });
   cek('MULTI_NODE=1 PERAN=node keluar non-zero', anakNode.status !== 0);
-  cek('pesan menyebut RemoteStore', /RemoteStore/.test(`${anakNode.stderr}${anakNode.stdout}`));
+  cek('pesan menyebut Panel (bukan DB lokal)', /Panel/.test(`${anakNode.stderr}${anakNode.stdout}`), `${anakNode.stderr}${anakNode.stdout}`.slice(-200));
 
   const anakPanel = spawnSync(process.execPath, ['-e', kode], {
     cwd: akar,

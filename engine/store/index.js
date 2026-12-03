@@ -5,8 +5,8 @@
  *
  * MULTI_NODE=0  → LocalStore (SQL lokal, perilaku sama seperti sebelum refactor).
  * MULTI_NODE=1 + peran panel → LocalStore (panel pemilik DB).
- * MULTI_NODE=1 + peran node  → RemoteStore, belum ada (Tahap 1b). Sengaja gagal
- *                 keras di sini supaya node tidak diam-diam membuka DB sendiri.
+ * MULTI_NODE=1 + peran node  → RemoteStore (RPC ke panel). Node tidak pernah
+ *                 membuka koneksi DB sendiri.
  *
  * Pemakaian:
  *   const { db } = require('../store');
@@ -22,9 +22,8 @@ let impl = null;
 function muat() {
   if (impl) return impl;
   if (multiNode.aktif && !multiNode.panel) {
-    const e = new Error('RemoteStore belum dipasang (Tahap 1b) — node tidak membuka DB langsung');
-    e.status = 501;
-    throw e;
+    impl = require('./remote');
+    return impl;
   }
   impl = require('./local');
   return impl;
@@ -42,7 +41,7 @@ const db = new Proxy({}, {
 
 const api = {
   db,
-  tipe: () => (multiNode.aktif ? 'remote' : 'local'),
+  tipe: () => (multiNode.aktif && !multiNode.panel ? 'remote' : 'local'),
 };
 
 // Metrik per operasi (Tahap 0e butir E): dibaca GET /api/sistem/store-profil.

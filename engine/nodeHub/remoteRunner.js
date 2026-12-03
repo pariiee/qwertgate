@@ -38,6 +38,23 @@ class RemoteRunner {
     return panggil(cfg.nodeUrl, op, args, { token: cfg.token });
   }
 
+  /**
+   * Node butuh baris bot lengkap (platform, token, path sesi) untuk stop dan
+   * cek status. Kalau pemanggil cuma memberi id, barisnya diambil dari DB panel
+   * — panel yang punya DB, jadi ini satu-satunya tempat yang bisa.
+   */
+  async _dataBot(bot) {
+    if (bot && typeof bot === 'object' && bot.platform) return bot;
+    const { db } = require('../store');
+    const row = await db.bot.get(idDari(bot));
+    if (!row) {
+      const e = new Error('Bot tidak ditemukan');
+      e.status = 404;
+      throw e;
+    }
+    return row;
+  }
+
   /** Bukti node hidup — dipakai UI untuk lencana status node. */
   async ping() {
     return this._kirim('ping', {});
@@ -52,7 +69,7 @@ class RemoteRunner {
   }
 
   async stop(bot) {
-    return this._kirim('stop', { botId: idDari(bot) });
+    return this._kirim('stop', { bot: await this._dataBot(bot), botId: idDari(bot) });
   }
 
   async restart(bot) {
@@ -60,7 +77,7 @@ class RemoteRunner {
   }
 
   async stopIfRunning(bot) {
-    return this._kirim('stop-if-running', { botId: idDari(bot) });
+    return this._kirim('stop-if-running', { bot: await this._dataBot(bot), botId: idDari(bot) });
   }
 
   async status(bot) {

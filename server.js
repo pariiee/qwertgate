@@ -739,6 +739,16 @@ setWsBroadcastWa(broadcastGabungan);
 setWsBroadcastTg(broadcastGabungan);
 app.post('/internal/op', bridge.route);
 
+// Jalur RPC node (Tahap 1b). Hanya dipasang saat proses ini berperan panel
+// multi-node; dengan MULTI_NODE=0 jalur ini tidak ada sama sekali.
+const multiNode = require('./config/multiNode');
+if (multiNode.aktif && multiNode.panel) {
+  const nodePanel = require('./engine/nodeHub/panel');
+  nodePanel.pasangRelay(broadcastGabungan);
+  app.post('/internal/node-rpc', nodePanel.route);
+  console.log('[nodeHub] jalur panel /internal/node-rpc aktif untuk node');
+}
+
 const cronAman = TANPA_EFEK ? { schedule: () => ({ stop() {}, destroy() {} }) } : cron;
 
 cronAman.schedule('*/10 * * * * *', async () => {
