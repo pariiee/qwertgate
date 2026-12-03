@@ -411,7 +411,9 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     await logBot(botId, 'info', `QR_DATA:${qr}`);
     try {
       const QRCode = require('qrcode');
-      await QRCode.toFile(path.join(__dirname, `../public/qr_bot_${botId}.png`), qr, { width: 450, margin: 2 });
+      const dirQr = path.join(__dirname, '../data/qr');
+      fs.mkdirSync(dirQr, { recursive: true });
+      await QRCode.toFile(path.join(dirQr, `qr_bot_${botId}.png`), qr, { width: 450, margin: 2 });
     } catch {}
     broadcast(botId, 'qr', { qr, ttlMs });
     await pool.execute("UPDATE bots SET status = 'qr_pending' WHERE id = ?", [botId]);
