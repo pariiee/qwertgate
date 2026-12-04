@@ -11,9 +11,9 @@
  * Jangan menyalin daftar ini ke file lain — tambah/ubah di sini saja.
  */
 
-const SUPER_ONLY = ['/kountole/users', '/kountole/orders', '/kountole/saldo', '/kountole/harga'];
+const SUPER_ONLY = ['/kountole/users', '/kountole/orders', '/kountole/saldo', '/kountole/harga', '/kountole/nodes'];
 
-// Daftar lengkap 7 route /kountole/* (dipakai untuk dokumentasi & validasi).
+// Daftar lengkap 8 route /kountole/* (dipakai untuk dokumentasi & validasi).
 const BASE_ONLY = ['/kountole', '/kountole/bots', '/kountole/sistem', '/kountole/logs'];
 
 module.exports = { SUPER_ONLY, BASE_ONLY };

@@ -55,6 +55,7 @@ const command = require('./controllers/commandController');
 const sistem = require('./controllers/sistemController');
 const billing = require('./controllers/billingController');
 const wallet  = require('./controllers/walletController');
+const node    = require('./controllers/nodeController');
 const cekOrigin = require('./config/cekOrigin');
 const pricingStore = require('./config/pricingStore');
 const beban        = require('./config/beban');
@@ -487,6 +488,11 @@ app.get('/api/admin/system-logs', auth.requireAuth, auth.requireKing, sistem.get
 app.get('/api/admin/pendapatan',  auth.requireAuth, auth.requireSuperAdmin, sistem.pendapatan);
 app.post('/api/admin/broadcast',  auth.requireAuth, auth.requireSuperAdmin, sistem.broadcast);
 
+// ── Node (server bot) — super admin saja ──────────────────────────────
+app.get('/api/admin/nodes',       auth.requireAuth, auth.requireSuperAdmin, node.daftar);
+app.post('/api/admin/nodes',      auth.requireAuth, auth.requireSuperAdmin, node.tambah);
+app.patch('/api/admin/nodes/:id', auth.requireAuth, auth.requireSuperAdmin, node.ubah);
+
 const mtimeAset = (p) => {
   try { return Math.round(fs.statSync(path.join(PUBLIC_HTML, p)).mtimeMs); }
   catch { return 0; }
@@ -547,6 +553,7 @@ app.get([
   '/kountole/saldo',
   '/kountole/harga',
   '/kountole/sistem',
+  '/kountole/nodes',
   '/kountole/logs'
 ], halamanPrivat('admin.html'));
 app.get('/login',           halaman('login.html'));

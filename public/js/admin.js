@@ -207,6 +207,7 @@
     'saldo': { key: 'saldo', subId: 'sub-manage-saldo', title: 'Saldo & Dompet User', desc: 'Kelola saldo member, mutasi dompet, dan rekonsiliasi buku besar.' },
     'harga': { key: 'harga', subId: 'sub-manage-harga', title: 'Harga & Benefit Paket', desc: 'Atur harga sewa slot bot, durasi paket, dan batasan kuota pesan.' },
     'sistem': { key: 'sistem', subId: 'sub-manage-sistem', title: 'Sistem & Server', desc: 'Pemantauan kesehatan server, resource CPU/RAM, dan broadcast pengumuman.' },
+    'nodes': { key: 'nodes', subId: 'sub-manage-nodes', title: 'Manajemen Node', desc: 'Daftar server yang menjalankan bot, status koneksi, dan jumlah bot per node.' },
     'logs': { key: 'logs', subId: 'sub-manage-logs', title: 'Log Aktivitas Sistem', desc: 'Rekam jejak seluruh operasi sistem: autentikasi, aksi admin, cron otomatis, dan bot.' }
   };
 
@@ -214,7 +215,7 @@
     const info = PAGE_MAP[nama] || PAGE_MAP['users'];
     const key = info.key;
 
-    ['user', 'bot', 'order', 'harga', 'saldo', 'sistem', 'logs'].forEach((t) => {
+    ['user', 'bot', 'order', 'harga', 'saldo', 'sistem', 'nodes', 'logs'].forEach((t) => {
       const el = document.getElementById('pane-' + t);
       if (el) el.style.display = t === key ? '' : 'none';
     });
@@ -250,6 +251,7 @@
       muatAudit();
     }
     if (key === 'logs') muatLogSistem();
+    if (key === 'nodes') muatNode();
   }
 
   // ── Bot semua user + log ───────────────────────────────────────
@@ -263,13 +265,14 @@
     const rows = d.bots || [];
     const tb = document.getElementById('tbl-bot').querySelector('tbody');
     tb.innerHTML = '';
-    if (!rows.length) { tb.innerHTML = '<tr><td class="kosong" colspan="8">Belum ada bot.</td></tr>'; return; }
+    if (!rows.length) { tb.innerHTML = '<tr><td class="kosong" colspan="9">Belum ada bot.</td></tr>'; return; }
     rows.forEach((b) => {
       const tr = document.createElement('tr');
       tr.innerHTML =
         '<td><b>' + esc(b.bot_name || '—') + '</b></td>' +
         '<td><b>' + esc(b.username || 'user#' + b.user_id) + '</b></td>' +
         '<td><span class="badge">' + esc(b.platform === 'zapo' ? 'whatsapp' : (b.platform || 'whatsapp')) + '</span></td>' +
+        '<td>' + esc(b.node_nama || b.node_id || '—') + '</td>' +
         '<td>' + (b.is_running ? '<span class="dot on"></span> Online' : '<span class="dot off"></span> Offline') + '</td>' +
         '<td>' + (b.received_count ?? 0) + ' / ' + (b.receive_limit || '∞') + (b.bonus_kuota > 0 ? ' <small style="color:var(--green,#10b981)">(+' + b.bonus_kuota + ')</small>' : '') + '</td>' +
         '<td><code style="background:rgba(18,20,43,.06);padding:3px 7px;border-radius:6px;font-weight:700">' + esc(b.prefix || '.') + '</code></td>' +
@@ -1152,7 +1155,76 @@
     });
   });
 
+  // ── Node (server bot) ──────────────────────────────────────────
+  async function muatNode() {
+    const tb = document.querySelector('#tbl-node tbody');
+    if (!tb) return;
+    const d = await api('/api/admin/nodes');
+    if (!d || !d.ok) { tb.innerHTML = '<tr><td class="kosong" colspan="6">Gagal memuat node.</td></tr>'; return; }
+    const rows = d.nodes || [];
+    if (!rows.length) { tb.innerHTML = '<tr><td class="kosong" colspan="6">Belum ada node.</td></tr>'; return; }
+    tb.innerHTML = '';
+    rows.forEach((n) => {
+      const tr = document.createElement('tr');
+      const status = n.online
+        ? '<span class="dot on"></span> Online' + (n.ip ? ' <small style="color:var(--mute)">' + esc(n.ip) + '</small>' : '')
+        : '<span class="dot off"></span> Offline';
+      const aksi = n.id === 'local'
+        ? '<span style="font-size:12px;color:var(--mute)">bawaan panel</span>'
+        : '<button class="btn btn-outline btn-sm" data-act="toggleNode(\'' + esc(n.id) + '\',' + (n.aktif ? 'false' : 'true') + ')">' +
+          (n.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button>';
+      tr.innerHTML =
+        '<td><b>' + esc(n.nama) + '</b><br><code style="font-size:11.5px;color:var(--mute)">' + esc(n.id) + '</code>' +
+          (n.aktif ? '' : ' <span class="badge">nonaktif</span>') + '</td>' +
+        '<td>' + status + '</td>' +
+        '<td>' + n.bot_online + ' / ' + n.jumlah_bot + '</td>' +
+        '<td>' + esc(n.versi || '—') + '</td>' +
+        '<td>' + (n.terakhir_online ? esc(new Date(n.terakhir_online).toLocaleString('id-ID')) : '—') + '</td>' +
+        '<td style="text-align:right">' + aksi + '</td>';
+      tb.appendChild(tr);
+    });
+  }
+
+  function bukaNodeBaru() {
+    const f = document.getElementById('node-form');
+    if (f) f.style.display = '';
+    const inp = document.getElementById('node-id');
+    if (inp) inp.focus();
+  }
+
+  function tutupNodeBaru() {
+    const f = document.getElementById('node-form');
+    if (f) f.style.display = 'none';
+    const a = document.getElementById('node-id');
+    const b = document.getElementById('node-nama');
+    if (a) a.value = '';
+    if (b) b.value = '';
+  }
+
+  async function simpanNodeBaru() {
+    const id = (document.getElementById('node-id').value || '').trim().toLowerCase();
+    const nama = (document.getElementById('node-nama').value || '').trim();
+    if (!id || !nama) { showToast('ID dan nama node wajib diisi', 'error'); return; }
+    const d = await api('/api/admin/nodes', { method: 'POST', body: JSON.stringify({ id, nama }) });
+    if (!d || !d.ok) { showToast((d && d.message) || 'Gagal menambah node', 'error'); return; }
+    showToast(d.message || 'Node ditambahkan', 'success');
+    tutupNodeBaru();
+    muatNode();
+  }
+
+  async function toggleNode(id, aktif) {
+    const d = await api('/api/admin/nodes/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ aktif }) });
+    if (!d || !d.ok) { showToast((d && d.message) || 'Gagal memperbarui node', 'error'); return; }
+    showToast(d.message || 'Node diperbarui', 'success');
+    muatNode();
+  }
+
   window.tab = tab;
+  window.muatNode = muatNode;
+  window.bukaNodeBaru = bukaNodeBaru;
+  window.tutupNodeBaru = tutupNodeBaru;
+  window.simpanNodeBaru = simpanNodeBaru;
+  window.toggleNode = toggleNode;
   window.muatUser = muatUser;
   window.muatPendapatan = muatPendapatan;
   window.muatSaldo = muatSaldo;
