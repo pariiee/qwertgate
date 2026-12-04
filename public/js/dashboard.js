@@ -30,7 +30,14 @@
 
   async function whoami() {
     const d = await api('/api/auth/me');
-    if (!d?.ok) { location.href = '/'; return null; }
+    // 401 sudah dialihkan di dalam api(). Kalau jawabannya null karena jaringan
+    // atau batas waktu, jangan tendang ke beranda: tampilkan pesan supaya jelas
+    // apa yang sedang terjadi.
+    if (!d?.ok) {
+      const g = document.getElementById('greeting');
+      if (g) g.textContent = 'Gagal memuat akun. Cek koneksi lalu muat ulang.';
+      return null;
+    }
     me = d.user;
     const tn = document.getElementById('top-name');
     if (tn) tn.textContent = 'Hai, ' + me.username + '!';
@@ -82,16 +89,29 @@
     return me;
   }
 
+  // Batas waktu per permintaan. Sejak trafik lewat tunnel Cloudflare, sesekali
+  // koneksi menggantung tanpa jawaban; tanpa batas waktu seluruh halaman ikut
+  // menunggu selamanya. Permintaan GET dicoba sekali lagi sebelum menyerah.
+  const BATAS_API = 15000;
+
   async function api(path, opts = {}) {
-    try {
+    const bolehUlang = !opts.method || opts.method === 'GET';
+    const sekali = async () => {
       const res = await fetch(path, {
         ...opts,
         credentials: 'include',
+        signal: AbortSignal.timeout(BATAS_API),
         headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }
       });
       if (res.status === 401) { location.href = '/'; return null; }
       return res.json();
-    } catch { return null; }
+    };
+    try {
+      return await sekali();
+    } catch {
+      if (!bolehUlang) return null;
+      try { return await sekali(); } catch { return null; }
+    }
   }
   async function logout() {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});

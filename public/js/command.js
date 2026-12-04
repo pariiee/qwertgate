@@ -11,12 +11,22 @@
     return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   }
 
+  // Daftar command satu tembakan; beri batas waktu + satu percobaan ulang
+  // supaya spinner tidak berputar selamanya saat tunnel lambat menjawab.
   async function api(path) {
-    try {
-      const res = await fetch(path, { credentials: 'include' });
+    const sekali = async () => {
+      const res = await fetch(path, {
+        credentials: 'include',
+        signal: AbortSignal.timeout(20000)
+      });
       if (res.status === 401) { location.href = '/'; return null; }
       return res.json();
-    } catch { return null; }
+    };
+    try {
+      return await sekali();
+    } catch {
+      try { return await sekali(); } catch { return null; }
+    }
   }
 
   function saring() {

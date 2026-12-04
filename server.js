@@ -189,13 +189,16 @@ const halamanError = (kode = 500, customMsg = null) => (_, res) => {
 
 const jsCache = new Map();
 app.use('/js', async (req, res, next) => {
+  // Halaman memakai Referrer-Policy: no-referrer, jadi Referer selalu kosong dan
+  // penanda satu-satunya adalah header Sec-Fetch-*. Masalahnya WebView di HP
+  // (Telegram/WhatsApp in-app) kerap tidak mengirim header itu sama sekali:
+  // dulu artinya semua /js ditolak 403 → halaman tampil kerangka kosong di HP
+  // padahal di desktop normal. Sekarang yang dilarang hanya navigasi dokumen
+  // langsung (ketik URL berkas di address bar); permintaan tanpa metadata tetap
+  // dilayani supaya WebView lama ikut jalan.
   const dest = req.headers['sec-fetch-dest'];
   const mode = req.headers['sec-fetch-mode'];
-  const referer = req.headers['referer'] || '';
-  const host = req.headers['host'] || '';
-
-  const isInternalScript = (dest === 'script' || (referer && referer.includes(host))) && dest !== 'document' && mode !== 'navigate';
-  if (!isInternalScript) {
+  if (dest === 'document' || mode === 'navigate') {
     return halamanError(403, 'Akses langsung ke berkas script dilarang.')(req, res);
   }
 
