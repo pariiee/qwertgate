@@ -492,6 +492,8 @@ app.post('/api/admin/broadcast',  auth.requireAuth, auth.requireSuperAdmin, sist
 app.get('/api/admin/nodes',       auth.requireAuth, auth.requireSuperAdmin, node.daftar);
 app.post('/api/admin/nodes',      auth.requireAuth, auth.requireSuperAdmin, node.tambah);
 app.patch('/api/admin/nodes/:id', auth.requireAuth, auth.requireSuperAdmin, node.ubah);
+app.get('/api/admin/nodes/:id/perintah', auth.requireAuth, auth.requireSuperAdmin, node.perintah);
+app.delete('/api/admin/nodes/:id',  auth.requireAuth, auth.requireSuperAdmin, node.hapus);
 
 const mtimeAset = (p) => {
   try { return Math.round(fs.statSync(path.join(PUBLIC_HTML, p)).mtimeMs); }

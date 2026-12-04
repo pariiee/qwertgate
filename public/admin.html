@@ -537,6 +537,20 @@
   </div>
 </div>
 
+<div class="overlay" id="modal-node-perintah">
+  <div class="modal" style="max-width:720px">
+    <button class="modal-close" data-act="tutupPerintahNode" aria-label="Tutup">✕</button>
+    <h3 id="np-judul" style="margin:0 0 6px">Pasang Node</h3>
+    <p style="font-size:13px;color:var(--mute);margin:0 0 10px">Tempel di terminal VPS node, dijalankan dari folder repo. Kunci ini khusus node tersebut, jangan dibagikan.</p>
+    <div id="np-warn" style="display:none;margin:0 0 10px;padding:8px 10px;border:1px solid #f5a524;border-radius:8px;font-size:13px;color:#f5a524"></div>
+    <pre id="np-teks" style="white-space:pre-wrap;word-break:break-all;background:#0f1115;border:1px solid #23262d;border-radius:8px;padding:12px;font-size:12px;max-height:46vh;overflow:auto;margin:0 0 12px"></pre>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-outline" data-act="tutupPerintahNode">Tutup</button>
+      <button class="btn" data-act="salinPerintahNode">Salin</button>
+    </div>
+  </div>
+</div>
+
 <script src="/js/admin.js"></script>
 </body>
 </html>

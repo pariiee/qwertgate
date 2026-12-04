@@ -12,8 +12,19 @@
 
 const { pool } = require('../config/database');
 const hub = require('../engine/nodeHub/hubSocket');
+const cfg = require('../config/multiNode');
+const tt = require('../engine/nodeHub/tandaTangan');
 
 const ID_VALID = /^[a-z0-9][a-z0-9_-]{1,63}$/;
+
+/** URL publik panel, dipakai di perintah pasang node. */
+function urlPanel(req) {
+  const env = process.env.PANEL_URL || process.env.PUBLIC_URL;
+  if (env) return String(env).replace(/\/+$/, '');
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'botgenk.biz.id';
+  const proto = req.headers['x-forwarded-proto'] || 'https';
+  return proto + '://' + host;
+}
 
 function barisNode(row, hubAktif) {
   const h = hubAktif.get(row.id);
@@ -113,4 +124,93 @@ async function ubah(req, res) {
   }
 }
 
-module.exports = { daftar, tambah, ubah };
+/**
+ * GET /api/admin/nodes/:id/perintah
+ * Menghitung NODE_KEY node ini dari NODE_TOKEN panel (HKDF) lalu menyusun
+ * perintah pasang siap tempel. Kunci tidak pernah disimpan di DB.
+ */
+async function perintah(req, res) {
+  try {
+    const id = String(req.params.id || '').trim();
+    const [rows] = await pool.execute('SELECT id, nama FROM nodes WHERE id = ?', [id]);
+    if (!rows.length) return res.status(404).json({ ok: false, message: 'Node tidak ditemukan' });
+    if (id === 'local') return res.status(400).json({ ok: false, message: 'Node local adalah panel itu sendiri' });
+
+    if (!cfg.token || String(cfg.token).length < 16) {
+      return res.status(400).json({
+        ok: false,
+        message: 'NODE_TOKEN belum diisi di .env panel (minimal 16 karakter). Isi dulu, lalu jalankan pm2 restart jadibot --update-env',
+      });
+    }
+
+    const kunci = tt.kunciNode(cfg.token, id).toString('base64');
+    const hubUrl = urlPanel(req);
+
+    const teks = [
+      '# Jalankan di VPS node (sekali saja), dari folder repo yang sudah di-clone:',
+      'bash scripts/pasang-node.sh \\',
+      '  --id ' + id + ' \\',
+      "  --kunci '" + kunci + "' \\",
+      '  --hub ' + hubUrl,
+      '',
+      '# Kalau mau manual, isinya sama dengan:',
+      'export MULTI_NODE=1 PERAN=node NODE_ID=' + id + ' NODE_PORT=3101 HUB_URL=' + hubUrl,
+      "export NODE_KEY='" + kunci + "'",
+      'npm install && pm2 start node/main.js --name node-' + id + ' --update-env && pm2 save',
+      '',
+      '# Cek: pm2 logs node-' + id + '  → harus muncul "tersambung ke hub"',
+    ].join('\n');
+
+    return res.json({
+      ok: true,
+      id,
+      nama: rows[0].nama,
+      hubUrl,
+      aktifPanel: !!cfg.aktif,
+      perintah: teks,
+    });
+  } catch (err) {
+    console.error('[Node] perintah error:', err);
+    return res.status(500).json({ ok: false, message: 'Terjadi kesalahan server' });
+  }
+}
+
+/**
+ * DELETE /api/admin/nodes/:id
+ * Menolak kalau node masih online (matikan daemon dulu) atau masih memegang bot.
+ */
+async function hapus(req, res) {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (id === 'local') {
+      return res.status(400).json({ ok: false, message: 'Node local tidak bisa dihapus' });
+    }
+
+    const [rows] = await pool.execute('SELECT id FROM nodes WHERE id = ?', [id]);
+    if (!rows.length) return res.status(404).json({ ok: false, message: 'Node tidak ditemukan' });
+
+    if (hub.daftar().some((h) => h.nodeId === id)) {
+      return res.status(409).json({
+        ok: false,
+        message: 'Node masih online. Matikan daemonnya dulu: pm2 delete node-' + id + ' && pm2 save',
+      });
+    }
+
+    const [dipakai] = await pool.execute('SELECT COUNT(*) AS n FROM bots WHERE node_id = ?', [id]);
+    const jumlah = Number((dipakai[0] || {}).n || 0);
+    if (jumlah > 0) {
+      return res.status(409).json({
+        ok: false,
+        message: 'Node masih dipakai ' + jumlah + ' bot. Pindahkan atau hapus botnya dulu.',
+      });
+    }
+
+    await pool.execute('DELETE FROM nodes WHERE id = ?', [id]);
+    return res.json({ ok: true, message: 'Node dihapus' });
+  } catch (err) {
+    console.error('[Node] hapus error:', err);
+    return res.status(500).json({ ok: false, message: 'Terjadi kesalahan server' });
+  }
+}
+
+module.exports = { daftar, tambah, ubah, perintah, hapus };

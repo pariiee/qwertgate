@@ -1174,8 +1174,10 @@
         : '<span class="dot off"></span> Offline';
       const aksi = n.id === 'local'
         ? '<span style="font-size:12px;color:var(--mute)">bawaan panel</span>'
-        : '<button class="btn btn-outline btn-sm" data-act="toggleNode(\'' + esc(n.id) + '\',' + (n.aktif ? 'false' : 'true') + ')">' +
-          (n.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button>';
+        : '<button class="btn btn-outline btn-sm" data-act="perintahNode(\'' + esc(n.id) + '\')">Perintah</button> ' +
+          '<button class="btn btn-outline btn-sm" data-act="toggleNode(\'' + esc(n.id) + '\',' + (n.aktif ? 'false' : 'true') + ')">' +
+          (n.aktif ? 'Nonaktifkan' : 'Aktifkan') + '</button> ' +
+          '<button class="btn btn-sm" style="color:#e5484d;border-color:#e5484d" data-act="hapusNode(\'' + esc(n.id) + '\')">Hapus</button>';
       tr.innerHTML =
         '<td><b>' + esc(n.nama) + '</b><br><code style="font-size:11.5px;color:var(--mute)">' + esc(n.id) + '</code>' +
           (n.aktif ? '' : ' <span class="badge">nonaktif</span>') + '</td>' +
@@ -1222,12 +1224,62 @@
     muatNode();
   }
 
+  async function perintahNode(id) {
+    const d = await api('/api/admin/nodes/' + encodeURIComponent(id) + '/perintah');
+    if (!d || !d.ok) { showToast((d && d.message) || 'Gagal menyiapkan perintah', 'error'); return; }
+    document.getElementById('np-judul').textContent = 'Pasang Node: ' + (d.nama || d.id);
+    document.getElementById('np-teks').textContent = d.perintah || '';
+    const warn = document.getElementById('np-warn');
+    if (warn) {
+      warn.style.display = d.aktifPanel ? 'none' : '';
+      warn.textContent = d.aktifPanel ? '' : 'Mode multi-node masih mati di panel. Nyalakan MULTI_NODE=1 di .env lalu restart panel sebelum node bisa tersambung.';
+    }
+    document.getElementById('modal-node-perintah').classList.add('show');
+  }
+
+  function tutupPerintahNode() {
+    document.getElementById('modal-node-perintah').classList.remove('show');
+  }
+
+  async function salinPerintahNode() {
+    const teks = (document.getElementById('np-teks').textContent || '').trim();
+    if (!teks) return;
+    try {
+      await navigator.clipboard.writeText(teks);
+      showToast('Perintah disalin', 'success');
+    } catch (e) {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('np-teks'));
+      const s = window.getSelection();
+      s.removeAllRanges(); s.addRange(r);
+      showToast('Teks sudah diblok, tekan Ctrl+C', 'info');
+    }
+  }
+
+  async function hapusNode(id) {
+    const ok = await customConfirm({
+      title: 'Hapus node?',
+      message: 'Node "' + id + '" akan dihapus dari daftar. Node yang masih memegang bot atau masih online tidak bisa dihapus.',
+      okText: 'Hapus',
+      danger: true,
+    });
+    if (!ok) return;
+    const d = await api('/api/admin/nodes/' + encodeURIComponent(id), { method: 'DELETE' });
+    if (!d || !d.ok) { showToast((d && d.message) || 'Gagal menghapus node', 'error'); return; }
+    showToast(d.message || 'Node dihapus', 'success');
+    muatNode();
+  }
+
   window.tab = tab;
   window.muatNode = muatNode;
   window.bukaNodeBaru = bukaNodeBaru;
   window.tutupNodeBaru = tutupNodeBaru;
   window.simpanNodeBaru = simpanNodeBaru;
   window.toggleNode = toggleNode;
+  window.perintahNode = perintahNode;
+  window.tutupPerintahNode = tutupPerintahNode;
+  window.salinPerintahNode = salinPerintahNode;
+  window.hapusNode = hapusNode;
   window.muatUser = muatUser;
   window.muatPendapatan = muatPendapatan;
   window.muatSaldo = muatSaldo;

@@ -171,7 +171,7 @@ function denganSlug(bot) {
 async function listBots(req, res) {
   try {
     const isKing = req.user.role === ADMIN_ROLE;
-    const kolom = `b.*, (SELECT COUNT(*) FROM bot_logs l WHERE l.bot_id = b.id AND l.level = 'cmd') AS cmd_count, (SELECT kt.jumlah FROM kuota_tambahan kt WHERE kt.bot_id = b.id) AS bonus_kuota`;
+    const kolom = `b.*, (SELECT COUNT(*) FROM bot_logs l WHERE l.bot_id = b.id AND l.level = 'cmd') AS cmd_count, (SELECT kt.jumlah FROM kuota_tambahan kt WHERE kt.bot_id = b.id) AS bonus_kuota, (SELECT n.nama FROM nodes n WHERE n.id = b.node_id) AS node_nama`;
     const limit = Math.min(parseInt(req.query.limit || '500', 10) || 500, 500);
     const q = String(req.query.q || '').trim().slice(0, 60);
 
@@ -190,6 +190,7 @@ async function listBots(req, res) {
     const enriched = bots.map(b => ({
       ...denganSlug(b),
       username: b.username,
+      node_nama: b.node_nama || null,
       is_running: b.is_running === 1,
     }));
     return res.json({ ok: true, bots: enriched });
