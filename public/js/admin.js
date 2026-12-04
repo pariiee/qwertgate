@@ -1102,7 +1102,10 @@
     const segmen = location.pathname.split('/').filter(Boolean)[1] || (location.hash || '').replace('#', '') || 'users';
     tab(segmen);
 
-    const d = await api('/api/auth/me');
+    if (!window.__mePromise) {
+      window.__mePromise = fetch('/api/auth/me', { credentials: 'include' }).then(function (r) { return r.json(); });
+    }
+    const d = await window.__mePromise;
     if (!d?.ok) { location.href = '/'; return; }
     if (!d.user.is_admin) {
       alert('Halaman ini cuma untuk Administrator (' + (d.user.role_label || d.user.role) + '). Kalau role kamu baru diubah, login ulang dulu.');

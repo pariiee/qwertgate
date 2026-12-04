@@ -136,7 +136,8 @@ document.addEventListener('DOMContentLoaded', function () {
   var pName = document.getElementById('pop-name');
   var pEmail = document.getElementById('pop-email');
   var pRole = document.getElementById('pop-role');
-  fetch('/api/auth/me').then(function (r) { return r.json(); }).then(function (d) {
+  window.__mePromise = window.__mePromise || fetch('/api/auth/me').then(function (r) { return r.json(); });
+  window.__mePromise.then(function (d) {
     if (d && d.ok && d.user) {
       var u = d.user;
       if (topAv) {
