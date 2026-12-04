@@ -12,18 +12,35 @@
 
 const cfg = require('../../config/multiNode');
 const { panggil } = require('./protokol');
+const dialer = require('./dialer');
 
 const JALUR_PANEL = '/internal/node-rpc';
 const TIMEOUT_MS = 15000;
 
-function panggilPanel(op, args, timeoutMs = TIMEOUT_MS) {
-  cfg.pastikanSiap();
+function lewatHttp(op, args, timeoutMs) {
   return panggil(cfg.hubUrl, op, args, {
-    token: cfg.token,
+    kunci: cfg.kunciNode,
+    nodeId: cfg.nodeId,
     timeoutMs,
     path: JALUR_PANEL,
     label: 'Panel',
   });
+}
+
+function panggilPanel(op, args, timeoutMs = TIMEOUT_MS) {
+  cfg.pastikanSiap();
+
+  // Soket dulu: node menyambung keluar, jadi tidak butuh alamat publik/tunnel.
+  if (dialer.siap()) {
+    return dialer.panggilPanel(op, args, timeoutMs).catch((e) => {
+      // Soket putus di tengah permintaan: coba sekali lewat HTTP supaya operasi
+      // tidak hilang hanya karena sambungan direset.
+      if (e && e.status === 503) return lewatHttp(op, args, timeoutMs);
+      throw e;
+    });
+  }
+
+  return lewatHttp(op, args, timeoutMs);
 }
 
 /** Kirim satu event ke panel. Gagal kirim cuma dicatat, proses node tetap hidup. */

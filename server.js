@@ -107,10 +107,39 @@ app.post(
   billing.webhook
 );
 
+// RPC node dipasang SEBELUM express.json: body-nya harus buffer mentah untuk
+// verifikasi sha256(body). Hanya ada saat proses ini berperan panel multi-node.
+const multiNode = require('./config/multiNode');
+let nodePanel = null;
+if (multiNode.aktif && multiNode.panel) {
+  nodePanel = require('./engine/nodeHub/panel');
+  app.post(
+    '/internal/node-rpc',
+    express.raw({ type: '*/*', limit: '128kb' }),
+    nodePanel.route
+  );
+  console.log('[nodeHub] jalur panel /internal/node-rpc aktif untuk node');
+}
+
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use(cekOrigin.cekOrigin);
+
+// Gerbang /internal/*: jalur internal (bridge panel labs + RPC node) hanya boleh
+// dari loopback atau dari hostname RPC khusus (RPC_HOST). Hostname panel publik
+// menjawab 404 supaya jalur ini tidak bisa dipanggil dari internet lewat
+// cloudflared.
+const multiNodeAwal = require('./config/multiNode');
+const INTERNAL_RPC_HOST = multiNodeAwal.rpcHost;
+const HOST_LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+app.use('/internal', (req, res, next) => {
+  const host = String(req.hostname || '').toLowerCase();
+  if (HOST_LOOPBACK.has(host)) return next();
+  if (INTERNAL_RPC_HOST && host === INTERNAL_RPC_HOST) return next();
+  console.warn(`[internal] tolak ${req.method} ${req.originalUrl} dari host=${host} ip=${req.ip}`);
+  return res.status(404).type('text/plain').send('Not Found');
+});
 
 const PUBLIC_HTML = path.join(__dirname, 'public');
 const INCLUDE_RE  = /<!--\s*@include\s+([\w.\/-]+)\s*-->/g;
@@ -739,14 +768,13 @@ setWsBroadcastWa(broadcastGabungan);
 setWsBroadcastTg(broadcastGabungan);
 app.post('/internal/op', bridge.route);
 
-// Jalur RPC node (Tahap 1b). Hanya dipasang saat proses ini berperan panel
-// multi-node; dengan MULTI_NODE=0 jalur ini tidak ada sama sekali.
-const multiNode = require('./config/multiNode');
-if (multiNode.aktif && multiNode.panel) {
-  const nodePanel = require('./engine/nodeHub/panel');
+// Relay event node → WebSocket panel. Rutenya sudah dipasang di atas (sebelum
+// express.json) supaya body tetap buffer mentah.
+if (nodePanel) {
   nodePanel.pasangRelay(broadcastGabungan);
-  app.post('/internal/node-rpc', nodePanel.route);
-  console.log('[nodeHub] jalur panel /internal/node-rpc aktif untuk node');
+  // Jalur soket: node menyambung KELUAR ke panel, jadi VPS node tidak butuh
+  // IP publik, port terbuka, atau tunnel sendiri. Hanya aktif saat MULTI_NODE=1.
+  require('./engine/nodeHub/hubSocket').pasang(server, { proses: nodePanel.proses });
 }
 
 const cronAman = TANPA_EFEK ? { schedule: () => ({ stop() {}, destroy() {} }) } : cron;

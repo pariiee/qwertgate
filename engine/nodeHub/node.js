@@ -11,17 +11,31 @@
 const http = require('http');
 const os = require('os');
 const cfg = require('../../config/multiNode');
-const { cocokToken, opDikenal, bacaJson, balas, VERSI } = require('./protokol');
+const { opDikenal, balas, VERSI, BATAS_BODY } = require('./protokol');
+const tt = require('./tandaTangan');
 const pelaksana = require('./pelaksana');
 
 const MULAI = Date.now();
 
-function tokenDari(req) {
-  const h = req.headers['x-node-token'];
-  if (typeof h === 'string' && h) return h;
-  const auth = req.headers.authorization || '';
-  if (auth.startsWith('Bearer ')) return auth.slice(7);
-  return '';
+// Baca body mentah: tanda tangan dihitung atas byte yang benar-benar dikirim,
+// bukan atas objek hasil parse (JSON.stringify bisa berbeda urutan/spasi).
+function bacaMentah(req) {
+  return new Promise((resolve, reject) => {
+    const potongan = [];
+    let total = 0;
+    req.on('data', (c) => {
+      total += c.length;
+      if (total > BATAS_BODY) {
+        const e = new Error('Body melebihi ' + Math.round(BATAS_BODY / 1024) + ' KB');
+        e.status = 413;
+        req.destroy();
+        return reject(e);
+      }
+      potongan.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(potongan)));
+    req.on('error', reject);
+  });
 }
 
 function info() {
@@ -74,15 +88,38 @@ function buatServer() {
     if (jalur !== '/rpc') return balas(res, 404, { ok: false, status: 404, pesan: 'Bukan jalur RPC' });
     if (req.method !== 'POST') return balas(res, 405, { ok: false, status: 405, pesan: 'Gunakan POST' });
 
-    if (!cocokToken(tokenDari(req), cfg.token)) {
-      return balas(res, 401, { ok: false, status: 401, pesan: 'Token node tidak sah' });
+    let mentah;
+    try {
+      mentah = await bacaMentah(req);
+    } catch (e) {
+      return balas(res, e.status || 400, { ok: false, status: e.status || 400, pesan: e.message });
+    }
+
+    // Tanpa tanda tangan per node tidak ada yang dilayani — termasuk permintaan
+    // yang membawa NODE_TOKEN mentah (token tidak lagi diterima di sini).
+    let pemanggil;
+    try {
+      pemanggil = tt.verifikasiPermintaan({
+        hdr: req.headers,
+        method: 'POST',
+        path: '/rpc',
+        bodyBuf: mentah,
+        ip: req.socket && req.socket.remoteAddress,
+        ambilKunci: (id) => (id === cfg.nodeId && cfg.kunciNode ? cfg.kunciNode : null),
+      });
+    } catch (e) {
+      const st = e.status || 401;
+      return balas(res, st, { ok: false, status: st, pesan: e.message });
     }
 
     let isi;
     try {
-      isi = await bacaJson(req);
-    } catch (e) {
-      return balas(res, e.status || 400, { ok: false, status: e.status || 400, pesan: e.message });
+      isi = JSON.parse(mentah.toString('utf8') || '{}');
+    } catch {
+      return balas(res, 400, { ok: false, status: 400, pesan: 'Body bukan JSON yang sah' });
+    }
+    if (!pemanggil || !pemanggil.nodeId) {
+      return balas(res, 401, { ok: false, status: 401, pesan: 'Pemanggil tidak dikenal' });
     }
 
     if (Number(isi.v) !== VERSI) {
@@ -104,4 +141,4 @@ function buatServer() {
   });
 }
 
-module.exports = { buatServer, info, MULAI };
+module.exports = { buatServer, info, MULAI, layani };
