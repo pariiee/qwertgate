@@ -552,6 +552,8 @@ module.exports = async function groupHandler(ctx) {
   switch (command) {
     // ── tagall ──────────────────────────────────────────────────────────────
     case 'tagall': {
+      // Hanya admin grup dan owner bot. Member biasa ditolak sebelum work apa pun.
+      if (!ctx.isOwner && !await isAdmin()) { await reply(mess.GrupAdmin); return true; }
       const meta = await getMeta();
       if (!meta) { await reply('Gagal mengambil data grup'); return true; }
       const text = args.join(' ') || 'Perhatian semua!';
