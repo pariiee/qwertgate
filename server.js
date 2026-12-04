@@ -143,6 +143,9 @@ app.use('/internal', (req, res, next) => {
 
 const PUBLIC_HTML = path.join(__dirname, 'public');
 const INCLUDE_RE  = /<!--\s*@include\s+([\w.\/-]+)\s*-->/g;
+// Penanda blok khusus staff di partial (topbar). Isinya path panel, jadi
+// wajib dibuang sebelum HTML dikirim ke pengunjung yang bukan staff.
+const BLOK_ADMIN_RE = /<!--\s*ADMIN:MULAI\s*-->[\s\S]*?<!--\s*ADMIN:AKHIR\s*-->/g;
 
 const ERROR_MAP = {
   400: { t: 'Bad Request', d: 'Server tidak dapat memproses permintaan karena format salah atau data tidak lengkap.' },
@@ -178,7 +181,7 @@ const halamanError = (kode = 500, customMsg = null) => (_, res) => {
       .replace(/\{\{PRIMARY_HREF\}\}/g, info.p || '/dashboard')
       .replace(/\{\{PRIMARY_ACTION\}\}/g, info.action || '')
       .replace(/\{\{PRIMARY_LABEL\}\}/g, info.pl || 'Ke Dashboard');
-    res.status(c).type('html').send(raw);
+    res.status(c).type('html').send(raw.replace(BLOK_ADMIN_RE, ''));
   } catch {
     res.status(c).type('html').send(`<h1>Error ${c}</h1><p>${info.t}</p>`);
   }
@@ -243,9 +246,10 @@ const BERINCLUDE = fs
 
 // Alamat file -> route bersih yang merender include-nya. File yang butuh :id
 // atau cuma template sengaja tidak dipetakan: 404 lebih jujur dari halaman rusak.
+// admin.html ikut tidak dipetakan: mengetik /admin.html tidak boleh menunjuk ke
+// /kountole, karena 301 itu memberi tahu orang luar di mana panel admin berada.
 const ALIH_HALAMAN = {
   'index.html': '/',
-  'admin.html': '/kountole',
   'dashboard.html': '/dashboard',
   'command.html': '/command',
   'billing.html': '/billing',
@@ -274,10 +278,23 @@ if (BERINCLUDE.length) {
 
 // Daftar menu/izin hanya boleh punya SATU sumber (config/menuRole.js). File ini
 // disajikan ke browser supaya head.js tidak menyalin daftar superOnly.
-app.get('/js/menu-role.js', (_, res) => {
+app.get('/js/menu-role.js', async (req, res) => {
   res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-  res.type('application/javascript').send('window.MENU_SUPER_ONLY = ' + JSON.stringify(SUPER_ONLY) + ';\n');
+  // Isi kedua nilai ini adalah path panel (/kountole/*). Pengunjung tanpa sesi
+  // staff cukup menerima nilai kosong: head.js tidak perlu tahu alamat panel,
+  // dan View Source halaman publik berhenti membocorkan lokasinya.
+  const u = await auth.sesiHalaman(req);
+  const staff = !!u && [ADMIN_ROLE, SUBADMIN_ROLE].includes(u.role);
+  res.type('application/javascript').send(
+    'window.MENU_SUPER_ONLY = ' + JSON.stringify(staff ? SUPER_ONLY : []) + ';\n' +
+    'window.ADMIN_BASE = ' + JSON.stringify(staff ? '/kountole' : '') + ';\n'
+  );
 });
+
+// Partial cuma bahan include untuk halaman(), bukan berkas yang diunduh
+// langsung. Tanpa ini /partials/topbar.html tersaji mentah berikut semua
+// link panel yang seharusnya cuma dilihat staff.
+app.use('/partials', (_, res) => res.status(404).type('txt').send('Not found'));
 
 app.use(compression());
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -472,11 +489,19 @@ const mtimeAset = (p) => {
   catch { return 0; }
 };
 
-const halaman = (nama, kode = 200) => (_, res) => {
+// Blok <!-- ADMIN:MULAI -->...<!-- ADMIN:AKHIR --> di partial hanya untuk staff.
+// Disaring per-sesi supaya HTML yang dikirim ke pengunjung anonim tidak memuat
+// satu pun link /kountole/* (cukup View Source untuk melihatnya).
+const halaman = (nama, kode = 200) => async (req, res) => {
   try {
-    const html = fs.readFileSync(path.join(PUBLIC_HTML, nama), 'utf8')
+    let html = fs.readFileSync(path.join(PUBLIC_HTML, nama), 'utf8')
       .replace(INCLUDE_RE, (_, f) =>
         fs.readFileSync(path.join(PUBLIC_HTML, 'partials', f), 'utf8'));
+    const u = await auth.sesiHalaman(req);
+    const staff = !!u && [ADMIN_ROLE, SUBADMIN_ROLE].includes(u.role);
+    if (!staff) html = html.replace(BLOK_ADMIN_RE, '');
+    // Penandanya pun tidak perlu ikut terkirim.
+    html = html.replace(/<!--\s*ADMIN:(?:MULAI|AKHIR)\s*-->/g, '');
     res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.status(kode).type('html').send(html);
   } catch (e) {
@@ -491,7 +516,7 @@ const halaman = (nama, kode = 200) => (_, res) => {
 // bukan dari klaim di token — sama seperti requireKing.
 const halamanPrivat = (nama) => async (req, res) => {
   const u = await auth.sesiHalaman(req);
-  if (!u) return res.redirect(302, '/login?next=' + encodeURIComponent(req.originalUrl));
+  if (!u) return res.redirect(302, '/login');
   if (![ADMIN_ROLE, SUBADMIN_ROLE].includes(u.role)) return res.redirect(302, '/dashboard');
   if (SUPER_ONLY.includes(req.path) && u.role !== ADMIN_ROLE) return res.redirect(302, '/kountole/bots');
   return halaman(nama)(req, res);

@@ -165,7 +165,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (pName) pName.textContent = u.username || 'User';
       if (pEmail) pEmail.textContent = u.email || (u.username + '@gmail.com');
       if (pRole) pRole.textContent = u.role_label || (u.is_superadmin ? 'Super Admin' : (u.is_admin ? 'Staff' : (u.slots ? u.slots + ' Slot' : 'User')));
-      if (u.is_admin) {
+if (u.is_admin) {
         localStorage.setItem('yb-is-admin', '1');
         document.documentElement.classList.add('is-admin');
         if (document.body) document.body.classList.add('is-admin');
@@ -173,7 +173,9 @@ document.addEventListener('DOMContentLoaded', function () {
           document.documentElement.classList.add('is-staff');
           if (document.body) document.body.classList.add('is-staff');
           // Satu sumber: config/menuRole.js -> GET /js/menu-role.js
-          var superOnly = window.MENU_SUPER_ONLY || ['/kountole/users', '/kountole/orders', '/kountole/saldo', '/kountole/harga'];
+          // Datang dari /js/menu-role.js (per-sesi). Jangan pernah menaruh
+      // path panel di sini: berkas ini diunduh semua orang.
+      var superOnly = window.MENU_SUPER_ONLY || [];
           superOnly.forEach(function (href) {
             document.querySelectorAll('a[href="' + href + '"]').forEach(function (el) { el.remove(); });
           });
@@ -206,16 +208,16 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         var cp = location.pathname;
-        if (cp === '/saldo' || cp.indexOf('/saldo/') === 0) {
-          location.replace('/kountole/saldo');
+        if (window.ADMIN_BASE && (cp === '/saldo' || cp.indexOf('/saldo/') === 0)) {
+          location.replace(window.ADMIN_BASE + '/saldo');
           return;
         }
-        if (cp === '/pricing' || cp.indexOf('/pricing/') === 0) {
-          location.replace('/kountole/harga');
+        if (window.ADMIN_BASE && (cp === '/pricing' || cp.indexOf('/pricing/') === 0)) {
+          location.replace(window.ADMIN_BASE + '/harga');
           return;
         }
-        if (cp === '/billing' || cp.indexOf('/billing/') === 0 || cp === '/invoice' || cp.indexOf('/invoice/') === 0) {
-          location.replace('/kountole/orders');
+        if (window.ADMIN_BASE && (cp === '/billing' || cp.indexOf('/billing/') === 0 || cp === '/invoice' || cp.indexOf('/invoice/') === 0)) {
+          location.replace(window.ADMIN_BASE + '/orders');
           return;
         }
       } else {
@@ -276,7 +278,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var buka = navAdminGroup.classList.toggle('open');
       btnNavManage.setAttribute('aria-expanded', buka ? 'true' : 'false');
     });
-    if (location.pathname.indexOf('/kountole') === 0) {
+    if (window.ADMIN_BASE && location.pathname.indexOf(window.ADMIN_BASE) === 0) {
       navAdminGroup.classList.add('open');
       btnNavManage.setAttribute('aria-expanded', 'true');
       var seg = location.pathname.split('/').filter(Boolean)[1] || 'users';

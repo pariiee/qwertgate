@@ -919,14 +919,11 @@ html.is-kawula #drw-pricing,
   display: none !important;
 }
 
-.is-staff a[href="/kountole/users"],
-.is-staff a[href="/kountole/orders"],
-.is-staff a[href="/kountole/saldo"],
-.is-staff a[href="/kountole/harga"],
+/* Link panel tidak dipilih lewat href-nya: berkas CSS ini publik, dan
+   href absolut di sini sama saja mengumumkan alamat admin. Item staff
+   dibuang head.js lewat MENU_SUPER_ONLY; sisanya pakai id. */
 #pop-staff-bot,
-#pop-admin-portal,
-.pop-menu a[href="/kountole/bots"],
-.pop-menu a[href="/kountole/users"] {
+#pop-admin-portal {
   display: none !important;
 }
 
