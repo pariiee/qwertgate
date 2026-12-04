@@ -16,7 +16,7 @@ const BASE = process.env.ALPAY_BASE_URL || 'https://pay.ghifari.biz.id';
 const KEY  = process.env.ALPAY_API_KEY || '';
 
 // Harus sama persis dengan Webhook URL di Settings Alpay — https, tanpa trailing slash.
-const CALLBACK = process.env.ALPAY_CALLBACK_URL || 'https://labs.yapari.web.id/api/payment/webhook';
+const CALLBACK = process.env.ALPAY_CALLBACK_URL || 'https://botgenk.biz.id/api/payment/webhook';
 
 // Cegah spam: jeda minimal antar pengecekan manual per transaksi
 const JEDA_CEK_MS = 5_000;

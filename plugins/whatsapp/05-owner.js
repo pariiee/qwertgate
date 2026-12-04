@@ -1336,7 +1336,7 @@ module.exports = async function ownerHandler(ctx) {
               degreesLatitude: 0,
               degreesLongitude: 0,
               name: botNm,
-              address: 'Api? yapari.web.id | Jadibot? labs.yapari.web.id',
+              address: 'Api? yapari.web.id | Jadibot? botgenk.biz.id',
               jpegThumbnail: thumb,
             },
             contentText: body,

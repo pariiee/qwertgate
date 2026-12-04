@@ -135,7 +135,7 @@ Jadibot & akses API dalam satu tempat!
 Satu API untuk AI, downloader, maker, search, dan berbagai kebutuhan developer lainnya.
 
 🌐 Website: yapari.web.id
-🧪 Labs: labs.yapari.id`;
+🧪 Labs: botgenk.biz.id`;
 
 // ─── Daftar fitur + metadata untuk .on/.off ───────────────────────────────────
 // scope: 'group' = per-grup, 'global' = per-bot (dikelola engine)

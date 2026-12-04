@@ -917,7 +917,7 @@ cronAman.schedule('* * * * *', async () => {
           `Bot *${bot.bot_name || bot.id}* dimatikan otomatis karena masa aktifnya ` +
           `berakhir (+ tenggang 1 jam). Data & pengaturannya tetap aman — begitu paket diperpanjang, ` +
           `bot dapat dinyalakan kembali tanpa perlu setting ulang.\n\n` +
-          `Perpanjang di: https://labs.yapari.web.id/pricing`).catch(() => {});
+          `Perpanjang di: https://botgenk.biz.id/pricing`).catch(() => {});
         await pool.execute("UPDATE bots SET stop_reason = 'expired' WHERE id = ?", [bot.id]);
         await require('./config/engineBus').stopIfRunning(bot.id);
         console.log(`[Cron] Bot ${bot.id} (${bot.username}) dimatikan — paket habis + 1 jam: ${bot.plan_expired_at}`);
@@ -948,7 +948,7 @@ cronAman.schedule('* * * * *', async () => {
         `⚠️ *Pemberitahuan Masa Aktif Bot*\n\n` +
         `Halo *${u.username}*, masa aktif paket (*${u.plan || 'Trial'}*) bot kamu tersisa *${sisaJam} jam lagi* ` +
         `(berakhir pada ${new Date(u.plan_expired_at).toLocaleString('id-ID')}).\n\n` +
-        `Segera perpanjang paket di dashboard agar bot kamu tidak terhenti:\nhttps://labs.yapari.web.id/pricing`
+        `Segera perpanjang paket di dashboard agar bot kamu tidak terhenti:\nhttps://botgenk.biz.id/pricing`
       ).catch(() => {});
     }
   } catch (e) {

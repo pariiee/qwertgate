@@ -74,7 +74,7 @@ const COMMANDS = {
         reply_markup: {
           inline_keyboard: [
             [
-              { text: '📱 Buka Dashboard (WebApp)', web_app: { url: 'https://labs.yapari.web.id/dashboard' } },
+              { text: '📱 Buka Dashboard (WebApp)', web_app: { url: 'https://botgenk.biz.id/dashboard' } },
             ],
             [
               { text: '📖 Buka Menu', callback_data: 'menu' },
@@ -169,7 +169,7 @@ const COMMANDS = {
         { text: '📜 Tampilkan Semua (320+ Fitur)', callback_data: 'menu_all' },
       ],
       [
-        { text: '📱 Buka Dashboard WebApp', web_app: { url: 'https://labs.yapari.web.id/dashboard' } },
+        { text: '📱 Buka Dashboard WebApp', web_app: { url: 'https://botgenk.biz.id/dashboard' } },
       ],
     ];
 
@@ -551,7 +551,7 @@ async function startTelegramBot(botData) {
         menu_button: {
           type: 'web_app',
           text: 'Dashboard',
-          web_app: { url: 'https://labs.yapari.web.id/dashboard' },
+          web_app: { url: 'https://botgenk.biz.id/dashboard' },
         },
       });
       await logBot(botId, 'info', 'Telegram WebApp Menu Button aktif');

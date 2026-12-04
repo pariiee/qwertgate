@@ -30,12 +30,12 @@ const cek = (nama, syarat, info = '') => {
   else { gagal++; console.error(`  ✗ ${nama}${info ? ' — ' + info : ''}`); }
 };
 
-const IZIN = 'https://labs.yapari.web.id';
+const IZIN = 'https://botgenk.biz.id';
 process.env.ALLOWED_ORIGIN = IZIN;
 const { cekOrigin, csrfDiperiksa } = require('../config/cekOrigin');
 
 /** Bikin req palsu. `cookie` true = pakai cookie auth. */
-function req({ method = 'POST', origin, referer, host = 'labs.yapari.web.id', cookie = true, path: p = '/api/wallet/topup' }) {
+function req({ method = 'POST', origin, referer, host = 'botgenk.biz.id', cookie = true, path: p = '/api/wallet/topup' }) {
   const headers = {};
   if (origin !== undefined) headers.origin = origin;
   if (referer !== undefined) headers.referer = referer;
@@ -65,14 +65,14 @@ console.log('\n=== 1. Origin benar ===');
 let h = jalankan(req({ origin: IZIN }));
 cek('origin sesuai izin -> LOLOS', h.lanjut === true && h.kode === null, JSON.stringify(h));
 
-h = jalankan(req({ origin: 'https://labs.yapari.web.id/' })); // garis miring di ekor
+h = jalankan(req({ origin: 'https://botgenk.biz.id/' })); // garis miring di ekor
 cek('origin dengan / di ekor tetap LOLOS', h.lanjut === true, JSON.stringify(h));
 
-h = jalankan(req({ origin: 'https://labs.yapari.web.id', host: 'labs.yapari.web.id' }));
+h = jalankan(req({ origin: 'https://botgenk.biz.id', host: 'botgenk.biz.id' }));
 cek('origin == host sendiri -> LOLOS walau tidak di daftar izin', h.lanjut === true, JSON.stringify(h));
 
 console.log('\n=== 2. Origin salah -> 403 ===');
-for (const jahat of ['https://jahat.example', 'http://labs.yapari.web.id.evil.com', 'null']) {
+for (const jahat of ['https://jahat.example', 'http://botgenk.biz.id.evil.com', 'null']) {
   h = jalankan(req({ origin: jahat, referer: 'https://jahat.example/x' }));
   cek(`origin '${jahat}' -> 403`, h.lanjut === false && h.kode === 403, JSON.stringify(h));
 }
@@ -124,7 +124,7 @@ const jalankan2 = (r) => {
 cek('origin asing -> 403 (tidak ada daftar izin)',
   jalankan2(req({ origin: 'https://jahat.example' })).kode === 403);
 cek('origin == host sendiri -> tetap LOLOS (dev tetap jalan)',
-  jalankan2(req({ origin: 'https://labs.yapari.web.id', host: 'labs.yapari.web.id' })).lanjut === true);
+  jalankan2(req({ origin: 'https://botgenk.biz.id', host: 'botgenk.biz.id' })).lanjut === true);
 cek('Origin & Referer kosong -> 403 juga',
   jalankan2(req({})).kode === 403);
 
@@ -140,11 +140,11 @@ process.env.ALLOWED_ORIGIN = envLama;
 // header itu HANYA kalau peer-nya loopback — yaitu cloudflared, bukan penyerang.
 //
 // Yang penting untuk middleware ini: `req.get('host')` tetap berisi Host ASLI
-// (`labs.yapari.web.id`), karena cloudflared meneruskannya. Jadi "origin sendiri"
+// (`botgenk.biz.id`), karena cloudflared meneruskannya. Jadi "origin sendiri"
 // dihitung dari Host header, BUKAN dari req.ip atau req.protocol.
 console.log('\n=== 7. Simulasi cloudflared (X-Forwarded-Proto + Host produksi) ===');
 
-const HOST_PROD = 'labs.yapari.web.id';
+const HOST_PROD = 'botgenk.biz.id';
 
 /** req dengan header proxy, seperti yang datang dari cloudflared. */
 function reqProxy({ origin, referer, host = HOST_PROD, xfp = 'https', cookie = true }) {

@@ -19,7 +19,7 @@ Accounts, bots, subscriptions, wallet balances, orders, settings, statistics and
 
 Install Node.js 18+ and MySQL/MariaDB, provision a database and import `schema.sql`. Install dependencies with `npm ci`, configure a private `.env`, then run `npm start` (`npm run dev` for development). Review `scripts/sync-schema.js` against a verified database backup before running it on an existing installation.
 
-Environment: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`, strong `JWT_SECRET`, `PORT`, `BASE_URL`; Google login additionally uses `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`. Email and platform integrations require their corresponding provider credentials. Never commit `.env`, pairing sessions or SSH credentials. Production public origin: `https://labs.yapari.web.id`.
+Environment: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`, strong `JWT_SECRET`, `PORT`, `BASE_URL`; Google login additionally uses `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`. Email and platform integrations require their corresponding provider credentials. Never commit `.env`, pairing sessions or SSH credentials. Production public origin: `https://botgenk.biz.id`.
 
 ## Security checks
 

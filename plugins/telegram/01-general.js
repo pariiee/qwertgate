@@ -21,7 +21,7 @@ module.exports = async function telegramGeneral(ctx) {
           parse_mode: 'HTML',
           reply_markup: {
             inline_keyboard: [
-              [{ text: '📱 Buka Dashboard (WebApp)', web_app: { url: 'https://labs.yapari.web.id/dashboard' } }],
+              [{ text: '📱 Buka Dashboard (WebApp)', web_app: { url: 'https://botgenk.biz.id/dashboard' } }],
               [{ text: '📖 Buka Menu (320+ Fitur)', callback_data: 'menu' }, { text: '⚡ Cek Ping', callback_data: 'ping' }],
             ],
           },

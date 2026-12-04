@@ -481,7 +481,7 @@ module.exports = async function infoHandler(ctx) {
               name: botData.bot_name || 'qwertygate',
               // Alamat di header lokasi = link API + jadibot (samain pola .env).
               // literal, nggak ada config per-bot buat ini — angkat ke env kalau Pak mau tiap bot beda.
-              address: 'Jadibot? labs.yapari.web.id',
+              address: 'Jadibot? botgenk.biz.id',
               ...(thumb ? { jpegThumbnail: thumb } : {}),
             },
             // Semua teks menu = sapaan+deskripsi (sub-menu aja) + INFO USER & BOT + isi.

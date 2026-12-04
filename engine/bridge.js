@@ -3,7 +3,7 @@
 /**
  * bridge.js — jalur perintah lintas panel: panel labs → engine zapo.
  *
- * Kenapa ada: user cuma mau buka SATU panel (labs.yapari.web.id), tapi bot 4
+ * Kenapa ada: user cuma mau buka SATU panel (botgenk.biz.id), tapi bot 4
  * harus jalan pakai engine zapo. Panel labs nggak punya engine zapo, jadi
  * Start-nya dikerjakan app ini — UI, login, WebSocket, dan penerimaan log
  * tetap milik panel labs.

@@ -894,7 +894,7 @@ async function hapusAvatar(req, res) {
 // ─── Google OAuth 2.0 ────────────────────────────────────────────────────────
 const GOOGLE_CLIENT_ID     = () => process.env.GOOGLE_CLIENT_ID || '';
 const GOOGLE_CLIENT_SECRET = () => process.env.GOOGLE_CLIENT_SECRET || '';
-const GOOGLE_REDIRECT_URI  = () => process.env.GOOGLE_REDIRECT_URI || 'https://labs.yapari.web.id/api/auth/google/callback';
+const GOOGLE_REDIRECT_URI  = () => process.env.GOOGLE_REDIRECT_URI || 'https://botgenk.biz.id/api/auth/google/callback';
 
 function googleRedirect(req, res) {
   const clientId = GOOGLE_CLIENT_ID();
