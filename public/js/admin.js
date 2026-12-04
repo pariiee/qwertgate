@@ -61,6 +61,11 @@
         b.style.setProperty('color', fg, 'important');
         b.style.setProperty('border', '1.5px solid ' + (dark ? 'rgba(255,255,255,.22)' : '#cbd5e1'), 'important');
       });
+      root.querySelectorAll('pre').forEach(function (el) {
+        el.style.setProperty('background', '#0f1115', 'important');
+        el.style.setProperty('color', '#e2e8f0', 'important');
+        el.style.setProperty('border-color', '#23262d', 'important');
+      });
       root.querySelectorAll('.inp').forEach(function (i) {
         i.style.setProperty('background', dark ? '#0f1115' : '#f8fafc', 'important');
         i.style.setProperty('color', fg, 'important');
