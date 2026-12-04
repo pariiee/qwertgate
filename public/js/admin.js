@@ -39,6 +39,38 @@
   }
 
   // ── Custom Glassmorphic Dialog System (ganti prompt/confirm/alert bawaan) ──
+  // Warna dialog dipaksa inline: CSS tema otomatis OS bisa membuat teks putih di atas kartu putih.
+  function rapikanDialog(root) {
+    try {
+      const m = (getComputedStyle(document.body).backgroundColor || '').match(/[\d.]+/g);
+      const dark = m && m.length >= 3 && (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) < 110;
+      const card = dark ? '#151822' : '#ffffff';
+      const fg = dark ? '#f8fafc' : '#0f172a';
+      const mut = dark ? '#94a3b8' : '#64748b';
+      const line = dark ? 'rgba(255,255,255,.12)' : 'rgba(15,23,42,.10)';
+      const box = root.querySelector('.modal');
+      if (box) {
+        box.style.setProperty('background', card, 'important');
+        box.style.setProperty('border-color', line, 'important');
+        box.style.setProperty('color', fg, 'important');
+      }
+      root.querySelectorAll('h2,h3,h4,strong').forEach(function (el) { el.style.setProperty('color', fg, 'important'); });
+      root.querySelectorAll('p,.hint').forEach(function (el) { el.style.setProperty('color', mut, 'important'); });
+      root.querySelectorAll('.btn-outline').forEach(function (b) {
+        b.style.setProperty('background', card, 'important');
+        b.style.setProperty('color', fg, 'important');
+        b.style.setProperty('border', '1.5px solid ' + (dark ? 'rgba(255,255,255,.22)' : '#cbd5e1'), 'important');
+      });
+      root.querySelectorAll('.inp').forEach(function (i) {
+        i.style.setProperty('background', dark ? '#0f1115' : '#f8fafc', 'important');
+        i.style.setProperty('color', fg, 'important');
+        i.style.setProperty('border-color', line, 'important');
+      });
+      const x = root.querySelector('.modal-close');
+      if (x) x.style.setProperty('color', mut, 'important');
+    } catch (e) {}
+  }
+
   function customDialog({ title, message, hint = '', placeholder = '', defaultValue = '', okText = 'Oke', cancelText = 'Batal', isPrompt = false, isAlert = false, danger = false }) {
     return new Promise((resolve) => {
       const existing = document.getElementById('admin-dialog-overlay');
@@ -70,6 +102,7 @@
       `;
 
       document.body.appendChild(overlay);
+      rapikanDialog(overlay);
 
       const inp = overlay.querySelector('#dlg-inp');
       const btnOk = overlay.querySelector('#dlg-ok');
@@ -1235,6 +1268,7 @@
       warn.textContent = d.aktifPanel ? '' : 'Mode multi-node masih mati di panel. Nyalakan MULTI_NODE=1 di .env lalu restart panel sebelum node bisa tersambung.';
     }
     document.getElementById('modal-node-perintah').classList.add('show');
+    rapikanDialog(document.getElementById('modal-node-perintah'));
   }
 
   function tutupPerintahNode() {
