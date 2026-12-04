@@ -371,6 +371,7 @@
     logBotId = id;
     document.getElementById('log-judul').textContent = 'Log Bot #' + id;
     document.getElementById('log-overlay').classList.add('show');
+    rapikanDialog(document.getElementById('log-overlay'));
     muatLog();
   }
 
@@ -464,6 +465,7 @@
     document.getElementById('mu-pass').value = '';
     document.getElementById('mu-error').textContent = '';
     document.getElementById('modal-user').classList.add('show');
+    rapikanDialog(document.getElementById('modal-user'));
   }
 
   function tutupUser() {
@@ -1033,6 +1035,7 @@
     document.getElementById('f-adj-jumlah').value = '';
     document.getElementById('f-adj-alasan').value = '';
     document.getElementById('modal-saldo').classList.add('open');
+    rapikanDialog(document.getElementById('modal-saldo'));
     await muatLedgerSaldo();
   }
 
