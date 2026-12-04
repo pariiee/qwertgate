@@ -16,9 +16,10 @@
 const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
+const tt = require('./tandaTangan');
 
 const VERSI = 1;
-const BATAS_BODY = 1024 * 1024;      // 1 MB: data bot + argumen, bukan media
+const BATAS_BODY = tt.BATAS_BODY_RPC; // 256 KB: data bot + argumen, bukan media
 const TIMEOUT_MS = 10000;
 const OP_DIIZINKAN = new Set(['ping', 'info', 'start', 'stop', 'restart', 'status', 'stop-if-running']);
 
@@ -92,14 +93,22 @@ function balas(res, status, obj) {
 }
 
 /**
- * Panggil satu op ke node. Melempar Error ber-`status` supaya pemanggil bisa
+ * Panggil satu op ke node ATAU panel. Setiap permintaan DITANDATANGANI
+ * (HMAC per node, lihat tandaTangan.js): op di luar `opsi.kunci`/`opsi.nodeId`
+ * ditolak 401 oleh penerima. Melempar Error ber-`status` supaya pemanggil bisa
  * memetakan ke kode HTTP UI: node mati = 503, node diam = 504.
  */
 function panggil(baseUrl, op, args = {}, opsi = {}) {
-  const token = opsi.token;
   const timeoutMs = opsi.timeoutMs || TIMEOUT_MS;
   // Panel juga lewat fungsi ini; sebutan menjaga pesan error tetap jujur.
   const sebutan = opsi.label || 'Node';
+  const kunci = opsi.kunci;
+  const nodeId = opsi.nodeId;
+  if (!Buffer.isBuffer(kunci) || !nodeId) {
+    const e = new Error('Panggilan RPC butuh kunci per node (NODE_KEY) dan nodeId');
+    e.status = 500;
+    return Promise.reject(e);
+  }
   return new Promise((resolve, reject) => {
     let u;
     // Panel dilayani di jalur lain (/internal/node-rpc); bawaannya tetap /rpc.
@@ -110,15 +119,23 @@ function panggil(baseUrl, op, args = {}, opsi = {}) {
     }
     const pustaka = u.protocol === 'https:' ? https : http;
     const body = JSON.stringify({ v: VERSI, op, args, ts: Date.now() });
+    const bodyBuf = Buffer.from(body, 'utf8');
+    const jalur = u.pathname + u.search;
+    const ts = Date.now();
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const tanda = tt.tandaTangan(kunci, { method: 'POST', path: u.pathname, ts, nonce, bodyBuf });
     const req = pustaka.request({
       hostname: u.hostname,
       port: u.port || (u.protocol === 'https:' ? 443 : 80),
-      path: u.pathname + u.search,
+      path: jalur,
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'content-length': Buffer.byteLength(body),
-        'x-node-token': token || '',
+        'content-length': bodyBuf.length,
+        'x-node-id': String(nodeId),
+        'x-node-ts': String(ts),
+        'x-node-nonce': nonce,
+        'x-node-signature': tanda,
       },
     }, (res) => {
       const potongan = [];
@@ -151,7 +168,7 @@ function panggil(baseUrl, op, args = {}, opsi = {}) {
       req.destroy();
       reject(e);
     });
-    req.write(body);
+    req.write(bodyBuf);
     req.end();
   });
 }

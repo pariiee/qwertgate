@@ -35,7 +35,10 @@ class RemoteRunner {
 
   async _kirim(op, args) {
     cfg.pastikanSiap();
-    return panggil(cfg.nodeUrl, op, args, { token: cfg.token });
+    return panggil(cfg.nodeUrl, op, args, {
+      kunci: require('./tandaTangan').kunciNode(cfg.token, cfg.nodeTujuanId),
+      nodeId: cfg.nodeTujuanId,
+    });
   }
 
   /**
