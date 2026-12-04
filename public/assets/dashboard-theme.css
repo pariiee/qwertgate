@@ -1243,7 +1243,7 @@ html body.page-dashboard header.cx-navbar ~ .content {
     display: none !important;
   }
 
-  /* Brand Kiri: Burger + Logo + qwertygate + PRO */
+  /* Brand Kiri: Burger + Logo + BotGenk + PRO */
   html body.page-dashboard .cx-brand-wrap {
     display: flex !important;
     align-items: center !important;
@@ -4832,7 +4832,7 @@ body.page-invoice #inv-success-box .btn-primary {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   BENTO NEO-BRUTALIST ADMIN PORTAL STYLING (qwertygate)
+   BENTO NEO-BRUTALIST ADMIN PORTAL STYLING (BotGenk)
    ══════════════════════════════════════════════════════════════════════════ */
 html body.page-admin {
   background: #EEEDFB !important;

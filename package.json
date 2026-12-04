@@ -1,7 +1,7 @@
 {
-  "name": "qwertygate",
+  "name": "botgenk",
   "version": "1.0.0",
-  "description": "WhatsApp & Telegram Gateway - qwertygate",
+  "description": "WhatsApp & Telegram Gateway - BotGenk",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -244,7 +244,7 @@ async function createBot(req, res) {
       bot_number,
       owner_number,
       prefix = '!',
-      footer_text = 'Powered by qwertygate',
+      footer_text = 'Powered by BotGenk',
       description = '',
       telegram_token = null,
       discord_token = null,
@@ -280,7 +280,7 @@ async function createBot(req, res) {
       [ADMIN_ROLE, SUBADMIN_ROLE].includes(me[0].role) ||
       (me[0].plan !== 'trial' && !!me[0].plan_expired_at && new Date(me[0].plan_expired_at) > new Date())
     );
-    const finalFooter = isPaid && footer_text ? String(footer_text).trim().slice(0, 100) : 'Powered by qwertygate';
+    const finalFooter = isPaid && footer_text ? String(footer_text).trim().slice(0, 100) : 'Powered by BotGenk';
 
     const [result] = await pool.execute(
       `INSERT INTO bots

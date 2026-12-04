@@ -63,7 +63,7 @@
       const btnAdd = document.getElementById('dx-add');
       if (btnAdd) btnAdd.style.display = 'none';
       const heroLead = document.querySelector('.bt-hero .bt-lead');
-      if (heroLead) heroLead.textContent = 'Monitoring telemetri ekosistem qwertygate, omzet transaksi, dan performa server.';
+      if (heroLead) heroLead.textContent = 'Monitoring telemetri ekosistem BotGenk, omzet transaksi, dan performa server.';
       const promoCard = document.querySelector('.bt-promo');
       if (promoCard) promoCard.style.display = 'none';
 
@@ -340,7 +340,7 @@
       tileTable.innerHTML =
         '<div class="bt-row"><span class="bt-pill">Aktivitas</span><span class="bt-pill bt-on">Realtime</span></div>' +
         '<div style="margin:8px 0 12px"><h3 style="font-size:18px;font-weight:800;letter-spacing:-.02em">Transaksi Terbaru</h3>' +
-        '<p class="bt-d" style="font-size:12.5px;color:var(--bt-mute)">Daftar order masuk terbaru di ekosistem qwertygate.</p></div>' +
+        '<p class="bt-d" style="font-size:12.5px;color:var(--bt-mute)">Daftar order masuk terbaru di ekosistem BotGenk.</p></div>' +
         '<div class="tbl-wrap" style="width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:auto">' +
           '<table style="width:100%;border-collapse:collapse;font-size:12px;font-weight:600;color:#151515;text-align:left">' +
             '<thead><tr style="border-bottom:2px solid #151515"><th style="padding:6px 8px">ID ORDER</th><th style="padding:6px 8px">NOMINAL</th><th style="padding:6px 8px">STATUS</th><th style="padding:6px 8px">WAKTU</th></tr></thead>' +
@@ -590,7 +590,7 @@
     const fFooter = document.getElementById('f-footer');
     if (fFooter) {
       if (!isPaid) {
-        fFooter.value = 'Powered by qwertygate';
+        fFooter.value = 'Powered by BotGenk';
         fFooter.disabled = true;
         fFooter.title = 'Custom footer hanya untuk langganan berbayar (bukan akun Trial)';
         const lblF = document.querySelector('label[for="f-footer"]');
@@ -651,7 +651,7 @@
       bot_number: document.getElementById('f-botnum').value.trim() || undefined,
       owner_number: ownerVal,
       prefix: document.getElementById('f-prefix').value.trim() || '.',
-      footer_text: document.getElementById('f-footer').value.trim() || 'Powered by qwertygate',
+      footer_text: document.getElementById('f-footer').value.trim() || 'Powered by BotGenk',
       telegram_token: platform === 'telegram' ? (document.getElementById('f-token').value.trim() || undefined) : undefined,
       discord_token: platform === 'discord' ? (document.getElementById('f-token').value.trim() || undefined) : undefined,
     };
@@ -661,7 +661,7 @@
     else { err.textContent = d.message; err.classList.add('show'); }
   });
 
-  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('qwertygate_bot') : null;
+  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('BotGenk_bot') : null;
   if (bc) {
     bc.onmessage = (e) => {
       if (e.data?.type === 'status') {

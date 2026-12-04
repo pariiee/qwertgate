@@ -9,7 +9,7 @@
 
   const mode = isDaftar ? 'register' : (isForgot ? 'forgot' : (isReset ? 'reset' : 'login'));
   document.body.dataset.mode = mode;
-  document.title = (isDaftar ? 'Daftar' : (isForgot ? 'Lupa Password' : (isReset ? 'Reset Password' : 'Masuk'))) + ' — qwertygate';
+  document.title = (isDaftar ? 'Daftar' : (isForgot ? 'Lupa Password' : (isReset ? 'Reset Password' : 'Masuk'))) + ' — BotGenk';
 
   function setBtnLabel(b, txt) {
     if (!b) return;

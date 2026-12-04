@@ -238,7 +238,7 @@
     const d = await api('/api/bots/' + botId);
     if (!d?.ok) { alert('Bot tidak ditemukan'); location.href = '/dashboard'; return; }
     const b = d.bot;
-    document.title = 'Statistik ' + b.bot_name + ' — qwertygate';
+    document.title = 'Statistik ' + b.bot_name + ' — BotGenk';
     document.getElementById('hdr-name').textContent = b.bot_name;
     document.getElementById('hdr-icon').innerHTML = platIcon(b.platform, 18);
     document.getElementById('btn-config').href = '/config/' + botHref(b);

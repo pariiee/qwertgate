@@ -308,7 +308,7 @@ async function renderDiscordMenu(ctx, botData) {
     description: `Gunakan prefix **\`${p}\`** atau Slash Command **\`/\`** untuk menjalankan perintah.\nKetik **\`${p}menu all\`** untuk melihat semua 320 perintah lengkap.`,
     color: 0x5865F2,
     fields,
-    footer: { text: botData.footer_text || 'Powered by qwertygate' },
+    footer: { text: botData.footer_text || 'Powered by BotGenk' },
   });
 }
 
@@ -560,7 +560,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
           { name: 'Platform', value: 'Discord', inline: true },
           { name: 'Daily Limit', value: String(botData.daily_limit || 20), inline: true },
           { name: 'Auto-Role', value: `\`${botData.discord_autorole || botData.main_groups || 'Member'}\``, inline: true },
-          { name: 'Footer Text', value: botData.footer_text || 'Powered by qwertygate', inline: false },
+          { name: 'Footer Text', value: botData.footer_text || 'Powered by BotGenk', inline: false },
         ],
       });
     }
@@ -616,7 +616,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
           title: '🛡️ Verifikasi Anggota Server',
           description: `Selamat datang di **${guild.name}**!\n\nUntuk membuka akses seluruh channel dan mendapatkan role **${targetRole}**, silakan klik tombol verifikasi di bawah ini.`,
           color: 0x5865F2,
-          footer: { text: botData.footer_text || 'Powered by qwertygate' },
+          footer: { text: botData.footer_text || 'Powered by BotGenk' },
         }],
         components: [{
           type: 1, // ActionRow
@@ -650,7 +650,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
           title: '📢 PENGUMUMAN RESMI',
           description: pesan,
           color: 0xFEE75C,
-          footer: { text: `Diumumkan oleh ${interaction.user.tag} · ${botData.footer_text || 'Powered by qwertygate'}` },
+          footer: { text: `Diumumkan oleh ${interaction.user.tag} · ${botData.footer_text || 'Powered by BotGenk'}` },
           timestamp: new Date().toISOString(),
         }],
       }).catch((e) => {
@@ -673,7 +673,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
               title: `📢 Broadcast ${botData.bot_name}`,
               description: pesan,
               color: 0x5865F2,
-              footer: { text: botData.footer_text || 'Powered by qwertygate' },
+              footer: { text: botData.footer_text || 'Powered by BotGenk' },
             }],
           }).catch(() => {});
           totalSent++;
@@ -802,7 +802,7 @@ async function startDiscordBot(botData) {
             description: `Halo <@${member.id}>, selamat bergabung di server!\nKamu adalah member ke-**${member.guild.memberCount}**. Ketik \`/help\` untuk panduan bot.`,
             color: 0x5865F2,
             thumbnail: member.user.displayAvatarURL ? { url: member.user.displayAvatarURL({ dynamic: true }) } : undefined,
-            footer: { text: botData.footer_text || 'Powered by qwertygate' },
+            footer: { text: botData.footer_text || 'Powered by BotGenk' },
             timestamp: new Date().toISOString(),
           }],
         }).catch(() => {});

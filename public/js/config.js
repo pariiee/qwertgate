@@ -20,7 +20,7 @@
     } catch { return null; }
   }
 
-  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('qwertygate_bot') : null;
+  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('BotGenk_bot') : null;
   function broadcast(payload) {
     if (!bc || !botId) return;
     try { bc.postMessage({ botId: String(botId), ...payload }); } catch {}
@@ -53,7 +53,7 @@
 
   function render() {
     const b = botData;
-    document.title = b.bot_name + ' — qwertygate';
+    document.title = b.bot_name + ' — BotGenk';
     document.getElementById('hdr-name').textContent = b.bot_name;
     document.getElementById('hdr-icon').innerHTML = platIcon(b.platform, 18);
     const btnStats = document.getElementById('btn-stats');
@@ -484,7 +484,7 @@
     const imp = (m, t) => { el.textContent = m; el.className = 'ctrl-msg show' + (t === 'err' ? ' err' : ''); };
     try {
       const j = JSON.parse(await file.text());
-      if (j.v !== 1 || !j.bot) return imp('Bukan file config qwertygate (versi tidak didukung).', 'err');
+      if (j.v !== 1 || !j.bot) return imp('Bukan file config BotGenk (versi tidak didukung).', 'err');
       const b = j.bot;
       const put = (id, v) => { const n = document.getElementById(id); if (n) n.value = (v === null || v === undefined) ? '' : v; };
       put('cfg-name', b.bot_name);      put('cfg-botnum', b.bot_number);

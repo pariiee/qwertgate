@@ -288,7 +288,7 @@
     $('hdr-status').textContent = online ? 'Online' : (tunggu ? 'Menyambung' : 'Offline');
     $('hdr-sub').textContent = nama;
     $('hdr-dot').className = 'rg-dot ' + (online ? 'on' : (tunggu ? 'wait' : ''));
-    document.title = 'Ruang ' + nama + ' — qwertygate';
+    document.title = 'Ruang ' + nama + ' — BotGenk';
     setLinkBot();
 
     if (nomorBerganti) {

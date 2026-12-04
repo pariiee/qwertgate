@@ -29,7 +29,7 @@
   }
 
   // ── Multi-tab sync via BroadcastChannel ──────────────────────────
-  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('qwertygate_bot') : null;
+  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('BotGenk_bot') : null;
   function broadcast(payload) {
     if (!bc || !botId) return;
     try { bc.postMessage({ botId: String(botId), ...payload }); } catch {}
@@ -62,7 +62,7 @@
 
   function render() {
     const b = botData;
-    document.title = b.bot_name + ' — qwertygate';
+    document.title = b.bot_name + ' — BotGenk';
     document.getElementById('hdr-name').textContent = b.bot_name;
     document.getElementById('hdr-icon').innerHTML = platIcon(b.platform, 18);
     const isTokenBot = b.platform === 'telegram' || b.platform === 'discord';

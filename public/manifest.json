@@ -1,6 +1,6 @@
 {
-  "name": "qwertygate — Multi-Platform Bot Assistant",
-  "short_name": "qwertygate",
+  "name": "BotGenk — Multi-Platform Bot Assistant",
+  "short_name": "BotGenk",
   "description": "Kelola dan operasikan bot WhatsApp, Telegram, dan Discord dalam satu platform terpadu.",
   "start_url": "/dashboard",
   "display": "standalone",

@@ -7,11 +7,11 @@
 
 const mess = {
   // Sticker
-  packname: process.env.STICKER_PACK_NAME || 'qwertygate',
+  packname: process.env.STICKER_PACK_NAME || 'BotGenk',
   author:   process.env.STICKER_AUTHOR    || 'yapari.web.id',
 
   // Footer global
-  footer: process.env.FOOTER_TEXT || 'Powered by qwertygate',
+  footer: process.env.FOOTER_TEXT || 'Powered by BotGenk',
 
   // Pesan umum
   loading:    process.env.MSG_LOADING       || '⏳ Tunggu sebentar...',

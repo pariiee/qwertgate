@@ -478,7 +478,7 @@ module.exports = async function infoHandler(ctx) {
             locationMessage: {
               degreesLatitude: 0,
               degreesLongitude: 0,
-              name: botData.bot_name || 'qwertygate',
+              name: botData.bot_name || 'BotGenk',
               // Alamat di header lokasi = link API + jadibot (samain pola .env).
               // literal, nggak ada config per-bot buat ini — angkat ke env kalau Pak mau tiap bot beda.
               address: 'Jadibot? botgenk.biz.id',
@@ -487,7 +487,7 @@ module.exports = async function infoHandler(ctx) {
             // Semua teks menu = sapaan+deskripsi (sub-menu aja) + INFO USER & BOT + isi.
             contentText: subBody ? headInfo + subBody : captionImg,
             // Footer SELALU ikut — Pak: "tetep ada footer yah setiap menunya atau pesan".
-            footerText: botData.footer_text || 'Powered by qwertygate',   // footer SELALU ikut (Pak)
+            footerText: botData.footer_text || 'Powered by BotGenk',   // footer SELALU ikut (Pak)
             buttons: subBody ? [btnMenu] : [btnMenu, btnOwner],
           },
         });

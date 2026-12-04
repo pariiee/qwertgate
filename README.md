@@ -1,4 +1,4 @@
-# qwertygate
+# BotGenk
 
 Multi-tenant WhatsApp, Telegram and Discord bot gateway. Node.js 18+ with Express 4, MySQL/MariaDB, SQLite session storage, Redis integration and static HTML interfaces. WhatsApp uses zapo-js; Telegram uses node-telegram-bot-api; Discord uses discord.js.
 

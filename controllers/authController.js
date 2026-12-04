@@ -1087,8 +1087,8 @@ async function forgotPassword(req, res) {
     const baseUrl = process.env.BASE_URL || (req.protocol + '://' + req.get('host'));
     const resetUrl = `${baseUrl}/reset-password?token=${token}`;
 
-    const subjek = 'Reset Password Akun qwertygate';
-    const teks = `Halo ${user.username},\n\nKami menerima permintaan untuk mereset password akun qwertygate kamu.\n\nKlik tautan berikut untuk membuat password baru (berlaku 15 menit, 1x pakai):\n${resetUrl}\n\nJika kamu tidak meminta reset password, abaikan pesan ini.\n\nSalam,\nTim qwertygate`;
+    const subjek = 'Reset Password Akun BotGenk';
+    const teks = `Halo ${user.username},\n\nKami menerima permintaan untuk mereset password akun BotGenk kamu.\n\nKlik tautan berikut untuk membuat password baru (berlaku 15 menit, 1x pakai):\n${resetUrl}\n\nJika kamu tidak meminta reset password, abaikan pesan ini.\n\nSalam,\nTim BotGenk`;
 
     if (siap()) {
       await kirimEmail(user.email, subjek, teks);

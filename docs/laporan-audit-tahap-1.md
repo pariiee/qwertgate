@@ -1,4 +1,4 @@
-# Laporan Audit Keamanan — Qwertygate / yaparbots
+# Laporan Audit Keamanan — BotGenk / yaparbots
 
 **Tanggal:** 13 Okt 2026
 **Repo:** `pariiee/jadibo-qwerty` (yaparbots)

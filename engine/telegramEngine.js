@@ -191,7 +191,7 @@ const COMMANDS = {
       `• Prefix : <code>${botData.prefix || '/'}</code>\n` +
       `• Uptime : ${h}j ${m}m ${s % 60}d\n` +
       `• Node.js : ${process.version}\n\n` +
-      `<i>${botData.footer_text || 'Powered by qwertygate'}</i>`,
+      `<i>${botData.footer_text || 'Powered by BotGenk'}</i>`,
       { parse_mode: 'HTML' }
     );
   },

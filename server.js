@@ -810,7 +810,7 @@ async function boot() {
   server.listen(PORT, async () => {
     console.log('');
     console.log('╔══════════════════════════════════════════╗');
-    console.log('║        qwertygate Server Started         ║');
+    console.log('║        BotGenk Server Started         ║');
     console.log(`║  URL  : http://localhost:${PORT}            ║`);
     console.log(`║  Mode : ${(process.env.NODE_ENV || 'development').padEnd(32)}║`);
     console.log('╚══════════════════════════════════════════╝');
