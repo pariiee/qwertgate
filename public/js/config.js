@@ -315,24 +315,50 @@
   }
 
   let latestQr = '';
+  let mintaPairing = false; // true = user pilih Pairing Code, jangan dibajak event QR
 
   function showQr(qr) {
-    const ov = document.getElementById('qr-overlay');
-    if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
-    setQrMode(false);
-
     latestQr = qr || '';
     const btnDl = document.getElementById('btn-dl-qr');
     if (btnDl) btnDl.disabled = !latestQr;
 
     const canvas = document.getElementById('qr-canvas');
-    if (typeof QRCode !== 'undefined' && canvas && latestQr) {
-      QRCode.toCanvas(canvas, latestQr, { width: 220, margin: 1 }, (err) => {
-        if (err && canvas.parentElement.querySelector('p')) {
-          canvas.parentElement.querySelector('p').textContent = latestQr.slice(0, 120) + (latestQr.length > 120 ? '...' : '');
-        }
-        if (btnDl) btnDl.disabled = !!err;
-      });
+    if (canvas && latestQr) gambarQr(latestQr, canvas);
+
+    // Kalau user sudah pilih Pairing Code, jangan alihkan ke tampilan QR.
+    if (mintaPairing) return;
+
+    const ov = document.getElementById('qr-overlay');
+    if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
+    setQrMode(false);
+  }
+
+  // QR digambar sendiri pakai qrcode-generator yang di-host lokal,
+  // supaya tidak bergantung CDN (CDN diblokir/galat = QR kosong).
+  function gambarQr(teks, canvas) {
+    try {
+      if (typeof qrcode !== 'function') return false;
+      const qr = qrcode(0, 'M');
+      qr.addData(String(teks));
+      qr.make();
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const b = document.getElementById('btn-dl-qr');
+          if (b) b.disabled = false;
+        } catch (e) {}
+      };
+      img.onerror = () => { const b = document.getElementById('btn-dl-qr'); if (b) b.disabled = true; };
+      img.src = qr.createDataURL(8, 4);
+      return true;
+    } catch (e) {
+      const b = document.getElementById('btn-dl-qr');
+      if (b) b.disabled = true;
+      return false;
     }
   }
 
@@ -343,6 +369,7 @@
   }
 
   function showPairing(code, ttlMs) {
+    mintaPairing = true;
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
     setQrMode(true);
@@ -376,6 +403,7 @@
   }
 
   function dismissQr() {
+    mintaPairing = false;
     clearInterval(startPairCountdown._t);
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'none'; ov.classList.remove('show'); }
@@ -411,6 +439,7 @@
       ctrlMsg('Isi Nomor Bot WA dulu di form Konfigurasi sebelum pakai Pairing Code.', 'error');
       return;
     }
+    mintaPairing = !!usePairing;
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
 
@@ -422,6 +451,15 @@
       if (waitEl) waitEl.style.display = '';
       if (boxEl) boxEl.classList.remove('on');
       if (timerEl) timerEl.textContent = '';
+    }
+    clearTimeout(confirmStart._t);
+    if (usePairing) {
+      confirmStart._t = setTimeout(() => {
+        const w = document.getElementById('pair-wait');
+        if (mintaPairing && w && w.style.display !== 'none') {
+          w.textContent = 'Masih menunggu kode dari server... kalau kelamaan, tutup lalu pilih Pairing Code lagi.';
+        }
+      }, 20000);
     }
     ctrlMsg(usePairing ? ('Meminta pairing code untuk ' + botData.bot_number + '...') : 'Memulai bot dengan QR...');
     const d = await api('/api/bots/' + botId + '/start', { method: 'POST', body: JSON.stringify({ use_pairing_code: usePairing }) });
