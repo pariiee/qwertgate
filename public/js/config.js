@@ -162,6 +162,8 @@
       }
     };
     setPfxVal(b.prefix ?? '.');
+    setMode(b.mode_akses || 'public');
+    toggleEl(document.getElementById('btn-start-pair'), isWa);
     const fFooter = document.getElementById('cfg-footer');
     if (fFooter) {
       fFooter.value = b.footer_text || '';
@@ -327,6 +329,18 @@
     else if (n.startsWith('8')) n = '62' + n;
     return n;
   }
+  // Mode Akses: Public / Self (chip di form Konfigurasi).
+  // Dipanggil dua cara: dari chip (element) atau dari render() (string).
+  function setMode(arg) {
+    const mode = (arg && typeof arg === 'object')
+      ? (arg.dataset ? arg.dataset.mode : '')
+      : arg;
+    const val = mode === 'self' ? 'self' : 'public';
+    const inp = document.getElementById('cfg-mode');
+    if (inp) inp.value = val;
+    const wrap = document.getElementById('cfg-mode-chips');
+    if (wrap) wrap.querySelectorAll('.pfx-chip').forEach(c => c.classList.toggle('active', c.dataset.mode === val));
+  }
   let latestQr = '';
   let mintaPairing = false; // true = user pilih Pairing Code, jangan dibajak event QR
 
@@ -440,11 +454,13 @@
   }
 
   function startBot() {
-    if (botData?.platform === 'telegram' || botData?.platform === 'discord') { confirmStart(false); return; }
-    document.getElementById('start-overlay').classList.add('show');
+    // WhatsApp: tombol Start = QR langsung. Pairing pakai tombol Pairing di sebelahnya.
+    confirmStart(false);
+  }
+  function startBotPair() {
+    confirmStart(true);
   }
   async function confirmStart(usePairing) {
-    document.getElementById('start-overlay').classList.remove('show');
     if (botData?.platform === 'telegram' || botData?.platform === 'discord') {
       ctrlMsg('Menyalakan bot...');
       const d = await api('/api/bots/' + botId + '/start', { method: 'POST', body: JSON.stringify({ pairing: false }) });
@@ -611,6 +627,7 @@
       qris_url: document.getElementById('cfg-qris').value.trim() || null,
       banner_url: document.getElementById('cfg-banner').value.trim() || null,
       main_groups: mgList.length ? mgList.join(',') : null,
+      mode_akses: (document.getElementById('cfg-mode') || {}).value === 'self' ? 'self' : 'public',
       daily_limit: parseInt(document.getElementById('cfg-daily').value, 10) || 20
     };
     const d = await api('/api/bots/' + botId, { method: 'PATCH', body: JSON.stringify(body) });
@@ -677,7 +694,8 @@
     }
   };
   document.getElementById('del-overlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeDel(); });
-  document.getElementById('start-overlay').addEventListener('click', e => { if (e.target === e.currentTarget) document.getElementById('start-overlay').classList.remove('show'); });
+  const ovStart = document.getElementById('start-overlay');
+  if (ovStart) ovStart.addEventListener('click', e => { if (e.target === e.currentTarget) ovStart.classList.remove('show'); });
 
   // Export: atribut `download` bawaan browser — nggak perlu JS ngunduh manual.
   const btnExport = document.getElementById('btn-export');
@@ -714,7 +732,8 @@
   }
 
   (async () => { await whoami(); await loadBot(); })();
-window.startBot = startBot; window.stopBot = stopBot; window.confirmStart = confirmStart;
+window.startBot = startBot; window.startBotPair = startBotPair; window.stopBot = stopBot; window.confirmStart = confirmStart;
+window.setMode = setMode;
 window.restartBot = restartBot; window.clearSession = clearSession; window.dismissQr = dismissQr;
 window.clearTerminal = clearTerminal; window.toggleToken = toggleToken;
 window.confirmDelete = confirmDelete; window.closeDel = closeDel; window.doDelete = doDelete;

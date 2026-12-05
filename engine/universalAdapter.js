@@ -7,6 +7,8 @@
  * yang dipakai oleh seluruh plugins BotGenk.
  */
 
+const { DEV_NUMBERS, DEV_IDS, hanyaDigit } = require('./modeAkses');
+
 function extractTextFromPayload(content) {
   if (!content) return '';
   if (typeof content === 'string') return content;
@@ -155,6 +157,19 @@ function buildUniversalContext({ platform, bot, chatId, senderId, pushName, text
   const jid = String(chatId);
   const sender = String(senderId || chatId);
 
+  // ── Role pengirim — sama urutannya dengan WhatsApp: dev > owner > premium > user.
+  // Premium Telegram/Discord belum punya tabel sendiri, jadi jatuh ke user dulu.
+  const senderStr = String(senderId || '');
+  const nomorSender = hanyaDigit(senderStr.split('@')[0]);
+  const isDev = DEV_IDS.has(senderStr) || (Boolean(nomorSender) && DEV_NUMBERS.has(nomorSender));
+  const ownerBot = String(botData?.owner_number || '');
+  const isOwner = Boolean(ownerBot) && (
+    senderStr === ownerBot ||
+    (Boolean(nomorSender) && nomorSender === hanyaDigit(ownerBot))
+  );
+  const isPremium = false;
+  const role = isDev ? 'dev' : isOwner ? 'owner' : isPremium ? 'premium' : 'user';
+
   return {
     sock: universalClient,
     client: universalClient,
@@ -170,6 +185,11 @@ function buildUniversalContext({ platform, bot, chatId, senderId, pushName, text
     args,
     mentioned: [],
     pushName: pushName || 'User',
+    isOwner,
+    isDev,
+    isPremium,
+    isAdmin: false,
+    role,
     reply: async (replyText) => {
       const footer = botData?.footer_text ? `\n\n_${botData.footer_text}_` : '';
       return universalClient.message.send(jid, `${replyText}${footer}`.trim());

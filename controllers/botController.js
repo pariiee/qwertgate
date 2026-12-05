@@ -320,15 +320,16 @@ async function createBot(req, res) {
       (me[0].plan !== 'trial' && !!me[0].plan_expired_at && new Date(me[0].plan_expired_at) > new Date())
     );
     const finalFooter = isPaid && footer_text ? String(footer_text).trim().slice(0, 100) : 'Powered by BotGenk';
+    const modeAkses = req.body.mode_akses === 'self' ? 'self' : 'public';
 
     const [result] = await pool.execute(
       `INSERT INTO bots
          (user_id, platform, bot_name, bot_number, owner_number, prefix, footer_text,
-          description, telegram_token, discord_token, receive_limit, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'disconnected')`,
+          description, telegram_token, discord_token, receive_limit, mode_akses, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'disconnected')`,
       [req.user.id, platform, bot_name, nomorWa, owner_number || null,
        prefix, finalFooter, description, tgToken, dcToken,
-       receiveLimit(me[0], pricingStore.plans())]
+       receiveLimit(me[0], pricingStore.plans()), modeAkses]
     );
 
     const botId = result.insertId;
@@ -361,7 +362,7 @@ async function updateBot(req, res) {
     const bot = await assertOwnership(req, res, req.params.id);
     if (!bot) return;
 
-    const allowed = ['bot_name', 'bot_number', 'owner_number', 'owner_name', 'prefix', 'footer_text', 'description', 'telegram_token', 'discord_token', 'channel_id', 'qris_url', 'banner_url', 'main_groups', 'daily_limit'];
+    const allowed = ['bot_name', 'bot_number', 'owner_number', 'owner_name', 'prefix', 'footer_text', 'description', 'telegram_token', 'discord_token', 'channel_id', 'qris_url', 'banner_url', 'main_groups', 'daily_limit', 'mode_akses'];
     const sets = [];
     const vals = [];
 
@@ -401,6 +402,9 @@ async function updateBot(req, res) {
     for (const key of allowed) {
       if (req.body[key] !== undefined) {
         if ((key === 'telegram_token' || key === 'discord_token') && String(req.body[key]).includes('•')) continue;
+        if (key === 'mode_akses' && !['public', 'self'].includes(req.body[key])) {
+          return sendError(res, 400, 'Mode akses harus public atau self.');
+        }
         if (key === 'bot_number' && bot.platform === 'whatsapp') {
           const cekNomor = await validasiNomorWa(req.body[key], bot.id);
           if (!cekNomor.ok) return sendError(res, 400, cekNomor.message);
@@ -417,6 +421,9 @@ async function updateBot(req, res) {
 
     vals.push(req.params.id);
     await pool.execute(`UPDATE bots SET ${sets.join(', ')} WHERE id = ?`, vals);
+    if (req.body.mode_akses !== undefined) {
+      require('../engine/modeAkses').setMode(bot.id, req.body.mode_akses);
+    }
 
     const akunBerganti = ['bot_number', 'telegram_token', 'discord_token'].some(key => {
       if (req.body[key] === undefined || String(req.body[key]).includes('•')) return false;

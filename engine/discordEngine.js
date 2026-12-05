@@ -12,6 +12,7 @@ const { botIdentities } = require('./runtime');
 const groupDirectory = require('./groupDirectory');
 const { buildUniversalContext } = require('./universalAdapter');
 const { loadPlugins } = require('./whatsappEngine');
+const { bolehBalas, setMode } = require('./modeAkses');
 
 let Client, GatewayIntentBits;
 try {
@@ -318,6 +319,12 @@ async function handleDiscordMessage(client, message, botData, botId) {
   const text = message.content || '';
   if (!text) return;
 
+  // ── Mode Akses (Public/Self)
+  if (!bolehBalas(botData, { id: message.author.id })) {
+    console.log(`[Bot ${botId}] 🔒 mode self: pesan Discord dari ${message.author.id} diabaikan`);
+    return;
+  }
+
   try {
     await db.stats.tambah('total_messages');
   } catch {}
@@ -519,6 +526,14 @@ async function registerSlashCommands(client) {
 
 async function handleDiscordInteraction(client, interaction, botData, botId) {
   if (!interaction.isChatInputCommand()) return;
+
+  // ── Mode Akses (Public/Self)
+  if (!bolehBalas(botData, { id: interaction.user.id })) {
+    return interaction.reply({
+      content: '🔒 Bot ini sedang mode Self — cuma owner dan developer yang bisa pakai.',
+      ephemeral: true,
+    }).catch(() => {});
+  }
 
   const subCmd = interaction.options.getSubcommand(false);
   const isPrivate = interaction.commandName === 'config';
@@ -729,6 +744,7 @@ async function startDiscordBot(botData) {
   if (!Client) throw new Error('discord.js tidak terinstall');
 
   const botId = botData.id;
+  setMode(botId, botData.mode_akses);
   const token = botData.discord_token || botData.telegram_token;
   if (!token) throw new Error('Token Discord tidak ditemukan');
 

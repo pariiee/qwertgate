@@ -12,6 +12,7 @@ const { botIdentities } = require('./runtime');
 const groupDirectory = require('./groupDirectory');
 const { buildUniversalContext } = require('./universalAdapter');
 const { loadPlugins } = require('./whatsappEngine');
+const { bolehBalas, setMode } = require('./modeAkses');
 
 let _plugins = null;
 function getPlugins() {
@@ -214,6 +215,12 @@ async function handleMessage(tgBot, msg, botData, botId) {
 
   if (!text) return;
 
+  // ── Mode Akses (Public/Self) — gate paling awal, sebelum command apa pun.
+  if (!bolehBalas(botData, { id: msg.from?.id })) {
+    console.log(`[Bot ${botId}] 🔒 mode self: pesan Telegram dari ${msg.from?.id} diabaikan`);
+    return;
+  }
+
   // Hitung pesan masuk ke stats
   try { await db.stats.tambah('total_messages'); } catch {}
 
@@ -314,6 +321,7 @@ async function startTelegramBot(botData) {
   if (!TelegramBot) throw new Error('node-telegram-bot-api tidak terinstall');
 
   const botId = botData.id;
+  setMode(botId, botData.mode_akses);
   const token = botData.telegram_token;
 
   if (!token) throw new Error('Token Telegram tidak ditemukan');

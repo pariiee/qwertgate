@@ -18,6 +18,7 @@ const groupDirectory = require('./groupDirectory');
 const { isPendingSewa } = require('./pendingSewa');
 const sekaliLihat = require('./sekaliLihat');
 const antrianPrompt = require('./antrianPrompt');
+const { bolehBalas, setMode } = require('./modeAkses');
 
 // Track grup yang sudah dikirimi pesan "tidak terdaftar" agar tidak spam
 // Key: `${botId}:${groupJid}` — hapus otomatis setelah 10 menit
@@ -336,6 +337,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   if (!createSqliteStore) throw new Error('@zapo-js/store-sqlite tidak terinstall');
 
   const botId  = botData.id;
+  setMode(botId, botData.mode_akses);
   // Tutup instansi lama yang masih nyangkut (reconnect dobel) supaya WA
   // tidak saling tendang stream_error_replaced / 503.
   if (activeBots.has(botId)) {
@@ -707,6 +709,14 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       : ctx.isPremium        ? 'premium'
       : 'user';
 
+    // ── Mode Akses (panel: Public / Self) ────────────────────────────────────
+    // Self = bot cuma balas owner, developer, dan nomor bot sendiri.
+    // Orang lain: diabaikan total — tanpa balasan, tanpa lolos ke plugin.
+    if (!bolehBalas(botData, { id: ctx.sender, nomor: senderNum })) {
+      console.log(`[Bot ${botId}] 🔒 mode self: pesan dari ${senderNum || ctx.sender} diabaikan`);
+      return;
+    }
+
     // ── Owner greeting ────────────────────────────────────────────────────────
     // Pakai `ctx.isOwner` yang SUDAH dihitung di atas — jangan bandingkan nomor
     // sendiri di sini. Dulu blok ini punya perbandingan terpisah, jadi hasilnya
@@ -736,7 +746,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     // per koma). Dulu blok ini membaca `process.env.DEVELOPER_NUMBER` lalu
     // membuang SEMUA non-digit — dengan nomor jamak ("628a,628b") itu menyatu
     // jadi satu angka palsu yang tidak pernah cocok. Sekarang ikut Set-nya.
-    if (ctx.isGroup && ctx.isDev) {
+    if (ctx.isDev) {
       try {
         const cdKey = `dev:${botId}:${jid}`;
         const last  = devGreetCooldown.get(cdKey) || 0;
