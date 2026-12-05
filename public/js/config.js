@@ -307,38 +307,52 @@
   }
 
   // ── QR / pairing Modal Popup ───────────────────────────────────────────────
+  function setQrMode(pairing) {
+    const mQr = document.getElementById('mode-qr');
+    const mPair = document.getElementById('mode-pairing');
+    if (mQr) mQr.classList.toggle('on', !pairing);
+    if (mPair) mPair.classList.toggle('on', !!pairing);
+  }
+
+  let latestQr = '';
+
   function showQr(qr) {
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
-    const mQr = document.getElementById('mode-qr');
-    const mPair = document.getElementById('mode-pairing');
-    if (mQr) mQr.style.display = 'flex';
-    if (mPair) mPair.style.display = 'none';
+    setQrMode(false);
+
+    latestQr = qr || '';
+    const btnDl = document.getElementById('btn-dl-qr');
+    if (btnDl) btnDl.disabled = !latestQr;
 
     const canvas = document.getElementById('qr-canvas');
-    if (typeof QRCode !== 'undefined' && canvas) {
-      QRCode.toCanvas(canvas, qr, { width: 200, margin: 1 }, (err) => {
+    if (typeof QRCode !== 'undefined' && canvas && latestQr) {
+      QRCode.toCanvas(canvas, latestQr, { width: 220, margin: 1 }, (err) => {
         if (err && canvas.parentElement.querySelector('p')) {
-          canvas.parentElement.querySelector('p').textContent = qr.slice(0, 120) + (qr.length > 120 ? '...' : '');
+          canvas.parentElement.querySelector('p').textContent = latestQr.slice(0, 120) + (latestQr.length > 120 ? '...' : '');
         }
+        if (btnDl) btnDl.disabled = !!err;
       });
     }
+  }
+
+  // Kode 8 karakter ditampilkan 4-4 biar gampang dibaca; yang disalin tetap utuh.
+  function rapikanKode(kode) {
+    const bersih = String(kode || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+    return bersih.length === 8 ? bersih.slice(0, 4) + '-' + bersih.slice(4) : bersih;
   }
 
   function showPairing(code, ttlMs) {
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
-    const mQr = document.getElementById('mode-qr');
-    const mPair = document.getElementById('mode-pairing');
-    if (mQr) mQr.style.display = 'none';
-    if (mPair) mPair.style.display = 'flex';
+    setQrMode(true);
 
     const waitEl = document.getElementById('pair-wait');
     const boxEl = document.getElementById('pair-box');
     const codeEl = document.getElementById('pair-code');
     if (waitEl) waitEl.style.display = 'none';
-    if (boxEl) boxEl.style.display = 'flex';
-    if (codeEl) codeEl.textContent = code;
+    if (boxEl) boxEl.classList.add('on');
+    if (codeEl) codeEl.textContent = rapikanKode(code);
     startPairCountdown(ttlMs || 60000);
   }
 
@@ -365,10 +379,11 @@
     clearInterval(startPairCountdown._t);
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'none'; ov.classList.remove('show'); }
-    const mQr = document.getElementById('mode-qr');
-    const mPair = document.getElementById('mode-pairing');
-    if (mQr) mQr.style.display = 'none';
-    if (mPair) mPair.style.display = 'none';
+    setQrMode(false);
+    const boxEl = document.getElementById('pair-box');
+    const waitEl = document.getElementById('pair-wait');
+    if (boxEl) boxEl.classList.remove('on');
+    if (waitEl) waitEl.style.display = '';
   }
 
   // ── Controls ─────────────────────────────────────────────────────
@@ -398,21 +413,15 @@
     }
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
-    const mQr = document.getElementById('mode-qr');
-    const mPair = document.getElementById('mode-pairing');
 
+    setQrMode(usePairing);
     if (usePairing) {
-      if (mQr) mQr.style.display = 'none';
-      if (mPair) mPair.style.display = 'flex';
       const waitEl = document.getElementById('pair-wait');
       const boxEl = document.getElementById('pair-box');
       const timerEl = document.getElementById('pair-timer');
       if (waitEl) waitEl.style.display = '';
-      if (boxEl) boxEl.style.display = 'none';
+      if (boxEl) boxEl.classList.remove('on');
       if (timerEl) timerEl.textContent = '';
-    } else {
-      if (mPair) mPair.style.display = 'none';
-      if (mQr) mQr.style.display = 'flex';
     }
     ctrlMsg(usePairing ? ('Meminta pairing code untuk ' + botData.bot_number + '...') : 'Memulai bot dengan QR...');
     const d = await api('/api/bots/' + botId + '/start', { method: 'POST', body: JSON.stringify({ use_pairing_code: usePairing }) });
@@ -569,6 +578,21 @@
     if (d.ok) location.href = '/dashboard';
     else alert(d.message);
   }
+
+  const btnDlQr = document.getElementById('btn-dl-qr');
+  if (btnDlQr) btnDlQr.onclick = () => {
+    const canvas = document.getElementById('qr-canvas');
+    if (!latestQr || !canvas) { ctrlMsg('QR belum siap', 'error'); return; }
+    canvas.toBlob((blob) => {
+      if (!blob) { ctrlMsg('Gagal membuat gambar QR', 'error'); return; }
+      const nama = String((botData && (botData.name || botData.bot_number)) || 'bot').replace(/[^a-zA-Z0-9_-]+/g, '-');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'qr-' + nama + '.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, 'image/png');
+  };
 
   const btnCopyPair = document.getElementById('btn-copy-pair');
   if (btnCopyPair) btnCopyPair.onclick = async () => {
