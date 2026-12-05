@@ -163,7 +163,6 @@
     };
     setPfxVal(b.prefix ?? '.');
     setMode(b.mode_akses || 'public');
-    toggleEl(document.getElementById('btn-start-pair'), isWa);
     const fFooter = document.getElementById('cfg-footer');
     if (fFooter) {
       fFooter.value = b.footer_text || '';
@@ -453,12 +452,11 @@
     ctrlMsg._t = setTimeout(() => { el.classList.remove('show'); }, 4000);
   }
 
+  // Start WA: buka pop-up pilih metode (QR / Pairing Code). TG & DC langsung nyala.
   function startBot() {
-    // WhatsApp: tombol Start = QR langsung. Pairing pakai tombol Pairing di sebelahnya.
-    confirmStart(false);
-  }
-  function startBotPair() {
-    confirmStart(true);
+    if (botData?.platform === 'telegram' || botData?.platform === 'discord') { confirmStart(false); return; }
+    const ovPilih = document.getElementById('start-overlay');
+    if (ovPilih) ovPilih.classList.add('show');
   }
   async function confirmStart(usePairing) {
     if (botData?.platform === 'telegram' || botData?.platform === 'discord') {
@@ -479,6 +477,8 @@
       }
     }
     mintaPairing = !!usePairing;
+    const ovPilih = document.getElementById('start-overlay');
+    if (ovPilih) ovPilih.classList.remove('show');
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
 
@@ -732,7 +732,7 @@
   }
 
   (async () => { await whoami(); await loadBot(); })();
-window.startBot = startBot; window.startBotPair = startBotPair; window.stopBot = stopBot; window.confirmStart = confirmStart;
+window.startBot = startBot; window.stopBot = stopBot; window.confirmStart = confirmStart;
 window.setMode = setMode;
 window.restartBot = restartBot; window.clearSession = clearSession; window.dismissQr = dismissQr;
 window.clearTerminal = clearTerminal; window.toggleToken = toggleToken;

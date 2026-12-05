@@ -207,7 +207,44 @@ body.page-bot-config #qr-overlay .qr-instructions{
   </div>
 </div>
 
-<script src="/js/config.js?v=5.9" defer></script>
+<style>
+/* Pop-up pilih metode koneksi — tema terang neo-brutalist */
+body.page-bot-config #start-overlay{background:rgba(21,21,21,.45)!important;backdrop-filter:blur(4px)!important}
+body.page-bot-config #start-overlay .modal{background:#fff!important;border:3px solid #151515!important;border-radius:26px!important;box-shadow:8px 8px 0 #151515!important;padding:26px 22px 24px!important;width:90%!important;max-width:420px!important;margin:auto!important;max-height:92vh!important;overflow:auto!important}
+body.page-bot-config #start-overlay .modal h3{margin:0 0 6px!important;font-size:18px!important;font-weight:800!important;color:#151515!important}
+body.page-bot-config #start-overlay .m-sub{margin:0!important;font-size:13px!important;font-weight:500!important;color:#5E5C70!important}
+body.page-bot-config #start-overlay .start-cards{display:grid!important;grid-template-columns:1fr 1fr!important;gap:12px!important;margin-top:18px!important}
+body.page-bot-config #start-overlay .start-card{display:flex!important;flex-direction:column!important;align-items:center!important;gap:7px!important;padding:18px 12px!important;background:#FAF9FF!important;border:2px solid #151515!important;border-radius:18px!important;box-shadow:3px 3px 0 #151515!important;color:#151515!important;font-family:inherit!important;font-size:13.5px!important;font-weight:800!important;cursor:pointer!important;transition:transform .15s ease,background .15s ease!important}
+body.page-bot-config #start-overlay .start-card:hover{background:#D8FF7A!important;transform:translate(-1px,-1px)!important}
+body.page-bot-config #start-overlay .start-card small{font-size:11px!important;font-weight:500!important;line-height:1.35!important;text-align:center!important;color:#5E5C70!important}
+body.page-bot-config #start-overlay .modal-close{background:#fff!important;border:2px solid #151515!important;border-radius:999px!important;width:32px!important;height:32px!important;color:#151515!important;box-shadow:2px 2px 0 #151515!important}
+body.page-bot-config #start-overlay .modal-close:hover{background:#D8FF7A!important}
+</style>
+
+<!-- Start method modal -->
+<div class="overlay" id="start-overlay">
+  <div class="modal">
+    <button class="modal-close" data-act="dismissQr" aria-label="Tutup">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <h3>Pilih Metode Koneksi</h3>
+    <p class="m-sub">Bagaimana kamu ingin menghubungkan bot ini?</p>
+    <div class="start-cards">
+      <button class="start-card" data-act="confirmStart(false)">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="3.5" y="3.5" width="17" height="17" rx="3" stroke="currentColor" stroke-width="1.6"/><rect x="7.5" y="7.5" width="9" height="9" rx="1.2" fill="currentColor"/></svg>
+        Scan QR
+        <small>Scan QR code dengan kamera HP</small>
+      </button>
+      <button class="start-card" data-act="confirmStart(true)">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="6" y="2.5" width="12" height="19" rx="3" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="17.5" r="1.3" fill="currentColor"/><path d="M9.5 6.5h5M9.5 9.5h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        Pairing Code
+        <small>Masukkan kode 8 digit di HP</small>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/config.js?v=5.10" defer></script>
 </div>
 </body>
 </html>
