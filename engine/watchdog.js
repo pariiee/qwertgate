@@ -18,6 +18,18 @@ const TENGGANG_MS = 2 * 60 * 1000; // ponytail: 2 menit hardcoded — naikkan ka
 
 const timer = new Map(); // botId -> timeout yang lagi jalan
 
+/**
+ * Satu-satunya teks "bot kamu mati". Dipakai watchdog (bot putus) dan
+ * engine/health.js (bot seharusnya jalan tapi tak nyambung), supaya user
+ * tidak menerima dua versi kalimat berbeda untuk masalah yang sama.
+ */
+function teksBotMati(menit) {
+  return `\u26a0\ufe0f *Bot kamu sedang tidak terhubung*\n\n` +
+    `Bot-nya nggak nyambung ke WhatsApp sejak ${menit} menit lalu.\n` +
+    `Coba buka dashboard buat scan ulang QR kalau masih tetap begini:\n` +
+    `/dashboard`;
+}
+
 /** Dipanggil dari handler `close` — jadwalkan kabar, jangan langsung kirim. */
 async function jadwalkanNotifMati(botId, opts = {}) {
   if (timer.has(botId)) return false; // sudah ada yang dijadwalkan, jangan dobel-dobel
@@ -30,12 +42,7 @@ async function jadwalkanNotifMati(botId, opts = {}) {
       const baris = await db.bot.status(botId);
       if (!baris || baris.status === 'connected') return;
 
-      await kirimKeOwnerBot(botId,
-        `⚠️ *Bot kamu sedang tidak terhubung*\n\n` +
-        `Bot-nya nggak nyambung ke WhatsApp sejak ${tenggang / 60000} menit lalu.\n` +
-        `Coba buka dashboard buat scan ulang QR kalau masih tetap begini:\n` +
-        `/dashboard`
-      );
+      await kirimKeOwnerBot(botId, teksBotMati(tenggang / 60000));
     } catch { /* notifikasi itu bonus, bukan alasan bikin engine ribut */ }
   }, tenggang);
 
@@ -63,4 +70,4 @@ async function kirimKeOwnerBot(botId, teks) {
   return kirimKeOwner(baris.user_id, teks);
 }
 
-module.exports = { jadwalkanNotifMati, batalkanNotifMati, kirimKeOwnerBot, TENGGANG_MS };
+module.exports = { jadwalkanNotifMati, batalkanNotifMati, kirimKeOwnerBot, teksBotMati, TENGGANG_MS };

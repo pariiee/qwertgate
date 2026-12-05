@@ -105,12 +105,50 @@ async function periksaDanAlarm(kirim = null) {
   } catch (e) {
     console.error('[Health] alarm gagal dikirim:', e.message);
   }
+
+  // Kabari PEMILIK tiap bot yang bermasalah — lewat bot akunnya sendiri
+  // (engine/notify.kirimKeOwner), dan tautannya /dashboard, bukan /kountole:
+  // halaman admin itu bukan milik user biasa.
+  await kabariPemilik();
+
   return { aksi: 'alarm', hasil };
+}
+
+
+// botId -> waktu terakhir pemilik dikabari (maks 1x sejam per bot)
+const sudahKabari = new Map();
+
+async function kabariPemilik() {
+  if (String(process.env.ALARM_OWNER_AKTIF || '1') === '0') return 0;
+  let baris = [];
+  try {
+    baris = await db.bot.daftarBotBermasalah();
+  } catch (e) {
+    console.warn('[Health] daftar bot bermasalah tak terbaca:', e.message);
+    return 0;
+  }
+  const sekarang = Date.now();
+  let terkirim = 0;
+  for (const b of baris) {
+    const terakhir = sudahKabari.get(b.id) || 0;
+    if (sekarang - terakhir < ULANG_ALARM_MS) continue;
+    sudahKabari.set(b.id, sekarang);
+    try {
+      const { kirimKeOwner } = require('./notify');
+      const { teksBotMati, TENGGANG_MS } = require('./watchdog');
+      const okKirim = await kirimKeOwner(b.user_id, teksBotMati(TENGGANG_MS / 60000));
+      if (okKirim) terkirim++;
+    } catch (e) {
+      console.warn(`[Health] kabar ke pemilik bot ${b.id} gagal: ${e.message}`);
+    }
+  }
+  return terkirim;
 }
 
 /** Dipakai tes — mengembalikan penghitung ke keadaan awal. */
 function reset() {
   gagalBerturut = 0;
+  sudahKabari.clear();
   terakhirAlarm = 0;
   sedangRusak = false;
 }
