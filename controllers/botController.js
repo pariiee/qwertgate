@@ -79,6 +79,35 @@ async function validasiTokenPlatform(platform, token, ignoreBotId = null) {
   return { ok: true };
 }
 
+/**
+ * Nomor WhatsApp disimpan dalam format internasional tanpa tanda baca.
+ * User Indonesia biasa mengetik 08xx; WhatsApp menolak pairing kalau nomor
+ * tidak pakai kode negara, jadi dirapikan di sini: "+62 812-3456-7890" dan
+ * "081234567890" dua-duanya jadi "6281234567890".
+ */
+function normalNomorWa(nilai) {
+  let s = String(nilai == null ? '' : nilai).replace(/\D/g, '');
+  if (!s) return '';
+  if (s.startsWith('0')) s = '62' + s.slice(1);
+  else if (s.startsWith('8')) s = '62' + s;
+  return s;
+}
+
+/** Validasi nomor WA + cek bentrok antar bot (satu nomor = satu bot). */
+async function validasiNomorWa(nilai, ignoreBotId = null) {
+  if (nilai == null || !String(nilai).trim()) return { ok: true, nomor: null };
+  const nomor = normalNomorWa(nilai);
+  if (!/^[1-9]\d{8,14}$/.test(nomor))
+    return { ok: false, message: 'Nomor WhatsApp tidak valid. Pakai format 628xxxxxxxxxx.' };
+  const [dup] = await pool.execute(
+    `SELECT id, bot_name FROM bots WHERE platform = 'whatsapp' AND bot_number = ? ${ignoreBotId ? 'AND id != ?' : ''} LIMIT 1`,
+    ignoreBotId ? [nomor, ignoreBotId] : [nomor]
+  );
+  if (dup.length)
+    return { ok: false, message: 'Nomor WhatsApp ini sudah dipakai bot lain. Satu nomor hanya untuk satu bot.' };
+  return { ok: true, nomor };
+}
+
 function sendError(res, status, message) {
   return res.status(status).json({ ok: false, message });
 }
@@ -261,6 +290,15 @@ async function createBot(req, res) {
     if (platform === 'discord' && !discord_token && !telegram_token)
       return sendError(res, 400, 'Token Bot Discord wajib diisi untuk platform Discord');
 
+    // Nomor WA dirapikan ke format 62... sebelum disimpan (khusus WhatsApp;
+    // di Telegram/Discord kolom ini berisi username/ID, jangan disentuh).
+    let nomorWa = bot_number || null;
+    if (platform === 'whatsapp') {
+      const cekNomor = await validasiNomorWa(bot_number);
+      if (!cekNomor.ok) return sendError(res, 400, cekNomor.message);
+      nomorWa = cekNomor.nomor;
+    }
+
     const ownerMaxN = ownerMax(me[0], pricingStore.plans());
     const jumlahOwner = String(owner_number || '').split(',').map((s) => s.trim()).filter(Boolean).length;
     if (jumlahOwner > ownerMaxN)
@@ -288,7 +326,7 @@ async function createBot(req, res) {
          (user_id, platform, bot_name, bot_number, owner_number, prefix, footer_text,
           description, telegram_token, discord_token, receive_limit, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'disconnected')`,
-      [req.user.id, platform, bot_name, bot_number || null, owner_number || null,
+      [req.user.id, platform, bot_name, nomorWa, owner_number || null,
        prefix, finalFooter, description, tgToken, dcToken,
        receiveLimit(me[0], pricingStore.plans())]
     );
@@ -363,6 +401,13 @@ async function updateBot(req, res) {
     for (const key of allowed) {
       if (req.body[key] !== undefined) {
         if ((key === 'telegram_token' || key === 'discord_token') && String(req.body[key]).includes('•')) continue;
+        if (key === 'bot_number' && bot.platform === 'whatsapp') {
+          const cekNomor = await validasiNomorWa(req.body[key], bot.id);
+          if (!cekNomor.ok) return sendError(res, 400, cekNomor.message);
+          sets.push('bot_number = ?');
+          vals.push(cekNomor.nomor);
+          continue;
+        }
         sets.push(`${key} = ?`);
         vals.push(req.body[key]);
       }
@@ -812,5 +857,7 @@ module.exports = {
   startBot, stopBot, restartBot, clearSession, getBotLogs, clearBotLogs, getBotStats, exportConfig,
   resolveInvite, beliRespon,
   activeBots, activeGroupsPerBot, activeChannelsPerBot,
+  // Diekspor supaya bisa diuji langsung (dipakai rusakNomor-uji.js).
+  normalNomorWa, validasiNomorWa,
 };
 

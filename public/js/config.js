@@ -294,6 +294,11 @@
         if (d.type === 'pairing_code') {
           showPairing(d.payload.code, d.payload.ttlMs);
         }
+        if (d.type === 'pairing_error') {
+          const w = document.getElementById('pair-wait');
+          if (w) { w.style.display = ''; w.textContent = 'Gagal minta kode: ' + (d.payload.message || 'coba lagi'); }
+          ctrlMsg(d.payload.message || 'Gagal minta kode pairing', 'error');
+        }
       } catch {}
     };
     ws.onclose = () => {
@@ -314,6 +319,14 @@
     if (mPair) mPair.classList.toggle('on', !!pairing);
   }
 
+  // Samakan dengan server: 08xx/8xx -> 628xx, buang spasi/tanda hubung.
+  function rapikanNomorWa(nilai) {
+    let n = String(nilai == null ? '' : nilai).replace(/[^0-9]/g, '');
+    if (!n) return '';
+    if (n.startsWith('0')) n = '62' + n.slice(1);
+    else if (n.startsWith('8')) n = '62' + n;
+    return n;
+  }
   let latestQr = '';
   let mintaPairing = false; // true = user pilih Pairing Code, jangan dibajak event QR
 
@@ -407,6 +420,9 @@
     clearInterval(startPairCountdown._t);
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'none'; ov.classList.remove('show'); }
+    // Overlay pemilih metode juga harus ikut tertutup saat tombol X ditekan.
+    const pemilih = document.getElementById('start-overlay');
+    if (pemilih) pemilih.classList.remove('show');
     setQrMode(false);
     const boxEl = document.getElementById('pair-box');
     const waitEl = document.getElementById('pair-wait');
@@ -435,9 +451,16 @@
       if (!d?.ok) ctrlMsg(d?.message || 'Gagal menyalakan bot', 'error');
       return;
     }
-    if (usePairing && (!botData?.bot_number || !botData.bot_number.trim())) {
-      ctrlMsg('Isi Nomor Bot WA dulu di form Konfigurasi sebelum pakai Pairing Code.', 'error');
-      return;
+    if (usePairing) {
+      const nomor = rapikanNomorWa(botData?.bot_number);
+      if (!nomor) {
+        ctrlMsg('Isi Nomor Bot WA dulu di form Konfigurasi sebelum pakai Pairing Code.', 'error');
+        return;
+      }
+      if (!/^[1-9]\d{8,14}$/.test(nomor)) {
+        ctrlMsg('Nomor Bot WA tidak valid. Pakai format 628xxxxxxxxxx lalu simpan Konfigurasi.', 'error');
+        return;
+      }
     }
     mintaPairing = !!usePairing;
     const ov = document.getElementById('qr-overlay');
@@ -567,9 +590,16 @@
       err.classList.add('show');
       return;
     }
+    const elNomor = document.getElementById('cfg-botnum');
+    if (elNomor && botData?.platform === 'whatsapp') {
+      const rapi = rapikanNomorWa(elNomor.value);
+      if (rapi) elNomor.value = rapi;
+    }
     const body = {
       bot_name: document.getElementById('cfg-name').value.trim(),
-      bot_number: document.getElementById('cfg-botnum').value.trim() || undefined,
+      bot_number: (botData?.platform === 'whatsapp'
+        ? rapikanNomorWa(document.getElementById('cfg-botnum').value)
+        : document.getElementById('cfg-botnum').value.trim()) || undefined,
       owner_number: ownerVal,
       owner_name: document.getElementById('cfg-ownername').value.trim() || undefined,
       prefix: document.getElementById('cfg-prefix').value.trim(),

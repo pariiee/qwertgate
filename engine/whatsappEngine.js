@@ -1003,7 +1003,11 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
 
   // ── Pairing code mode ─────────────────────────────────────────────────────
   if (usePairingCode && botData.bot_number) {
-    const phoneNumber = botData.bot_number.replace(/\D/g, '');
+    // Samakan dengan aturan panel: 08xx/8xx -> 628xx. WhatsApp menolak
+    // nomor tanpa kode negara dan dulu errornya cuma masuk log.
+    let phoneNumber = String(botData.bot_number).replace(/\D/g, '');
+    if (phoneNumber.startsWith('0')) phoneNumber = '62' + phoneNumber.slice(1);
+    else if (phoneNumber.startsWith('8')) phoneNumber = '62' + phoneNumber;
 
     // Docs zapo-js: "wait for auth_pairing_required OR any QR" — keduanya
     // menandakan server sudah siap menerima pairing code request
@@ -1027,6 +1031,9 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
         broadcast(botId, 'pairing_code', { code: formatted });
       } catch (e) {
         await logBot(botId, 'error', `Gagal mendapatkan pairing code: ${e.message}`);
+        // Kabari panel supaya user melihat alasannya, bukan menunggu kode
+        // yang tidak akan datang.
+        broadcast(botId, 'pairing_error', { message: e.message || 'Gagal mendapatkan pairing code' });
       }
     });
 
