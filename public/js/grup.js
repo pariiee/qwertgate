@@ -25,6 +25,9 @@
     meta: null,
     setting: {},
     requests: [],
+    mute: false,
+    sewa: null,
+    bisaSewa: false,
     tab: 'umum',
     bot: { nomor: null, nama: null, status: '', online: false, dimuat: false },
     epoch: 0,            // naik tiap nomor bot berganti: hasil request lama dibuang
@@ -53,20 +56,20 @@
       nama: 'WhatsApp', ikon: 'chat', ruang: 'grup', idBot: 'Nomor bot aktif', idBotKecil: 'nomor bot',
       subStat: 'grup yang sedang diikuti nomor bot', keluar: 'Keluar ruang', owner: 'owner',
       tambahHint: '62812xxxx (pisah koma)',
-      f: { tutup: 1, tambah: 1, permintaan: 1, promote: 1, undang: 1, autoacc: 1, dokumen: 1 }
+      f: { tutup: 1, tambah: 1, permintaan: 1, promote: 1, undang: 1, autoacc: 1, dokumen: 1, mute: 1, sewa: 1 }
     },
     telegram: {
       nama: 'Telegram', ikon: 'send', ruang: 'grup', idBot: 'Username bot', idBotKecil: 'akun bot',
       subStat: 'grup tempat bot menjadi anggota', keluar: 'Keluar grup', owner: 'creator',
       tambahHint: '',
-      f: { tutup: 1, tambah: 0, permintaan: 1, promote: 1, undang: 1, autoacc: 1, dokumen: 0 },
+      f: { tutup: 1, tambah: 0, permintaan: 1, promote: 1, undang: 1, autoacc: 1, dokumen: 0, mute: 0, sewa: 0 },
       noteTambah: 'Telegram tidak mengizinkan bot menambah anggota langsung. Bagikan link undangan lewat tombol di atas.'
     },
     discord: {
       nama: 'Discord', ikon: 'pad', ruang: 'server', idBot: 'Akun bot', idBotKecil: 'akun bot',
       subStat: 'server tempat bot terpasang', keluar: 'Keluarkan bot dari server', owner: 'owner',
       tambahHint: '',
-      f: { tutup: 0, tambah: 0, permintaan: 0, promote: 0, undang: 1, autoacc: 0, dokumen: 0 },
+      f: { tutup: 0, tambah: 0, permintaan: 0, promote: 0, undang: 1, autoacc: 0, dokumen: 0, mute: 0, sewa: 0 },
       noteTambah: 'Discord tidak mengizinkan bot menambah anggota langsung. Bagikan link undangan lewat tombol di atas.'
     }
   };
@@ -499,6 +502,9 @@
       }
       S.setting = j.setting || {};
       S.requests = j.requests || [];
+      S.mute = j.mute === true;
+      S.sewa = j.sewa || null;
+      S.bisaSewa = j.bisaSewa === true;
       S.sync = Date.now();
       gambarDetail();
       pulihkanDraft(draft);
@@ -539,6 +545,7 @@
 
     var f = P().f;
     if (S.tab === 'permintaan' && !f.permintaan) S.tab = 'umum';
+    if (S.tab === 'sewa' && !f.sewa) S.tab = 'umum';
     var saya = S.bot.nomor ? peserta.filter(isBot)[0] : null;
     var botAdmin = saya ? saya.peran !== 'member' : (typeof m.botAdmin === 'boolean' ? m.botAdmin : null);
 
@@ -565,6 +572,7 @@
     h += '<div class="rg-tabs" role="tablist">' +
       tabBtn('umum', 'Umum') + tabBtn('otomasi', 'Otomasi') +
       tabBtn('anggota', 'Anggota', peserta.length) + (f.permintaan ? tabBtn('permintaan', 'Permintaan', S.requests.length || 0) : '') +
+      (f.sewa ? tabBtn('sewa', 'Sewa', badgeSewa()) : '') +
       '</div>';
 
     // --- Umum
@@ -603,6 +611,10 @@
         '<div class="rg-row"><div class="rg-lbl"><b>Limit pesan harian</b><small>Kosongkan = tanpa batas. Isi angka 1–10000.</small></div>' +
         '<input class="rg-in rg-num" id="in-limit" inputmode="numeric" value="' + esc(st.limit_daily || '') + '" placeholder="∞" aria-label="Limit pesan harian" /></div>' +
       '</div>' +
+      (f.mute ? '<div class="rg-sect"><h3>Bot di ruang ini</h3>' +
+        sw('', 'Bisukan bot', 'Bot diam di ruang ini dan tidak membalas perintah. Anggota tetap bisa chat seperti biasa.', S.mute, 'data-ubah="mute"') +
+        '<div class="rg-hint">Setara perintah .mute / .unmute di WhatsApp.</div>' +
+      '</div>' : '') +
       '<div class="rg-sect"><h3>Jam operasional</h3>' +
         '<div class="rg-two">' +
           '<div><label class="rg-lbl2" for="in-open">Jam buka</label><input class="rg-in" id="in-open" type="time" value="' + esc(st.open_time || '') + '" /></div>' +
@@ -636,12 +648,59 @@
         '<button type="button" class="rg-btn rg-btn-sm rg-btn-danger" id="btn-req-tolak" data-do="tolak-semua">Tolak semua</button></div>' +
       '</div><div class="rg-members rg-reqlist" id="daftar-req"></div></div></div>';
 
+    // --- Sewa
+    if (f.sewa) {
+      var sw = S.sewa || null;
+      var exp = sw && sw.expired_at ? Number(sw.expired_at) : 0;
+      var sisa = exp ? Math.ceil((exp - Date.now()) / 86400000) : 0;
+      var aktif = exp > Date.now();
+      var tag = !exp
+        ? (sw && sw.pending_ms ? '<span class="rg-tag">Menunggu bot masuk</span>' : '<span class="rg-tag">Tanpa masa sewa</span>')
+        : (aktif ? '<span class="rg-tag ok">Aktif</span>' : '<span class="rg-tag bad">Sudah habis</span>');
+      var ket;
+      if (!exp) {
+        ket = sw && sw.pending_ms
+          ? 'Sewa ' + Math.round(sw.pending_ms / 86400000) + ' hari menunggu bot bergabung ke ruang ini.'
+          : 'Ruang ini tidak punya batas masa sewa, jadi bot tidak akan keluar sendiri.';
+      } else if (aktif) {
+        ket = 'Sisa ' + sisa + ' hari. Bot keluar otomatis saat masa sewa habis.';
+      } else {
+        ket = 'Masa sewa sudah lewat. Perpanjang untuk mengaktifkan lagi.';
+      }
+      h += '<div class="rg-pane" data-pane="sewa">' +
+        '<div class="rg-sect"><h3>Status sewa</h3>' +
+          '<div class="rg-row"><div class="rg-lbl"><b>' + (exp ? 'Berakhir ' + esc(tglSewa(exp)) : 'Belum ada masa sewa') + '</b><small>' + esc(ket) + '</small></div>' + tag + '</div>' +
+        '</div>' +
+        (S.bisaSewa
+          ? '<div class="rg-sect"><h3>Perpanjang sewa</h3>' +
+            '<div class="rg-inline">' + [7, 15, 30, 60].map(function (n) {
+              return '<button type="button" class="rg-btn rg-btn-sm rg-btn-ghost" data-do="sewa-hari" data-hari="' + n + '">' + n + ' hari</button>';
+            }).join('') + '</div>' +
+            '<label class="rg-lbl2" for="in-sewa-hari">Durasi (hari)</label>' +
+            '<div class="rg-inline"><input class="rg-in" id="in-sewa-hari" inputmode="numeric" value="30" />' +
+            '<button type="button" class="rg-btn rg-btn-sm" data-do="sewa-tambah">Tambah masa sewa</button></div>' +
+            '<div class="rg-hint">Durasi ditambahkan ke sisa sewa. Kalau sudah habis atau belum pernah disewa, dihitung dari sekarang.</div>' +
+          '</div>'
+          : '<div class="rg-note">Masa sewa diatur admin. Hubungi admin kalau perlu diperpanjang.</div>') +
+      '</div>';
+    }
+
     $('detail').innerHTML = h;
     isiAnggota();
     isiPermintaan();
     pilihTab(S.tab);
   }
 
+  function tglSewa(ms) {
+    try { return new Date(ms).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }); }
+    catch (x) { return '-'; }
+  }
+  function badgeSewa() {
+    var sw = S.sewa;
+    if (!sw || !sw.expired_at) return 0;
+    var sisa = Math.ceil((Number(sw.expired_at) - Date.now()) / 86400000);
+    return sisa <= 7 ? Math.max(sisa, 0) || 1 : 0;
+  }
   function tabBtn(id, label, n) {
     return '<button type="button" class="rg-tab" role="tab" data-tab="' + id + '">' + label +
       (n ? '<em>' + n + '</em>' : '') + '</button>';
@@ -799,6 +858,22 @@
     }
   }
 
+  async function ubahMute(el) {
+    var jid = S.aktif;
+    if (!jid) return;
+    var nyala = !!el.checked;
+    el.disabled = true;
+    try {
+      await api(API + '/' + ENC(jid) + '/mute', { method: 'POST', body: JSON.stringify({ nyala: nyala }) });
+      S.mute = nyala;
+      toast(nyala ? 'Bot dibisukan di ruang ini' : 'Bot aktif lagi di ruang ini');
+      setTimeout(function () { if (S.aktif === jid) bukaGrup(jid, { senyap: true }); }, 600);
+    } catch (e) {
+      el.checked = !nyala;
+      toast(e.message, true);
+    } finally { el.disabled = false; }
+  }
+
   function antre(kunci, nilai) {
     S.antrian[kunci] = nilai;
     clearTimeout(S.simpanTimer);
@@ -868,6 +943,27 @@
       case 'req-lagi': S.reqLimit += 50; return isiPermintaan();
       case 'setujui-semua': return aksiMassal('setujui', el);
       case 'tolak-semua': return aksiMassal('tolak', el);
+      case 'sewa-hari': {
+        var inp = $('in-sewa-hari');
+        if (inp) inp.value = el.dataset.hari || '';
+        return;
+      }
+      case 'sewa-tambah': {
+        var n = Number(($('in-sewa-hari') || {}).value);
+        if (!Number.isFinite(n) || n < 1 || n > 3650) return toast('Isi durasi 1–3650 hari', true);
+        var pesan = (S.sewa && S.sewa.expired_at && S.sewa.expired_at > Date.now() ? 'Sewa sekarang aktif, durasi ditambahkan ke sisa. ' : '')
+          + 'Tambah ' + n + ' hari masa sewa ruang ini?';
+        if (!(await tanya(pesan, { ok: 'Tambah ' + n + ' hari' }))) return;
+        el.disabled = true;
+        try {
+          var r = await api(API + '/' + ENC(S.aktif) + '/sewa', { method: 'POST', body: JSON.stringify({ hari: n }) });
+          if (r && r.expired_at) S.sewa = { expired_at: r.expired_at, pending_ms: null, nama: S.sewa && S.sewa.nama };
+          toast('Sewa ditambah ' + n + ' hari');
+          gambarDetail();
+        } catch (e) { toast(e.message, true); }
+        finally { el.disabled = false; }
+        return;
+      }
       case 'simpan-teks': {
         var isi = {
           welcome_msg: v('in-welcome'), bye_msg: v('in-bye'),
@@ -900,6 +996,7 @@
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (el.dataset && el.dataset.set) antre(el.dataset.set, el.checked ? 1 : 0);
+    else if (el.dataset && el.dataset.ubah === 'mute') ubahMute(el);
     else if (el.dataset && el.dataset.ubah === 'tutup') {
       aksi({ aksi: el.checked ? 'close' : 'open' }, { sukses: el.checked ? 'Ruang ditutup' : 'Ruang dibuka' });
     }

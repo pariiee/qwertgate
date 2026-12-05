@@ -101,6 +101,8 @@ class RemoteRunner {
   async groupAksi() { throw this._belum(); }
   async simpanSetting() { throw this._belum(); }
   async groupAvatar() { throw this._belum(); }
+  async setMute() { throw this._belum(); }
+  async perpanjangSewa() { throw this._belum(); }
 }
 
 module.exports = { RemoteRunner };

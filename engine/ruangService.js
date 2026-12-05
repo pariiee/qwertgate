@@ -12,6 +12,8 @@
 
 const { db } = require('./store');
 const directory = require('./groupDirectory');
+const globalSettings = require('../config/globalSettings');
+const HARI_SEWA_MAKS = 3650;
 
 const GROUP_JID_RE = /^[0-9]{5,25}@g\.us$/;
 const TELEGRAM_ID_RE = /^(?:-?\d{5,20}|@[A-Za-z0-9_]{5,32})$/;
@@ -312,7 +314,14 @@ async function detail(bot, jid) {
   }
 
   const setting = await bacaSetting(bot.id, jid);
-  return { group, setting, requests, invite };
+  const sewaRow = await db.sewa.get(bot.id, jid).catch(() => null);
+  const sewa = sewaRow ? {
+    expired_at: sewaRow.expired_at == null ? null : Number(sewaRow.expired_at),
+    pending_ms: sewaRow.pending_ms == null ? null : Number(sewaRow.pending_ms),
+    nama: sewaRow.group_name || null,
+  } : null;
+  const mute = bot.platform === 'whatsapp' ? globalSettings.getMuteGrup(bot.id, jid) : null;
+  return { group, setting, requests, invite, sewa, mute };
 }
 
 async function simpanSetting(bot, jid, isi) {
@@ -338,6 +347,48 @@ async function simpanSetting(bot, jid, isi) {
   await db.groupSettings.pastikan(bot.id, jid);
   await db.groupSettings.set(bot.id, jid, fields);
   return { ok: true };
+}
+
+/**
+ * Bisukan bot di satu ruang (state bot-level: data/bot-global-settings.json).
+ * Hanya WhatsApp — engine Telegram/Discord belum membaca kunci mute ini.
+ */
+async function setMute(bot, jid, nyala) {
+  bot = await barisBot(bot);
+  if (bot.platform !== 'whatsapp') {
+    const e = new Error('Fitur bisukan bot baru tersedia untuk WhatsApp');
+    e.status = 400;
+    throw e;
+  }
+  globalSettings.setMuteGrup(bot.id, jid, !!nyala);
+  return { mute: !!nyala };
+}
+
+/**
+ * Tambah masa sewa ruang (tabel bot_sewa) — versi panel dari `.addsewa`.
+ * Kalau sewa masih aktif, durasi ditambahkan ke sisa; kalau belum/lewat,
+ * dihitung dari sekarang.
+ */
+async function perpanjangSewa(bot, jid, hari) {
+  bot = await barisBot(bot);
+  if (bot.platform !== 'whatsapp') {
+    const e = new Error('Masa sewa ruang hanya berlaku untuk WhatsApp');
+    e.status = 400;
+    throw e;
+  }
+  const jumlah = Number(hari);
+  if (!Number.isFinite(jumlah) || jumlah < 1 || jumlah > HARI_SEWA_MAKS) {
+    const e = new Error(`Durasi sewa harus 1–${HARI_SEWA_MAKS} hari`);
+    e.status = 400;
+    throw e;
+  }
+  const lama = await db.sewa.get(bot.id, jid).catch(() => null);
+  const nama = (lama && lama.group_name) || String(jid).split('@')[0];
+  const ms = Math.round(jumlah * 86400000);
+  if (lama && lama.expired_at != null) await db.sewa.aktivasi(bot.id, jid, nama, ms);
+  else await db.sewa.setExpired(bot.id, jid, nama, Date.now() + ms);
+  const baris = await db.sewa.get(bot.id, jid);
+  return { hari: Math.round(jumlah), expired_at: baris && baris.expired_at != null ? Number(baris.expired_at) : null };
 }
 
 function daftarPeserta(body) {
@@ -595,4 +646,4 @@ async function avatar(bot, jid) {
   }
 }
 
-module.exports = { listGroups, detail, simpanSetting, aksi, avatar };
+module.exports = { listGroups, detail, simpanSetting, aksi, avatar, setMute, perpanjangSewa };

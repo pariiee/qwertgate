@@ -9,7 +9,7 @@
  */
 
 const { pool } = require('../config/database');
-const { ADMIN_ROLE } = require('../config/plan');
+const { ADMIN_ROLE, SUBADMIN_ROLE } = require('../config/plan');
 const runner = require('../engine/botRunner');
 
 const GROUP_JID_RE = /^[0-9]{5,25}@g\.us$/;
@@ -59,6 +59,10 @@ function jidGrup(raw, platform) {
   return null;
 }
 
+function isStaf(user) {
+  return !!(user && [ADMIN_ROLE, SUBADMIN_ROLE].includes(user.role));
+}
+
 async function listGroups(req, res) {
   try {
     const bot = await botMilik(req, res);
@@ -82,7 +86,7 @@ async function detailGroup(req, res) {
     const jid = jidGrup(req.params.jid, bot.platform);
     if (!jid) return gagal(res, 400, 'ID ruang tidak valid');
     const out = await runner.groupDetail(bot, jid);
-    return res.json({ ok: true, ...out });
+    return res.json({ ok: true, ...out, bisaSewa: isStaf(req.user) });
   } catch (err) {
     return tanggapiError(res, err, 'Gagal memuat detail ruang');
   }
@@ -114,6 +118,34 @@ async function aksiGroup(req, res) {
   }
 }
 
+async function setMuteGroup(req, res) {
+  try {
+    const bot = await botMilik(req, res);
+    if (!bot) return;
+    const jid = jidGrup(req.params.jid, bot.platform);
+    if (!jid) return gagal(res, 400, 'ID ruang tidak valid');
+    const nyala = !!(req.body || {}).nyala;
+    const out = await runner.setMute(bot, jid, nyala);
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    return tanggapiError(res, err, 'Gagal mengubah status bisukan bot');
+  }
+}
+
+async function perpanjangSewaGroup(req, res) {
+  try {
+    if (!isStaf(req.user)) return gagal(res, 403, 'Hanya admin yang bisa mengubah masa sewa');
+    const bot = await botMilik(req, res);
+    if (!bot) return;
+    const jid = jidGrup(req.params.jid, bot.platform);
+    if (!jid) return gagal(res, 400, 'ID ruang tidak valid');
+    const out = await runner.perpanjangSewa(bot, jid, (req.body || {}).hari);
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    return tanggapiError(res, err, 'Gagal memperpanjang sewa ruang');
+  }
+}
+
 async function avatarGroup(req, res) {
   try {
     const bot = await botMilik(req, res);
@@ -129,4 +161,4 @@ async function avatarGroup(req, res) {
   }
 }
 
-module.exports = { listGroups, detailGroup, simpanSetting, aksiGroup, avatarGroup };
+module.exports = { listGroups, detailGroup, simpanSetting, aksiGroup, avatarGroup, setMuteGroup, perpanjangSewaGroup };

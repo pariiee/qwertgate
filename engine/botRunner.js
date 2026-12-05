@@ -93,6 +93,14 @@ class LocalRunner {
   async groupAvatar(bot, jid) {
     return svc().avatar(bot, jid);
   }
+
+  async setMute(bot, jid, nyala) {
+    return svc().setMute(bot, jid, nyala);
+  }
+
+  async perpanjangSewa(bot, jid, hari) {
+    return svc().perpanjangSewa(bot, jid, hari);
+  }
 }
 
 /**
@@ -129,4 +137,6 @@ module.exports = {
   groupAksi: (...a) => runner.groupAksi(...a),
   simpanSetting: (...a) => runner.simpanSetting(...a),
   groupAvatar: (...a) => runner.groupAvatar(...a),
+  setMute: (...a) => runner.setMute(...a),
+  perpanjangSewa: (...a) => runner.perpanjangSewa(...a),
 };
