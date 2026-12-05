@@ -68,7 +68,8 @@ function bolehBalas(botData, { id, nomor } = {}) {
   if (nomorSender && (nomorSender === owner || nomorSender === sendiri)) return true;
 
   // Developer: cocok lewat ID (Telegram/Discord) atau nomor (WhatsApp).
-  if (idStr && (DEV_IDS.has(idStr) || DEV_NUMBERS.has(nomorSender))) return true;
+  // Jangan digerbangi `idStr` — engine WA bisa cuma kirim nomor.
+  if (DEV_IDS.has(idStr) || DEV_NUMBERS.has(nomorSender)) return true;
 
   return false;
 }
