@@ -2,6 +2,10 @@
 
 require('dotenv').config();
 
+// API YaPari v2 mengirim payload di `.data`; salin ke `.results` agar plugin
+// lama (download, search, stalker, maker, tools) tetap jalan tanpa diedit satu-satu.
+require('./engine/apiNormalizer').pasang(require('axios'));
+
 process.on('unhandledRejection', (reason) => {
   console.error('[Process] Unhandled Rejection:', reason?.message || reason);
 });

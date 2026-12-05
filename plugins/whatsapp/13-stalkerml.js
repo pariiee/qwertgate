@@ -61,13 +61,17 @@ module.exports = async function stalkerMlHandler(ctx) {
     await react(mess.reactLoading);
     const axios = require('axios');
     const { data } = await axios.get(`${process.env.BASE_API}api/stalker/ml`, {
-      params: { id: `${id}(${zone})`, card: true },
+      // BE minta format "12345678 (1234)" — pakai spasi, bukan kurung rapat.
+      params: { id: `${id} (${zone})`, card: true },
       headers: { 'X-API-Key': process.env.KEY_API },
       timeout: 25000,
+      // BE membalas 404 + pesan jelas untuk ID salah; jangan ditelan axios.
+      validateStatus: () => true,
     });
-    const r = data?.result;
+    if (data?.success === false) throw new Error(data?.message || 'ID/Zone tidak ditemukan');
+    const r = data?.data || data?.result;
     const prof = r?.profile;
-    if (!prof) throw new Error('ID/Zone tidak ditemukan');
+    if (!prof) throw new Error(data?.message || 'ID/Zone tidak ditemukan');
 
     const st  = r?.stats || {};
     const sk  = r?.skins || {};
