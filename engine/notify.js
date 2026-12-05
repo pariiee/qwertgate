@@ -119,7 +119,24 @@ async function kirimKeNomor(nomor, teks) {
   const bersih = String(nomor || '').replace(/\D/g, '');
   if (!bersih || !teks) return false;
   const { activeBots } = require('./runtime');
-  for (const botId of activeBots.keys()) {
+
+  // Alarm hanya boleh keluar lewat bot milik akun admin/subadmin
+  // (`kawula` = admin, `kontul` = subadmin). Tanpa ini, alarm sistem bisa
+  // terkirim dari bot milik user biasa — dan penerimanya melihat nomor asing.
+  // Kalau daftarnya tidak bisa dibaca (DB rusak) atau tak satu pun online,
+  // jatuh ke semua bot online: alarm lebih baik sampai daripada rapi tapi hilang.
+  let urutan = [...activeBots.keys()];
+  try {
+    const ids = await db.bot.daftarBotAdmin();
+    const set = new Set(ids.map((x) => String(x)));
+    const pilih = urutan.filter((k) => set.has(String(k)));
+    if (pilih.length) urutan = pilih;
+    else console.warn('[Notif] tidak ada bot admin/subadmin online — pakai bot lain');
+  } catch (e) {
+    console.warn('[Notif] gagal cek bot admin/subadmin:', e.message);
+  }
+
+  for (const botId of urutan) {
     if (await kirimLewatBot(botId, bersih, teks)) return true;
   }
   console.warn(`[Notif] tidak ada bot online — pesan ke ${bersih} TIDAK terkirim`);

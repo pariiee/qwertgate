@@ -203,6 +203,19 @@ const bot = {
     );
     return rows[0] || {};
   },
+
+  /**
+   * Bot yang boleh jadi PENGIRIM alarm sistem: milik akun admin/subadmin
+   * (role `kawula` = admin, `kontul` = subadmin). Dipakai engine/notify.js —
+   * alarm tidak boleh keluar lewat bot milik user biasa.
+   */
+  async daftarBotAdmin() {
+    const [rows] = await pool.execute(
+      `SELECT b.id FROM bots b JOIN users u ON u.id = b.user_id
+        WHERE u.role IN ('kawula', 'kontul') AND b.is_running = 1`
+    );
+    return rows.map((r) => r.id);
+  },
 };
 
 // ── users ─────────────────────────────────────────────────────────────────────
