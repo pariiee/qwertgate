@@ -21,6 +21,9 @@ const { rapikanError } = require('../../engine/pesanError');
 const { db }      = require('../../engine/store');
 const sharedStore = require('../../engine/gameStore');
 
+// API YaPari v2 membungkus payload di `.data` (versi lama: `.results`). Terima keduanya.
+const hasilApi = (r) => (r && (r.data || r.results)) || {};
+
 const TIMEOUT_MS      = 60000;  // 60 detik (asahotak, caklontong)
 const TIMEOUT_F100_MS = 120000; // 120 detik (family100)
 const TIMEOUT_FISIKA  = 30000;  // 30 detik (fisika, kuisislami)
@@ -617,8 +620,8 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const soal    = data?.results?.soal;
-        const jawaban = data?.results?.jawaban;
+        const soal    = hasilApi(data).soal;
+        const jawaban = hasilApi(data).jawaban;
         if (!soal || !jawaban) throw new Error('Format data soal tidak valid dari API');
 
         const caption =
@@ -789,9 +792,9 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const question = data?.results?.question;
-        const answer   = data?.results?.answer;
-        const detail   = data?.results?.detail || '';
+        const question = hasilApi(data).question;
+        const answer   = hasilApi(data).answer;
+        const detail   = hasilApi(data).detail || '';
         if (!question || !answer) throw new Error('Format data soal tidak valid dari API');
 
         const caption =
@@ -855,8 +858,8 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const soal    = data?.results?.soal;
-        const jawaban = data?.results?.jawaban;
+        const soal    = hasilApi(data).soal;
+        const jawaban = hasilApi(data).jawaban;
         if (!soal || !Array.isArray(jawaban) || jawaban.length === 0)
           throw new Error('Format data soal tidak valid dari API');
 
@@ -930,11 +933,11 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const soal      = data?.results?.soal;
-        const pilihan   = data?.results?.pilihan;
-        const jawaban   = data?.results?.jawaban;
-        const deskripsi = data?.results?.deskripsi || '';
-        const level     = data?.results?.level || 'medium';
+        const soal      = hasilApi(data).soal;
+        const pilihan   = hasilApi(data).pilihan;
+        const jawaban   = hasilApi(data).jawaban;
+        const deskripsi = hasilApi(data).deskripsi || '';
+        const level     = hasilApi(data).level || 'medium';
         if (!soal || !Array.isArray(pilihan) || !jawaban) throw new Error('Format data soal tidak valid dari API');
 
         const { jawabanHuruf, pilihanTeks } = parsePilgan(pilihan, jawaban);
@@ -996,11 +999,11 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const soal      = data?.results?.soal;
-        const pilihan   = data?.results?.jawabanGanda;
-        const jawaban   = data?.results?.jawaban;
-        const deskripsi = data?.results?.deskripsi || '';
-        const level     = data?.results?.level || 'medium';
+        const soal      = hasilApi(data).soal;
+        const pilihan   = hasilApi(data).jawabanGanda;
+        const jawaban   = hasilApi(data).jawaban;
+        const deskripsi = hasilApi(data).deskripsi || '';
+        const level     = hasilApi(data).level || 'medium';
         if (!soal || !Array.isArray(pilihan) || !jawaban) throw new Error('Format data soal tidak valid dari API');
 
         const { jawabanHuruf, pilihanTeks } = parsePilgan(pilihan, jawaban);
@@ -1061,10 +1064,10 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const soal      = data?.results?.soal;
-        const pilihan   = data?.results?.pilihan;
-        const jawaban   = data?.results?.jawaban;
-        const deskripsi = data?.results?.deskripsi || '';
+        const soal      = hasilApi(data).soal;
+        const pilihan   = hasilApi(data).pilihan;
+        const jawaban   = hasilApi(data).jawaban;
+        const deskripsi = hasilApi(data).deskripsi || '';
         if (!soal || !Array.isArray(pilihan) || !jawaban) throw new Error('Format data soal tidak valid dari API');
 
         const { jawabanHuruf, pilihanTeks } = parsePilgan(pilihan, jawaban);
@@ -1124,8 +1127,8 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const soal    = data?.results?.soal;
-        const jawaban = data?.results?.jawaban;
+        const soal    = hasilApi(data).soal;
+        const jawaban = hasilApi(data).jawaban;
         if (!soal || !jawaban) throw new Error('Format data soal tidak valid dari API');
 
         const caption =
@@ -1177,9 +1180,9 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const singkatan    = data?.results?.singkatan;
-        const kepanjangan  = data?.results?.kepanjangan;
-        const deskripsi    = data?.results?.deskripsi || '';
+        const singkatan    = hasilApi(data).singkatan;
+        const kepanjangan  = hasilApi(data).kepanjangan;
+        const deskripsi    = hasilApi(data).deskripsi || '';
         if (!singkatan || !kepanjangan) throw new Error('Format data soal tidak valid dari API');
 
         const caption =
@@ -1235,9 +1238,9 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const soal    = data?.results?.soal;
-        const jawaban = data?.results?.jawaban;
-        const tipe    = data?.results?.tipe || '';
+        const soal    = hasilApi(data).soal;
+        const jawaban = hasilApi(data).jawaban;
+        const tipe    = hasilApi(data).tipe || '';
         if (!soal || !jawaban) throw new Error('Format data soal tidak valid dari API');
 
         const caption =
@@ -1293,9 +1296,10 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const name  = data?.results?.name;
-        const image = data?.results?.image;
-        const anime = data?.results?.anime || [];
+        const name  = hasilApi(data).name;
+        const image = hasilApi(data).image;
+        const anime = hasilApi(data).anime || [];
+        const desc  = hasilApi(data).desc || '';
         if (!name || !image) throw new Error('Format data soal tidak valid dari API');
 
         // Download + konversi ke JPEG
@@ -1305,7 +1309,9 @@ module.exports = async function gameHandler(ctx) {
 
         const caption =
           `🎭 *TEBAK KARAKTER ANIME*\n\n` +
-          `🎌 Muncul di: ${anime.slice(0, 2).join(', ')}${anime.length > 2 ? `, +${anime.length - 2} lagi` : ''}\n\n` +
+          (anime.length
+            ? `🎌 Muncul di: ${anime.slice(0, 2).join(', ')}${anime.length > 2 ? `, +${anime.length - 2} lagi` : ''}\n\n`
+            : (desc ? `🎌 ${desc}\n\n` : '')) +
           `_Siapa karakter ini?_\n\n` +
           `┌─────────────────\n` +
           `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
@@ -1359,8 +1365,8 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const bendera = data?.results?.bendera;
-        const nama    = data?.results?.nama;
+        const bendera = hasilApi(data).bendera;
+        const nama    = hasilApi(data).nama;
         if (!bendera || !nama) throw new Error('Format data soal tidak valid dari API');
 
         const caption =
@@ -1413,14 +1419,14 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const gambar     = data?.results?.gambar;
-        const deskripsi  = data?.results?.deskripsi || '';
-        const tahunRilis = data?.results?.tahun_rilis || '?';
-        const tipe       = data?.results?.tipe || '?';
-        const genre      = data?.results?.genre || [];
-        const studio     = data?.results?.studio || '?';
-        const score      = data?.results?.score || '?';
-        const jawaban    = data?.results?.jawaban;
+        const gambar     = hasilApi(data).gambar;
+        const deskripsi  = hasilApi(data).deskripsi || '';
+        const tahunRilis = hasilApi(data).tahun_rilis || '?';
+        const tipe       = hasilApi(data).tipe || '?';
+        const genre      = hasilApi(data).genre || [];
+        const studio     = hasilApi(data).studio || '?';
+        const score      = hasilApi(data).score || '?';
+        const jawaban    = hasilApi(data).jawaban;
         if (!gambar || !jawaban) throw new Error('Format data soal tidak valid dari API');
 
         // Download gambar dan konversi ke JPEG supaya tampil di semua platform
@@ -1488,9 +1494,9 @@ module.exports = async function gameHandler(ctx) {
           timeout: 15000,
         });
 
-        const index   = data?.results?.index;
-        const gambar  = data?.results?.image;
-        const jawaban = data?.results?.answer;
+        const index   = hasilApi(data).index;
+        const gambar  = hasilApi(data).image;
+        const jawaban = hasilApi(data).answer;
         if (!gambar || !jawaban) throw new Error('Format data soal tidak valid dari API');
 
         // Download + konversi JPEG, sama kaya tebakanime biar tampil di semua platform
