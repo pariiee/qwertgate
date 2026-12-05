@@ -11,7 +11,7 @@ const { rapikanError } = require('../../engine/pesanError');
 const crypto = require('crypto');
 const { db }   = require('../../engine/store');
 const mess = require('../../config/mess');
-const { isJlidUser } = require('../../engine/jid');
+const { isJlidUser, isLid, toPn, lidToPn, participantJids } = require('../../engine/jid');
 
 // ─── In-memory stores ────────────────────────────────────────────────────────
 const tembakStore    = new Map(); // sender -> target jid
@@ -652,6 +652,40 @@ function checkTTTWinner(board) {
 
 function getMentioned(ctx) {
   return ctx.msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
+}
+
+/**
+ * Siapa yang dituju `.tf`/command sejenis.
+ *
+ * Urutan: mention asli (tag) -> nomor yang ditulis tangan (`@62812...` di teks,
+ * di WhatsApp itu cuma teks biasa, bukan mention) -> orang yang pesannya dikutip.
+ * Tanpa ini, `.tf @62812... 1000` selalu dianggap "tanpa target" walau orangnya
+ * jelas ada di grup — keluhan "user tidak ditemukan padahal .me-nya level 1".
+ * LID (`...@lid`) dipetakan ke nomor lewat engine/jid; kalau belum ketemu,
+ * biarkan LID-nya (pemanggil yang memutuskan).
+ */
+async function lengkapiLid(client, jidGrup, lid) {
+  try {
+    const meta = await client.group.queryGroupMetadata(jidGrup);
+    // participantJids() sekalian mengisi peta LID->nomor (lihat engine/jid).
+    participantJids(meta?.participants || []);
+  } catch { /* metadata tak tersedia — tetap coba cache yang ada */ }
+  return lidToPn(lid);
+}
+
+function jidTarget(ctx, sisaArgs = []) {
+  const info = ctx.msg?.message?.extendedTextMessage?.contextInfo
+            || ctx.msg?.message?.imageMessage?.contextInfo || {};
+  const tag = (info.mentionedJid || [])[0];
+  if (tag) return lidToPn(tag);
+
+  // WAJIB pakai '@' — angka polos di argumen adalah nominal, bukan nomor.
+  const tok = sisaArgs.find((a) => /^@\d{7,15}$/.test(String(a)));
+  if (tok) return toPn(tok.slice(1));
+
+  const kutip = info.participant;
+  if (kutip && kutip !== ctx.sender) return lidToPn(kutip);
+  return null;
 }
 
 // ─── Helper: resolve mention jid (support LID) ───────────────────────────────
@@ -2534,9 +2568,21 @@ module.exports = async function funRpgHandler(ctx) {
       let sisaArgs   = args;
       if (!dariAlias && JENIS_TF[kata0]) { jenis = JENIS_TF[kata0]; sisaArgs = args.slice(1); }
 
-      const mentioned = getMentioned(ctx);
-      const target    = mentioned[0];
-      const nominal   = parseInt(sisaArgs.filter(a => !a.startsWith('@')).join(''), 10);
+      let target    = jidTarget(ctx, sisaArgs);
+      const nominal = parseInt(sisaArgs.filter(a => !a.startsWith('@')).join(''), 10);
+
+      // Grup mode LID: tag datang sebagai `...@lid`. Pilih kunci yang barisnya
+      // sudah ada (nomor kalau member itu tercatat sebagai nomor, LID kalau
+      // grupnya memang pakai LID) — supaya transfer masuk ke akun yang sama
+      // dengan yang dilihat `.me`, bukan bikin baris bayangan.
+      if (target && isLid(target)) {
+        const pn = await lengkapiLid(client, jid, target);
+        if (pn !== target) {
+          const barisPn  = await findMember(botId, pn);
+          const barisLid = barisPn ? null : await findMember(botId, target);
+          target = barisLid ? target : pn;
+        }
+      }
 
       if (!target || !nominal || isNaN(nominal)) {
         if (jenis === 'limit') {
@@ -2569,7 +2615,13 @@ module.exports = async function funRpgHandler(ctx) {
       if (!pengirim) { await reply('❌ User tidak valid.'); return true; }
       let targetRow = await findMember(botId, target);
       if (!targetRow) targetRow = await getOrCreateMember(botId, target, resolveMentionNum(target));
-      if (!targetRow) { await reply('❌ Target tidak valid.'); return true; }
+      if (!targetRow) {
+        await reply(
+          '❌ User tidak ditemukan.\n\n' +
+          'Tag/kutip pesannya, atau tulis nomornya langsung — contoh: ' + p + 'tf 62812xxxx 1000'
+        );
+        return true;
+      }
 
       const sudah = await hitungTransferHari(botId, sender);
       if (sudah >= TRANSFER_LIMIT_HARIAN) {
