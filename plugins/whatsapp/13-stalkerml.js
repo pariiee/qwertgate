@@ -132,7 +132,10 @@ module.exports = async function stalkerMlHandler(ctx) {
     const pesan = String(e?.message || e);
     console.error('[ML] gagal:', e?.stack || pesan);
     await react(mess.reactError);
-    if (/zone address|NOT_FOUND|tidak ditemukan/i.test(pesan)) {
+    if (/game auth|zone address/i.test(pesan)) {
+      // Bukan salah ID: server API gagal login ke Moonton, semua ID kena tolak.
+      await reply('⚠️ Server API gagal login ke Moonton (auth), jadi ID apa pun ditolak. Coba lagi nanti.');
+    } else if (/NOT_FOUND|tidak ditemukan/i.test(pesan)) {
       await reply('❌ ID/Zone tidak ditemukan. Cek lagi Role ID + Zone ID-nya.');
     } else {
       await reply(`${mess.error}\n${rapikanError(e)}`);
