@@ -443,7 +443,7 @@ async function klaimBerkala(botId, jid, kolomWaktu, ambangMs, tambah = {}, absol
 }
 
 /**
- * klaimBerEnergi(botId, jid, { kolomWaktu, ambangMs, biayaEnergi, tambah, absolut })
+ * klaimBerEnergi(botId, jid, { kolomWaktu, ambangMs, biayaEnergi, energiMaks, energiBaru, tambah, absolut })
  * — klaim ber-cooldown YANG SEKALIGUS memotong energi, dalam SATU query.
  *
  * Kenapa terpisah dari klaimBerkala: handler ber-energi (mancing/berburu/kerja)
@@ -2372,6 +2372,7 @@ module.exports = async function funRpgHandler(ctx) {
         kolomWaktu:  'last_mancing',
         ambangMs:    MANCING_COOLDOWN,
         biayaEnergi: 15,
+        energiMaks:  ENERGI_MAKS,
         energiBaru:  energiAwal - 15,
         tambah:      { money: reward },
         absolut:     { xp: newXp, level: newLevel },
@@ -2525,6 +2526,7 @@ module.exports = async function funRpgHandler(ctx) {
         kolomWaktu:  'last_kerja',
         ambangMs:    KERJA_COOLDOWN,
         biayaEnergi: 25,
+        energiMaks:  ENERGI_MAKS,
         energiBaru:  energiAwal - 25,
         tambah:      { money: reward },
         absolut:     { xp: newXp, level: newLevel },
