@@ -5299,11 +5299,11 @@ ${rapikanError(e)}`);
         } catch (e) {
           console.warn(`[tt] BE tiktok tidak menjawab wajar (${e.message})`);
         }
-        let   res     = data?.results || {};
+        let   res     = data?.data || data?.results || {};
         // BE udah ngasih alasan yang manusiawi ("linknya udah nggak ada", "ini post
         // foto, bukan video"). Dulu alasan itu dibuang dan diganti kalimat generik,
         // jadi member nggak pernah tahu kenapa gagalnya.
-        let   alasanBe = data?.message || '';
+        let   alasanBe = data?.success === false ? (data?.message || '') : '';
 
         // Endpoint YaPari bisa balas success:false padahal link-nya SAH — yang kena
         // blok adalah scraper TikTok di sisi BE ("ssr retry 0..2: status 200 tanpa
