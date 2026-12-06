@@ -768,6 +768,11 @@ wss.on('close', () => clearInterval(heartbeat));
 // supaya pesan()/selesai() di gate bikin bot benar-benar atomik.
 const kapasitas = require('./engine/kapasitasRuntime');
 
+// Reset limit harian (00:00 WIB). Satu timer untuk seluruh proses; tanggal
+// terakhir disimpan di data/limit-harian.json supaya restart tidak memberi
+// reset gratis di tengah hari.
+require('./engine/limitHarian').mulai();
+
 const redisBus = require('./config/redisBus');
 const INSTANCE_ID = Math.random().toString(36).slice(2);
 

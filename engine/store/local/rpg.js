@@ -94,6 +94,22 @@ const rpg = {
   },
 
   /**
+   * Reset limit harian semua member terdaftar ke limit paket botnya.
+   * Satu UPDATE untuk semua bot supaya jam reset tidak jadi N query.
+   * Owner/premium tidak terpengaruh: gerbang limit melewati mereka.
+   */
+  async resetLimitHarian(defLimit) {
+    const [r] = await pool.execute(
+      `UPDATE rpg_members m
+         JOIN bots b ON b.id = m.bot_id
+          SET m.lim = COALESCE(NULLIF(b.daily_limit, 0), ?)
+        WHERE m.registered = 1`,
+      [defLimit]
+    );
+    return r.affectedRows;
+  },
+
+  /**
    * Auto-daftar pemilik bot: nama DITIMPA dan progres direset.
    */
   async daftarPemilik(botId, jid, nama, lim) {

@@ -1017,9 +1017,15 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   // ── Welcome / Bye hook ────────────────────────────────────────────────────
   // zapo-js emits 'group_participants' when members join/leave.
   // Logika dipindah ke engine/participan.js (Tahap 0e) agar bisa diuji terpisah.
-  client.on('group_participants', (event) => {
+  // Adapter zapo meng-emit 'group-participants.update' (lihat
+  // engine/zapo/client.js bridgeEvents). Dulu engine mendengar
+  // 'group_participants' yang tidak pernah di-emit, jadi welcome/bye/autoacc
+  // tidak pernah jalan. Dengar dua-duanya supaya aman lintas adapter.
+  const tanganiParticipan = (event) => {
     require('./participan').tangani({ botId, client, event, logBot }).catch(() => {});
-  });
+  };
+  client.on('group-participants.update', tanganiParticipan);
+  client.on('group_participants', tanganiParticipan);
 
   // ── Pairing code mode ─────────────────────────────────────────────────────
   if (usePairingCode && botData.bot_number) {

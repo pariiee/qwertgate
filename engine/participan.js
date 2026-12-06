@@ -38,22 +38,36 @@ async function tangani({ botId, client, event, logBot }) {
     const groupName = meta?.subject || jid.split('@')[0];
     const groupDesc = meta?.desc || '';
 
+    // Yang menentukan = saklar panel (welcome_on / bye_on), bukan ada tidaknya
+    // teks. Dulu handler cuma cek teks: user yang menyalakan saklar di panel
+    // tapi belum pernah `setwelcome` tidak dapat sambutan sama sekali.
+    const nyala = (v) => (v === undefined || v === null ? true : Number(v) !== 0);
+    let prefix = '.';
+    try { prefix = (await db.bot.ringkas(botId))?.prefix || '.'; } catch { /* pakai default */ }
+
+    const teksWelcome = String(settings.welcome_msg || '').trim()
+      || `👋 Selamat datang @user di *@subject*!\n\nSemoga betah. Ketik *${prefix}menu* untuk lihat fitur.`;
+    const teksBye = String(settings.bye_msg || '').trim()
+      || '👋 @user telah keluar dari *@subject*.\n\nSemoga sukses di luar sana.';
+
     for (const participantJid of participants) {
       const mention = participantJid.split('@')[0];
 
-      if (action === 'add' && settings.welcome_msg) {
-        const teks = settings.welcome_msg
+      if (action === 'add' && nyala(settings.welcome_on)) {
+        const teks = teksWelcome
           .replace(/@user/g, `@${mention}`)
           .replace(/@subject/g, groupName)
           .replace(/@desc/g, groupDesc);
         await client.message.send(jid, teks, { mentions: [participantJid] });
+        if (logBot) await logBot(botId, 'info', `Welcome: ${mention} masuk ${groupName}`);
       }
 
-      if (action === 'remove' && settings.bye_msg) {
-        const teks = settings.bye_msg
+      if (action === 'remove' && nyala(settings.bye_on)) {
+        const teks = teksBye
           .replace(/@user/g, `@${mention}`)
           .replace(/@subject/g, groupName);
         await client.message.send(jid, teks, { mentions: [participantJid] });
+        if (logBot) await logBot(botId, 'info', `Bye: ${mention} keluar ${groupName}`);
       }
     }
   } catch (e) {
