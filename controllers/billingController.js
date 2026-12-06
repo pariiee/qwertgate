@@ -266,12 +266,33 @@ async function jalankanEfekSamping({ userId, plan, akhir, kuota, matiKarenaPaket
  */
 async function klaimTrial(userId, ip = null) {
   const [rows] = await pool.execute(
-    'SELECT trial_used_at, phone FROM users WHERE id = ?',
+    'SELECT trial_used_at, phone, plan, plan_expired_at FROM users WHERE id = ?',
     [userId]
   );
-  if (!rows[0] || rows[0].trial_used_at) return { ok: false, message: 'Trial sudah pernah dipakai di akun ini' };
+  const u = rows[0];
+  if (!u) return { ok: false, message: 'Akun tidak ditemukan' };
 
-  const userPhone = rows[0].phone ? String(rows[0].phone).trim() : null;
+  const masaHari = pricingStore.all().trial_days || TRIAL.days;
+
+  // Trial sudah diklaim tapi BELUM dijalankan (belum ada bot): jangan bilang
+  // "sudah pernah dipakai" — trial-nya masih utuh, tinggal buat bot pertama.
+  if (u.trial_used_at && !u.plan_expired_at && u.plan === TRIAL.id) {
+    return { ok: true, plan: TRIAL.id, days: masaHari, sampai: null, menunggu: true };
+  }
+  if (u.trial_used_at) return { ok: false, message: 'Trial sudah pernah dipakai di akun ini' };
+
+  // Server penuh: JANGAN tandai trial. `trial_used_at` cuma boleh terpakai
+  // kalau user benar-benar dapat bot — kalau tidak, trial-nya hangus percuma.
+  const kapasitas = require('../engine/kapasitasRuntime');
+  const snap = kapasitas.snap || kapasitas.hitung(false) || {};
+  if (Math.max(0, Number(snap.slot) || 0) < 1) {
+    return {
+      ok: false,
+      message: `Server sedang penuh${snap.pembatas ? ` (pembatas: ${snap.pembatas})` : ''} — trial belum bisa diklaim. Coba lagi nanti.`,
+    };
+  }
+
+  const userPhone = u.phone ? String(u.phone).trim() : null;
 
   // Anti-Spam: Kunci klaim per IP / per nomor WhatsApp agar tidak bikin akun dummy berulang
   if (ip || userPhone) {
@@ -295,13 +316,15 @@ async function klaimTrial(userId, ip = null) {
   );
   if (upd.affectedRows !== 1) return { ok: false, message: 'Trial sudah pernah dipakai di akun ini' };
 
-  const days = pricingStore.all().trial_days || TRIAL.days;
-  const akhir = new Date(Date.now() + days * 86400000);
+  // Masa trial sengaja BELUM dihitung di sini: `plan_expired_at` dibiarkan
+  // NULL dan baru diisi saat bot pertama sukses dibuat (botController.create).
+  // Kalau dihitung dari detik klaim, server yang penuh bisa menghabiskan hari
+  // trial tanpa user sempat punya bot.
   await pool.execute(
-    'UPDATE users SET plan = ?, plan_slots = 1, plan_expired_at = ? WHERE id = ?',
-    [TRIAL.id, akhir, userId]
+    'UPDATE users SET plan = ?, plan_slots = 1, plan_expired_at = NULL WHERE id = ?',
+    [TRIAL.id, userId]
   );
-  return { ok: true, plan: TRIAL.id, days, sampai: akhir };
+  return { ok: true, plan: TRIAL.id, days: masaHari, sampai: null, menunggu: true };
 }
 
 /** POST /api/billing/trial — klaim trial 3 hari (sekali per akun/IP/nomor). */
@@ -310,7 +333,14 @@ async function klaimTrialSendiri(req, res) {
     const ip = req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress;
     const hasil = await klaimTrial(req.user.id, ip);
     if (!hasil.ok) return sendError(res, 400, hasil.message);
-    return res.json({ ok: true, hari: hasil.days, message: `Trial ${hasil.days} hari aktif` });
+    return res.json({
+      ok: true,
+      hari: hasil.days,
+      menunggu: !!hasil.menunggu,
+      message: hasil.menunggu
+        ? `Trial ${hasil.days} hari siap — hitungan mulai saat bot pertama kamu dibuat`
+        : `Trial ${hasil.days} hari aktif`,
+    });
   } catch (err) {
     console.error('[Billing] klaimTrialSendiri error:', err.message);
     return sendError(res, 500, 'Terjadi kesalahan server');

@@ -167,14 +167,13 @@ async function status(req, res) {
     versi = require('../package.json').version || null;
   } catch { /* package.json tanpa version — bukan alasan gagal */ }
 
-  // Angka kapasitas realtime: engine/kapasitasRuntime (sampling 2 detik).
+  // Angka kapasitas realtime: engine/kapasitasRuntime (sampling 2 detik),
+  // lalu satu rumus di engine/slotInfo — sama persis dengan /api/health.
   const kap = require('../engine/kapasitasRuntime');
   const k = kap.snap || kap.hitung(false) || {};
-  const maxConfig = parseInt(process.env.MAX_RUNNING_BOTS, 10);
-  const maxBots = Number.isInteger(maxConfig) && maxConfig > 0
-    ? maxConfig
-    : (Number(k.botAktif) || 0) + (Number(k.slot) || 0);
-  const sisaSlotBot = Math.max(0, Math.min(Number(k.slot) || 0, maxBots - (Number(k.botAktif) || 0)));
+  const info = require('../engine/slotInfo').angka(k);
+  const maxBots = info.maks;
+  const sisaSlotBot = info.sisa;
 
   return res.json({
     ok: true,
@@ -415,7 +414,11 @@ async function publicHealth(req, res) {
       };
     } catch {}
 
-    const maxBots = parseInt(process.env.MAX_RUNNING_BOTS, 10) || 50;
+    // GLOBAL, bukan per akun: jumlahkan semua bot di server. Rumusnya sama
+    // dengan panel admin (engine/slotInfo) — jangan bikin angka sendiri.
+    const info = require('../engine/slotInfo').angka(
+      require('../engine/kapasitasRuntime').snap
+    );
     const cleanLogs = require('../engine/publicActivity').getActivities();
 
     const ramUsedMb = Math.round(resrc.ram.terpakai / (1024 * 1024));
@@ -436,7 +439,13 @@ async function publicHealth(req, res) {
         ram: { percent: ramPercent, usedMb: ramUsedMb, totalMb: ramTotalMb },
         disk: { percent: diskPercent, usedGb: diskUsedGb, totalGb: diskTotalGb },
         uptime: upStr,
-        bots: { online: counts.online, max: maxBots, totalRegistered: counts.total }
+        bots: {
+          online: counts.online,
+          terpakai: info.terpakai,
+          max: info.maks,
+          sisa: info.sisa,
+          totalRegistered: counts.total,
+        }
       },
       services: {
         database: { status: dbOk ? 'healthy' : 'down' },
@@ -460,7 +469,8 @@ function kapasitasSnap(req, res) {
   const kap = require('../engine/kapasitasRuntime');
   const s = kap.snap || kap.hitung(false);
   if (!s) return sendError(res, 503, 'Kapasitas belum siap, coba lagi sebentar lagi');
-  return res.json(s);
+  // + angka turunan (terpakai / maks / sisa) dari rumus yang sama dengan health.
+  return res.json({ ...s, ...require('../engine/slotInfo').angka(s) });
 }
 
 module.exports = { status, kapasitasSnap, audit, pendapatan, broadcast, catatAudit, catatLogSistem, getSystemLogs, publicHealth, dbProfil, storeProfil };

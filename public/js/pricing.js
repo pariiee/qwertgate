@@ -109,7 +109,7 @@
   async function klaimTrial() {
     const d = await api('/api/billing/trial', { method: 'POST' });
     if (!d?.ok) return showToast(d?.message || 'Tidak bisa klaim trial', 'error');
-    showToast('Trial ' + d.hari + ' hari aktif!', 'success');
+    showToast(d.message || ('Trial ' + d.hari + ' hari aktif!'), 'success');
     await whoami();
     await loadPaket();
   }

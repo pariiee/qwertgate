@@ -48,6 +48,21 @@ const LIMIT_DEFAULT = 20;
 /** Langganan user masih berlaku? */
 const aktif = (u) => !!u?.plan_expired_at && new Date(u.plan_expired_at) > new Date();
 
+/**
+ * Trial sudah diklaim tapi BOT PERTAMA belum dibuat — masa aktifnya belum mulai
+ * (lihat klaimTrial: `plan_expired_at` dibiarkan NULL). Ini bukan langganan
+ * aktif, tapi user tetap harus bisa memakai 1 slot trial-nya.
+ */
+const trialMenunggu = (u) =>
+  !!u &&
+  u.plan === TRIAL.id &&
+  !!u.trial_used_at &&
+  !u.plan_expired_at && // belum pernah dijalankan (bukan trial yang sudah lewat)
+  !aktif(u);
+
+/** Berhak memakai slot & fitur paket: langganan aktif, atau trial menunggu. */
+const berhak = (u) => aktif(u) || trialMenunggu(u);
+
 /** Cari paket berdasarkan id, termasuk Trial. `plans` dari pricingStore. */
 function paketOf(planId, plans) {
   return [...(plans || DEFAULT_PLANS), TRIAL].find((p) => p.id === planId) || null;
@@ -61,6 +76,10 @@ function paketOf(planId, plans) {
 function slotsOf(user, plans) {
   if (!user) return 0;
   if ([ADMIN_ROLE, SUBADMIN_ROLE].includes(user.role)) return 999;
+  // Trial sudah diklaim, bot pertama belum dibuat: masa aktif belum mulai,
+  // tapi slot harus tetap bisa dipakai. Kalau tidak, user dapat "Trial aktif"
+  // yang tidak bisa dipakai membuat bot sama sekali.
+  if (trialMenunggu(user)) return Number(user.plan_slots) || TRIAL.slots;
   // Langganan habis = 0 slot, titik. Dicek DULU sebelum `plan_slots`, karena
   // sisa nilai trial/paket lama masih nempel di kolom itu — kalau urutannya
   // kebalik, slot gratis jalan terus walau masa aktifnya sudah lewat.
@@ -78,7 +97,7 @@ function slotsOf(user, plans) {
  */
 function kuotaBot(pemilik, bot, plans) {
   if (pemilik && [ADMIN_ROLE, SUBADMIN_ROLE].includes(pemilik.role)) return 99999;
-  if (!pemilik || !aktif(pemilik)) return 0;
+  if (!pemilik || !berhak(pemilik)) return 0;
   const p = paketOf(pemilik.plan, plans);
   const langit = p?.daily_limit || LIMIT_DEFAULT;
   const sendiri = Number(bot?.daily_limit);
@@ -88,7 +107,7 @@ function kuotaBot(pemilik, bot, plans) {
 /** Batas jumlah nomor owner (owner number) yang boleh dipakai user. */
 function ownerMax(pemilik, plans) {
   if (pemilik && [ADMIN_ROLE, SUBADMIN_ROLE].includes(pemilik.role)) return 999;
-  if (!pemilik || !aktif(pemilik)) return 0;
+  if (!pemilik || !berhak(pemilik)) return 0;
   const dariPaket = Number(paketOf(pemilik.plan, plans)?.owner_max) || 0;
   const ekstra = Number(pemilik.extra_owners) || 0;
   return dariPaket + ekstra;
@@ -99,7 +118,7 @@ function receiveLimit(pemilik, plans) {
   // 0 = tidak dibatasi (engine cek `receive_limit > 0`). Admin juga 0, bukan
   // Infinity — nilainya disimpan ke kolom INT, dan Infinity bikin INSERT gagal.
   if (pemilik && [ADMIN_ROLE, SUBADMIN_ROLE].includes(pemilik.role)) return 0;
-  if (!pemilik || !aktif(pemilik)) return 0;
+  if (!pemilik || !berhak(pemilik)) return 0;
   const dariPaket = Number(paketOf(pemilik.plan, plans)?.receive_limit) || 0;
   const ekstra = Number(pemilik.extra_quota) || 0;
   return dariPaket + ekstra;
@@ -115,5 +134,5 @@ function roleOf(user) {
 
 module.exports = {
   ADMIN_ROLE, SUBADMIN_ROLE, TRIAL, DEFAULT_PLANS, SLOT_DEFAULT, LIMIT_DEFAULT,
-  aktif, roleOf, slotsOf, paketOf, kuotaBot, ownerMax, receiveLimit,
+  aktif, trialMenunggu, berhak, roleOf, slotsOf, paketOf, kuotaBot, ownerMax, receiveLimit,
 };

@@ -797,8 +797,13 @@
     const warna = k.sehat === 'penuh' ? '#ef4444' : k.sehat === 'waspada' ? '#f59e0b' : '#10b981';
     const val = tile.querySelector('.val');
     const sub = tile.querySelector('.sub');
-    if (val) { val.textContent = `sisa ~${k.slot} slot`; val.style.color = warna; }
-    if (sub) sub.textContent = `${k.perBotMB} MB/bot · pembatas: ${k.pembatas}`;
+    // terpakai / kapasitas — angka turunan dari server (engine/slotInfo);
+    // fallback rumus yang sama kalau event WebSocket lama belum mengirimnya.
+    const terpakai = Number(k.terpakai ?? k.botAktif ?? 0);
+    const maks = Number(k.maks ?? (k.envMaks ? k.envMaks : terpakai + (Number(k.slot) || 0)));
+    const sisa = Number(k.sisa ?? Math.max(0, maks - terpakai));
+    if (val) { val.textContent = `${terpakai} / ${maks}`; val.style.color = warna; }
+    if (sub) sub.textContent = `sisa ~${sisa} slot · ${k.perBotMB} MB/bot · pembatas: ${k.pembatas}`;
     tile.style.borderColor = warna + '55';
     tile.dataset.sehat = k.sehat;
     tile.title = `pembatas: ${k.pembatas} · RAM tersedia ${Math.round(k.tersediaMB)} MB · ` +

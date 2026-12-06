@@ -209,7 +209,13 @@
           : `Masa aktif paketmu tinggal <b>${hari} hari</b>.`,
       });
     } else if (me.trial_used && !me.plan_aktif) {
-      baris.push({ kritis: true, teks: 'Paketmu <b>tidak aktif</b>. Bot berhenti membalas sampai paket diperpanjang.' });
+      // Trial diklaim tapi bot pertama belum dibuat: bukan "tidak aktif",
+      // hitungan harinya memang belum jalan. Jangan takut-takuti user.
+      if ((Number(me.slots_max) || 0) > 0) {
+        baris.push({ kritis: false, teks: `Trial kamu <b>siap dipakai</b> — hitungan ${(me && me.trial_hari) || 7} hari mulai saat bot pertamamu dibuat.` });
+      } else {
+        baris.push({ kritis: true, teks: 'Paketmu <b>tidak aktif</b>. Bot berhenti membalas sampai paket diperpanjang.' });
+      }
     }
 
     if (!baris.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
@@ -287,16 +293,22 @@
       return;
     }
 
-    txt('st-role', me.is_admin ? 'Staff' : (me.plan_aktif ? (me.slots || 1) + ' Slot' : '0 Slot'));
+    // Trial yang sudah diklaim tapi bot pertamanya belum dibuat tetap pegang
+    // slot (lihat config/plan.js trialMenunggu) — tampilkan sebagai slot aktif.
+    const trialSiap = !me.is_admin && !me.plan_aktif && !!me.trial_used && (Number(me.slots_max) || 0) > 0;
+    txt('st-role', me.is_admin ? 'Staff' : ((me.plan_aktif || trialSiap) ? (me.plan_aktif ? (me.slots || 1) : (Number(me.slots_max) || 1)) + ' Slot' : '0 Slot'));
     document.getElementById('st-role-sub').textContent = me.is_admin
       ? 'Akses Staff Bot Manager'
-      : (me.plan_aktif ? 'Slot bot aktif' : 'Belum ada slot aktif');
+      : (me.plan_aktif ? 'Slot bot aktif' : (trialSiap ? 'Trial siap dipakai' : 'Belum ada slot aktif'));
 
     const exp = me.plan_expired_at ? new Date(me.plan_expired_at) : null;
     const hari = exp ? Math.ceil((exp - Date.now()) / 86400000) : null;
     if (me.plan_aktif && exp) {
       txt('st-exp', exp.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }), hari <= 3 ? 'warn' : 'ok');
       document.getElementById('st-exp-sub').textContent = hari <= 0 ? 'Berakhir hari ini' : `Sisa ${hari} hari`;
+    } else if (trialSiap) {
+      txt('st-exp', 'Belum mulai', 'warn');
+      document.getElementById('st-exp-sub').textContent = 'Hitungan trial mulai saat bot pertama dibuat';
     } else if (me.trial_used) {
       txt('st-exp', 'Tidak ada', 'dim');
       document.getElementById('st-exp-sub').textContent = 'Paket berakhir \u2014 perpanjang di halaman Pricing';

@@ -46,8 +46,15 @@ async function checkAuthSession() {
     const m = data.metrics || {};
     const s = data.services || {};
 
-    document.getElementById('val-bots').textContent = `${m.bots?.online || 0} / ${m.bots?.max || 50}`;
-    document.getElementById('val-bots-sub').textContent = `${m.bots?.totalRegistered || 0} bot terdaftar`;
+    // Global (semua bot di server), terpakai / kapasitas — angka ini datang
+    // dari rumus server yang sama dengan panel admin.
+    const b = m.bots || {};
+    const terpakai = b.terpakai ?? b.online ?? 0;
+    const maks = Number.isFinite(b.max) ? b.max : null;
+    document.getElementById('val-bots').textContent = `${terpakai} / ${maks === null ? '\u2013' : maks}`;
+    document.getElementById('val-bots-sub').textContent = maks === null
+      ? `${b.totalRegistered || 0} bot terdaftar \u00b7 kapasitas memuat\u2026`
+      : `${b.totalRegistered || 0} bot terdaftar \u00b7 sisa ${b.sisa ?? Math.max(0, maks - terpakai)} slot`;
 
     document.getElementById('val-ram').textContent = `${m.ram?.percent || 0}%`;
     document.getElementById('val-ram-sub').textContent = `${m.ram?.usedMb || 0} MB / ${m.ram?.totalMb || 0} MB`;

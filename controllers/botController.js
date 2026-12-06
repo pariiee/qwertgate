@@ -4,7 +4,7 @@ const path   = require('path');
 const fs     = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const { pool } = require('../config/database');
-const { ADMIN_ROLE, SUBADMIN_ROLE, slotsOf, ownerMax, receiveLimit, aktif } = require('../config/plan');
+const { ADMIN_ROLE, SUBADMIN_ROLE, TRIAL, slotsOf, ownerMax, receiveLimit, aktif } = require('../config/plan');
 const { resolveBotId, pastikanSlug } = require('../config/botSlug');
 const pricingStore = require('../config/pricingStore');
 
@@ -253,7 +253,7 @@ async function createBot(req, res) {
     }
 
     const [me] = await pool.execute(
-      'SELECT role, plan, plan_expired_at, plan_slots FROM users WHERE id = ?',
+      'SELECT role, plan, plan_expired_at, plan_slots, trial_used_at FROM users WHERE id = ?',
       [req.user.id]
     );
     const maks = slotsOf(me[0], pricingStore.plans());
@@ -333,6 +333,17 @@ async function createBot(req, res) {
     );
 
     const botId = result.insertId;
+
+    // Trial: masa aktif baru MULAI di sini — bot pertama benar-benar jadi.
+    // Klaim trial cuma menyiapkan slot (`plan_expired_at` = NULL); kalau
+    // server penuh setelah klaim, hari trial tidak ikut hangus.
+    if (me[0].plan === TRIAL.id && me[0].trial_used_at && !me[0].plan_expired_at) {
+      const hari = pricingStore.all().trial_days || TRIAL.days;
+      await pool.execute(
+        'UPDATE users SET plan_slots = 1, plan_expired_at = ? WHERE id = ?',
+        [new Date(Date.now() + hari * 86400000), req.user.id]
+      );
+    }
 
     const slug = await pastikanSlug(botId);
 
