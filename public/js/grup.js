@@ -108,7 +108,8 @@
   function terapkanPlatform() {
     var p = P();
     document.body.setAttribute('data-plat', S.plat);
-    $('plat-chip').innerHTML = svg(p.ikon, 18) + '<span class="rg-plat-nm">' + esc(p.nama) + '</span>';
+    var ic = (typeof window.platIcon === 'function') ? window.platIcon(S.plat, 20) : svg(p.ikon, 18);
+    $('plat-chip').innerHTML = ic + '<span class="rg-plat-nm">' + esc(p.nama) + '</span>';
     $('plat-chip').title = p.nama;
     $('plat-chip').setAttribute('aria-label', p.nama);
     $('st-nomor-lbl').textContent = p.idBot;
@@ -1111,6 +1112,10 @@
 
   /* ---------- init ---------- */
   (async function init() {
+    // head.js dimuat defer: kalau belum siap, pasang ulang ikon asli setelah window load
+    if (typeof window.platIcon !== 'function') window.addEventListener('load', function () {
+      if (typeof window.platIcon === 'function') terapkanPlatform();
+    });
     setLinkBot();
     placeholderDetail();
     gambarDaftar(true);
