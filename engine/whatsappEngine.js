@@ -300,7 +300,7 @@ function buildContext(client, event, botData) {
     // details") nempel di setiap balasan, jadi dibuang (commit b62eaf4).
     // Versi sekarang (permintaan user 2026-11-26): balasan tampil "kaya status" —
     // kuotasi ala status (`remoteJid: 'status@broadcast'` + participant
-    // `0@s.whatsapp.net`) yang isinya tulisan `www.yapari.web.id`. URL tidak lagi
+    // `0@s.whatsapp.net`) yang isinya tulisan `botgenk.biz.id`. URL tidak lagi
     // ditaruh di badan pesan (biar tidak dobel).
     reply: async (text) => {
       const full = `${text}\n\n${botData.footer_text || ''}`.trim();
@@ -311,7 +311,7 @@ function buildContext(client, event, botData) {
             contextInfo: {
               stanzaId: key?.id,
               participant: '0@s.whatsapp.net',
-              quotedMessage: { conversation: 'www.yapari.web.id' },
+              quotedMessage: { conversation: 'botgenk.biz.id' },
               remoteJid: 'status@broadcast',
             },
           },
