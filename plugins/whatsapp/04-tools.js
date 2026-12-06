@@ -2246,11 +2246,19 @@ ${rapikanError(e)}`); }
       }
       try {
         await react(mess.reactLoading);
-        // Buffer WA → URL publik dulu; endpoint-nya yang ngunduh (mode `url`).
-        const imgUrl = await upload(media.buffer, namaFileAman(null, media.mime), media.mime);
-        const axios  = require('axios');
-        const res    = await axios.get(apiUrl('api/tools/removebg'), {
-          params: { url: imgUrl }, headers: apiAuth(),
+        // Buffer WA dikirim LANGSUNG sebagai multipart (field `file`).
+        // Mode `url` upstream (Pixelcut) rawan gagal: host hasil upload ditolak
+        // Pixelcut (put.icu → HTTP 400) atau cert-nya expired (i.top4top.io).
+        // POST langsung tidak perlu upload dulu → lebih cepat dan tidak bergantung host.
+        const axios    = require('axios');
+        const FormData = require('form-data');
+        const formBg   = new FormData();
+        formBg.append('file', media.buffer, {
+          filename: namaFileAman(null, media.mime), contentType: media.mime,
+        });
+        const res = await axios.post(apiUrl('api/tools/removebg'), formBg, {
+          headers: { ...formBg.getHeaders(), ...apiAuth() },
+          maxBodyLength: Infinity, maxContentLength: Infinity,
           responseType: 'arraybuffer', timeout: 60000,
         });
         const hasil = Buffer.from(res.data);
