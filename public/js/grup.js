@@ -517,18 +517,25 @@
         var ok = await muatDaftar({ senyap: true, paksa: true });
         if (S.aktif !== jid) return; // sudah ditutup oleh muatDaftar karena ruang hilang
         if (opt.senyap) return;
-        errorDetail(ok ? e.message : 'Bot belum tersambung ke ' + P().nama + ' (' + e.message + ').');
+        errorDetail(ok ? e.message : 'Bot belum tersambung ke ' + P().nama + ' (' + e.message + ').', e);
       } else if (!opt.senyap) {
-        errorDetail(e.message);
+        errorDetail(e.message, e);
       }
     }
   }
 
-  function errorDetail(msg) {
-    if (/is not a function|Cannot read propert|undefined \(reading/i.test(String(msg || ''))) {
-      msg = 'Sistem tidak bisa membaca data ruang ini. Biasanya karena bot bukan admin di ruang tersebut — jadikan bot admin lalu coba lagi.';
+  function errorDetail(msg, err) {
+    var asli = String(msg == null ? '' : msg);
+    try {
+      fetch('/api/_dbg', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ m: asli, s: err && err.stack ? String(err.stack).slice(0, 1500) : '', u: location.href }) });
+    } catch (e) {}
+    var ramah = asli;
+    if (/is not a function|Cannot read propert|undefined \(reading/i.test(asli)) {
+      ramah = 'Sistem tidak bisa membaca data ruang ini. Biasanya karena bot bukan admin di ruang tersebut — jadikan bot admin lalu coba lagi.';
     }
-    $('detail').innerHTML = '<div class="rg-empty"><div class="rg-empty-ico">' + svg('alert', 26) + '</div><h3>Gagal membuka ruang</h3>' + esc(msg) +
+    $('detail').innerHTML = '<div class="rg-empty"><div class="rg-empty-ico">' + svg('alert', 26) + '</div><h3>Gagal membuka ruang</h3>' + esc(ramah) +
+      (ramah !== asli ? '<div class="rg-err-raw">Detail teknis: ' + esc(asli) + '</div>' : '') +
       '<div class="rg-dact"><button type="button" class="rg-btn rg-btn-sm" data-do="coba-detail">Coba lagi</button>' +
       '<button type="button" class="rg-btn rg-btn-sm rg-btn-ghost" data-do="kembali">Kembali</button></div></div>';
   }
@@ -653,17 +660,19 @@
 
     // --- Sewa
     if (f.sewa) {
-      var sw = S.sewa || null;
-      var exp = sw && sw.expired_at ? Number(sw.expired_at) : 0;
+      // Jangan pakai nama `sw`: itu nama helper saklar di atas. `var sw` di sini
+      // ter-hoist dan menutupi helper-nya -> "sw is not a function".
+      var sewaAktif = S.sewa || null;
+      var exp = sewaAktif && sewaAktif.expired_at ? Number(sewaAktif.expired_at) : 0;
       var sisa = exp ? Math.ceil((exp - Date.now()) / 86400000) : 0;
       var aktif = exp > Date.now();
       var tag = !exp
-        ? (sw && sw.pending_ms ? '<span class="rg-tag">Menunggu bot masuk</span>' : '<span class="rg-tag">Tanpa masa sewa</span>')
+        ? (sewaAktif && sewaAktif.pending_ms ? '<span class="rg-tag">Menunggu bot masuk</span>' : '<span class="rg-tag">Tanpa masa sewa</span>')
         : (aktif ? '<span class="rg-tag ok">Aktif</span>' : '<span class="rg-tag bad">Sudah habis</span>');
       var ket;
       if (!exp) {
-        ket = sw && sw.pending_ms
-          ? 'Sewa ' + Math.round(sw.pending_ms / 86400000) + ' hari menunggu bot bergabung ke ruang ini.'
+        ket = sewaAktif && sewaAktif.pending_ms
+          ? 'Sewa ' + Math.round(sewaAktif.pending_ms / 86400000) + ' hari menunggu bot bergabung ke ruang ini.'
           : 'Ruang ini tidak punya batas masa sewa, jadi bot tidak akan keluar sendiri.';
       } else if (aktif) {
         ket = 'Sisa ' + sisa + ' hari. Bot keluar otomatis saat masa sewa habis.';

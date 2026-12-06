@@ -127,6 +127,7 @@ if (multiNode.aktif && multiNode.panel) {
 }
 
 app.use(express.json({ limit: '2mb' }));
+
 app.use(express.urlencoded({ extended: true }));
 
 app.use(cekOrigin.cekOrigin);
@@ -225,7 +226,9 @@ app.use('/js', async (req, res, next) => {
           const { minify } = require('terser');
           const out = await minify(src, {
             compress: true,
-            mangle: true,
+            // mangle:true membuat terser menyamakan nama helper (mis. sw) dengan
+            // variabel lain -> di browser jadi "v is not a function". Jangan diaktifkan.
+            mangle: false,
             format: { comments: false }
           });
           if (out.code) minified = out.code;

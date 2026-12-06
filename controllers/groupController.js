@@ -88,6 +88,7 @@ async function detailGroup(req, res) {
     const out = await runner.groupDetail(bot, jid);
     return res.json({ ok: true, ...out, bisaSewa: isStaf(req.user) });
   } catch (err) {
+    console.error('[ruang-detail]', err && err.stack ? err.stack : err);
     return tanggapiError(res, err, 'Gagal memuat detail ruang');
   }
 }
