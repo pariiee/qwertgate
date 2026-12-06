@@ -230,6 +230,33 @@ async function jalankanEfekSamping({ userId, plan, akhir, kuota, matiKarenaPaket
       `Limit harian bot kamu sekarang ${kuota} pesan.\n\n` +
       `_Cek di halaman Riwayat: /billing_`)
     .catch(() => { /* nggak ada bot online — bukan alasan bikin checkout gagal */ });
+
+  // Kabar ke ADMIN lewat bot Telegram (kalau TELEGRAM_ALERT_* diisi di .env).
+  // Kenapa jalur terpisah: kabar pembeli di atas butuh bot WA milik user itu
+  // sendiri — kalau botnya mati, admin tidak tahu ada uang masuk. Bot API
+  // Telegram cuma butuh HTTPS, jadi selalu bisa dipakai.
+  // Tetap fire-and-forget: jangan pernah menahan balasan webhook QRIS.
+  (async () => {
+    try {
+      let siapa = `user #${userId}`;
+      try {
+        const [u] = await pool.execute('SELECT username, email FROM users WHERE id = ?', [userId]);
+        if (u[0]) siapa = [u[0].username, u[0].email].filter(Boolean).join(' · ') || siapa;
+      } catch (e) {
+        console.warn('[Billing] gagal baca data user untuk kabar Telegram:', e.message);
+      }
+      const harga = plan.price ? ` — Rp${Number(plan.price).toLocaleString('id-ID')}` : '';
+      await require('../engine/notify').kirimKeTelegram(
+        `💰 *Pembayaran masuk*\n\n` +
+        `• User: ${siapa}\n` +
+        `• Paket: ${plan.name}${harga}\n` +
+        `• Aktif sampai: ${tgl}\n` +
+        `• Kuota harian: ${kuota} pesan`
+      );
+    } catch (e) {
+      console.error('[Billing] gagal kirim kabar Telegram:', e.message);
+    }
+  })();
 }
 
 /**
