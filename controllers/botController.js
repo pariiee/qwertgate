@@ -131,7 +131,7 @@ async function assertOwnership(req, res, botId) {
   const idAngka = (await resolveBotId(botId)) ?? Number(botId);
 
   const [rows] = await pool.execute(
-    'SELECT id, user_id, public_id, platform, receive_limit, received_count, bot_number, telegram_token, discord_token FROM bots WHERE id = ?',
+    'SELECT id, user_id, public_id, platform, receive_limit, received_count, bot_number, footer_text, telegram_token, discord_token FROM bots WHERE id = ?',
     [idAngka]
   );
   if (rows.length === 0) { sendError(res, 404, 'Bot tidak ditemukan'); return null; }
