@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /ruang
+Disallow: /grup
+Disallow: /config
+Disallow: /command
+Disallow: /billing
+Disallow: /kuota
+Disallow: /saldo
+Disallow: /log
+Disallow: /profil
+Disallow: /invoice
+Disallow: /kountole
+Disallow: /api/
+
+Sitemap: https://botgenk.biz.id/sitemap.xml
