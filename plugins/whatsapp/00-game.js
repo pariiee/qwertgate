@@ -22,7 +22,7 @@ const { db }      = require('../../engine/store');
 const sharedStore = require('../../engine/gameStore');
 
 // API YaPari v2 membungkus payload di `.data` (versi lama: `.results`). Terima keduanya.
-const hasilApi = (r) => (r && (r.data || r.results)) || {};
+const hasilApi = (r) => (r && (r.result || r.data || r.results)) || {};
 
 const TIMEOUT_MS      = 60000;  // 60 detik (asahotak, caklontong)
 const TIMEOUT_F100_MS = 120000; // 120 detik (family100)
