@@ -3,14 +3,16 @@
 /**
  * engine/apiNormalizer.js
  *
- * API YaPari v2 (yapari.web.id) memindahkan payload dari `results` ke `data`.
- * Banyak plugin lama masih membaca `data.results...`, jadi semua respons JSON
- * yang berbentuk envelope (`success`, `data`) disalin: `data` -> `results`
- * dan `data` -> `result` (sebagian plugin membaca `.result`).
+ * API YaPari (yapari.web.id) sudah dua kali ganti bentuk envelope:
+ *   v1: payload di `results`
+ *   v2: payload di `data`
+ *   v3 (sekarang): payload di `result`
  *
- * Kenapa interceptor global, bukan mengedit ratusan baris: satu titik, tetap
- * aman untuk dua versi API — kalau vendor balik lagi ke `.results` tidak ada
- * yang berubah, dan respons yang memang sudah punya `.results` tidak disentuh.
+ * Banyak plugin lama membaca `.results` (dan sebagian `.result`). Interceptor
+ * global ini menyalin payload terbaru ke `results` (dan `result`) supaya semua
+ * handler tetap jalan tanpa mengedit ratusan baris. Kalau vendor balik lagi ke
+ * bentuk lama, tidak ada yang berubah: respons yang sudah punya `.results`
+ * tidak disentuh.
  */
 
 let sudah = false;
@@ -22,14 +24,19 @@ function pasang(axios) {
   axios.interceptors.response.use(
     (res) => {
       const b = res && res.data;
-      if (
-        b && typeof b === 'object' && !Array.isArray(b) && !Buffer.isBuffer(b) &&
-        b.results === undefined &&
-        b.data !== undefined && b.data !== null
-      ) {
-        b.results = b.data;
-        b.result  = b.data;
-      }
+      if (!b || typeof b !== 'object' || Array.isArray(b) || Buffer.isBuffer(b)) return res;
+
+      // Payload bisa ada di `result` (sekarang), `data` (v2), atau `results` (v1).
+      const sumber =
+        b.result !== undefined && b.result !== null ? b.result :
+        b.data   !== undefined && b.data   !== null ? b.data   :
+        undefined;
+
+      if (sumber === undefined) return res;
+
+      if (b.results === undefined) b.results = sumber;
+      if (b.result === undefined || b.result === null) b.result = sumber;
+
       return res;
     },
     (e) => Promise.reject(e)

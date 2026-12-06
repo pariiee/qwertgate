@@ -122,6 +122,38 @@ const BUNGKUS_MEDIA = ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV
   'ephemeralMessage', 'documentWithCaptionMessage'];
 
 /** Buka bungkus view-once/ephemeral berlapis pada konten pesan. */
+// ─── Helper: kirim media satu pin Pinterest (gambar + video) ─────────────────
+async function kirimMediaPinterest({ client, jid, url, mess }) {
+  const axios = require('axios');
+  const { data } = await axios.get(`${process.env.BASE_API}api/download/pinterest`, {
+    params: { url }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
+  });
+  const d = data?.results ?? data?.result;
+  if (!d) throw new Error('Tidak ada hasil dari API');
+  const videos = (Array.isArray(d.videos) ? d.videos : [])
+    .map(v => v.url || v)
+    .filter(u => typeof u === 'string' && /\.mp4(\?|$)/i.test(u));
+  const images = (Array.isArray(d.images) ? d.images : [])
+    .map(i => i.url || i.download_url || i)
+    .filter(u => typeof u === 'string' && u);
+  if (!videos.length && !images.length) throw new Error('Tidak ada media di pin ini');
+  const judul = String(d.title || '').split('|')[0].trim().slice(0, 80) || 'Pinterest';
+  const caption = `📌 *${judul}*`;
+  for (const vu of videos.slice(0, 1)) {
+    const res = await axios.get(vu, { responseType: 'arraybuffer', timeout: 60000 });
+    const buf = Buffer.from(res.data);
+    const thumb = await genThumbnail(buf, 'video/mp4');
+    await client.message.send(jid, { type: 'video', media: buf, mimetype: 'video/mp4', caption, ...(thumb ? { jpegThumbnail: thumb } : {}) });
+  }
+  for (const iu of (videos.length ? [] : images.slice(0, 4))) {
+    const res = await axios.get(iu, { responseType: 'arraybuffer', timeout: 30000 });
+    const { buf, ct } = await jpegkan(Buffer.from(res.data), res.headers['content-type']);
+    const thumb = await genThumbnail(buf, ct);
+    await client.message.send(jid, { type: 'image', media: buf, mimetype: ct, caption, ...(thumb ? { jpegThumbnail: thumb } : {}) });
+  }
+  return { judul, video: videos.length > 0, gambar: images.length };
+}
+
 function bukaBungkus(c) {
   let isi = c;
   for (let i = 0; i < 5 && isi; i++) {
@@ -3032,7 +3064,16 @@ ${rapikanError(e)}`); }
     case 'pinterest':
     case 'pin': {
       const qPin = args.join(' ').trim();
-      if (!qPin) { await reply(`Penggunaan: ${p}pin <query>\nContoh: ${p}pin anime`); return true; }
+      if (!qPin) { await reply(`Penggunaan: ${p}pin <query>\nContoh: ${p}pin anime\nAtau: ${p}pin https://pin.it/xxxx`); return true; }
+      // Kalau yang dikirim tautan pin, langsung unduh medianya (bukan cari).
+      if (/^https?:\/\//i.test(qPin) && /pin\.it|pinterest\./i.test(qPin)) {
+        try {
+          await react(mess.reactLoading);
+          await kirimMediaPinterest({ client, jid, url: qPin, mess });
+          await react(mess.reactSuccess);
+        } catch (e) { await react(mess.reactError); await reply(`❌ Gagal download Pinterest: ${rapikanError(e)}`); }
+        return true;
+      }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -5540,24 +5581,9 @@ ${rapikanError(e)}`);
         return true;
       }
       try {
-        const axios = require('axios');
         await react(mess.reactLoading);
-        const { data } = await axios.get(`${process.env.BASE_API}api/download/pinterest`, {
-          params: { url },
-          headers: { 'X-API-Key': process.env.KEY_API },
-          timeout: 30000,
-        });
-        const images = data?.results?.images;
-        if (!images || !images.length) throw new Error('Tidak ada gambar dari API');
+        await kirimMediaPinterest({ client, jid, url, mess });
         await react(mess.reactSuccess);
-        for (const img of images.slice(0, 5)) {
-          const imgUrl = img.url || img.download_url || img;
-          if (!imgUrl) continue;
-          const res = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 30000 });
-          const { buf, ct } = await jpegkan(Buffer.from(res.data), res.headers['content-type']);
-          const thumb = await genThumbnail(buf, ct);
-          await client.message.send(jid, { type: 'image', media: buf, mimetype: ct, caption: `📌 *Pinterest*`, ...(thumb ? { jpegThumbnail: thumb } : {}) });
-        }
       } catch (e) {
         await react(mess.reactError);
         await reply(`❌ Gagal download Pinterest: ${rapikanError(e)}`);
