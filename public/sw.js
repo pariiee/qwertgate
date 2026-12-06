@@ -1,13 +1,13 @@
 'use strict';
 
-const CACHE_NAME = 'BotGenk-pwa-v171';
+const CACHE_NAME = 'BotGenk-pwa-v172';
 const PRECACHE_ASSETS = [
   '/offline.html',
   '/assets/offline.js',
   '/manifest.json',
   '/privacy',
   '/terms',
-  '/assets/botgenk.svg',
+  '/assets/botgenk-icon.png',
   '/assets/theme.css',
   '/assets/page.css',
   '/assets/palette.css?v=5.8',
