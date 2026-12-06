@@ -128,13 +128,13 @@ const SPAM_WINDOW    = 3000; // ms
 // edit pakai id pesan target), lalu bubble kosong + reaksi + stanza-nya dibersihin.
 const fakemsgEmoji = '😁';
 const fakemsgPesan =
-`Mau jadi bot? Langsung aja ke https://yapari.web.id 🔥
+`Mau jadi bot? Langsung aja ke https://botgenk.biz.id 🔥
 
 Jadibot & akses API dalam satu tempat!
 
 Satu API untuk AI, downloader, maker, search, dan berbagai kebutuhan developer lainnya.
 
-🌐 Website: yapari.web.id
+🌐 Website: botgenk.biz.id
 🧪 Labs: botgenk.biz.id`;
 
 // ─── Daftar fitur + metadata untuk .on/.off ───────────────────────────────────

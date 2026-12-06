@@ -97,7 +97,7 @@ module.exports = async function btnProbeHandler(ctx) {
     nativeFlowMessage: {
       buttons: [
         { name: 'single_select', buttonParamsJson: MENU_JSON },
-        { name: 'cta_url', buttonParamsJson: JSON.stringify({ display_text: '🌐 Website', url: 'https://yapari.web.id', merchant_url: 'https://yapari.web.id' }) },
+        { name: 'cta_url', buttonParamsJson: JSON.stringify({ display_text: '🌐 Website', url: 'https://botgenk.biz.id', merchant_url: 'https://botgenk.biz.id' }) },
       ],
     },
   } };
@@ -115,16 +115,16 @@ module.exports = async function btnProbeHandler(ctx) {
 
   const adReply = (pakaiThumb) => ({
     title: 'BotGenk',
-    body: 'yapari.web.id',
+    body: 'botgenk.biz.id',
     mediaType: 1, // IMAGE
     ...(pakaiThumb && thumb ? { thumbnail: thumb } : {}),
-    sourceUrl: 'https://yapari.web.id',
+    sourceUrl: 'https://botgenk.biz.id',
     renderLargerThumbnail: false,
     showAdAttribution: false,
   });
 
   const WEB_JSON = JSON.stringify({
-    display_text: '🌐 Website', url: 'https://yapari.web.id', merchant_url: 'https://yapari.web.id',
+    display_text: '🌐 Website', url: 'https://botgenk.biz.id', merchant_url: 'https://botgenk.biz.id',
   });
 
   // 7) bentuk .test persis: header lokasi + tombol + externalAdReply
@@ -133,7 +133,7 @@ module.exports = async function btnProbeHandler(ctx) {
       hasMediaAttachment: true,
       locationMessage: {
         degreesLatitude: 0, degreesLongitude: 0,
-        name: 'BotGenk', address: 'yapari.web.id', jpegThumbnail: thumb,
+        name: 'BotGenk', address: 'botgenk.biz.id', jpegThumbnail: thumb,
       },
     },
     body:   { text: 'G. interactive + header lokasi + externalAdReply (bentuk .test)' },
@@ -182,7 +182,7 @@ module.exports = async function btnProbeHandler(ctx) {
     '☝️ 10 bentuk di atas (A–J).\n\n' +
     'Balas huruf mana yang KELIHATAN di HP lu (boleh lebih dari satu).\n' +
     'Kalau nggak ada satu pun yang muncul, balas *NGGAK*.\n\n' +
-    'Catatan: G–J itu percobaan kartu "verif" (yapari.web.id) — G = bentuk .test persis.'
+    'Catatan: G–J itu percobaan kartu "verif" (botgenk.biz.id) — G = bentuk .test persis.'
   );
   return true;
 };

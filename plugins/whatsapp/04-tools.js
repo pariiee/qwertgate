@@ -587,7 +587,7 @@ module.exports = async function toolsHandler(ctx) {
       const wmInput   = args.join(' ').trim();
       const [wmPack, wmAuthor] = wmInput.split('|').map(s => s.trim());
       const packname  = wmPack   || process.env.STICKER_PACK_NAME || 'BotGenk';
-      const author    = wmAuthor || process.env.STICKER_AUTHOR    || 'yapari.web.id';
+      const author    = wmAuthor || process.env.STICKER_AUTHOR    || 'botgenk.biz.id';
 
       try {
         const sharp  = require('sharp');
@@ -1002,7 +1002,7 @@ ${rapikanError(e)}`);
     case 'fakech': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}fakech <nama>,<followers>\nContoh: ${p}fakech YAPARI LABS,3.621\n\n_Reply foto untuk dijadikan foto profil channel_`);
+        await reply(`Penggunaan: ${p}fakech <nama>,<followers>\nContoh: ${p}fakech BotGenk,3.621\n\n_Reply foto untuk dijadikan foto profil channel_`);
         return true;
       }
 
@@ -1313,7 +1313,7 @@ ${rapikanError(e)}`);
     case 'fakegcios': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}fakegcios <nama>,<members>\nContoh: ${p}fakegcios YAPARI LABS,128\n\n_Reply foto untuk dijadikan foto grup_`);
+        await reply(`Penggunaan: ${p}fakegcios <nama>,<members>\nContoh: ${p}fakegcios BotGenk,128\n\n_Reply foto untuk dijadikan foto grup_`);
         return true;
       }
 
@@ -1392,7 +1392,7 @@ ${rapikanError(e)}`);
     case 'fakepptele': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}fakepptele <nama>,<username>,<bio>\nContoh: ${p}fakepptele YAPARI LABS,yapari,Official YaPari REST API\n\n_Reply foto untuk dijadikan foto profil_\n_Nomor HP otomatis dari nomor WA kamu_`);
+        await reply(`Penggunaan: ${p}fakepptele <nama>,<username>,<bio>\nContoh: ${p}fakepptele BotGenk,yapari,Official YaPari REST API\n\n_Reply foto untuk dijadikan foto profil_\n_Nomor HP otomatis dari nomor WA kamu_`);
         return true;
       }
 
@@ -4647,7 +4647,7 @@ ${rapikanError(e)}`);
           type:    'image',
           media:   resultBuf,
           mimetype: 'image/jpeg',
-          caption: '🎨 *Ghibli Style*\n\n_Powered by YaPari API_',
+          caption: '🎨 *Ghibli Style*\n\n_Powered by BotGenk_',
         });
       } catch (e) {
         await react(mess.reactError);

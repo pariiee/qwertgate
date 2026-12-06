@@ -1947,7 +1947,7 @@ body.page-index .drawer a:hover{background:var(--card)}
   body.page-index .nav-burger,body.page-auth .nav-burger{display:grid}
 }
 
-/* ══ 11. Halaman Auth parigate (login & register modern card) ════════ */
+/* ══ 11. Halaman Auth BotGenk (login & register modern card) ════════ */
 body.page-auth{
   display:flex!important;align-items:center!important;justify-content:center!important;
   min-height:100vh!important;padding:20px 16px!important;

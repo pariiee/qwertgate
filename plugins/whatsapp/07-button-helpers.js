@@ -29,7 +29,7 @@ async function sendCategoryDropdown(ctx) {
         degreesLatitude: 0,
         degreesLongitude: 0,
         name: ctx.botData?.bot_name || 'BotGenk',
-        address: 'yapari.web.id',
+        address: 'botgenk.biz.id',
         jpegThumbnail: thumb,
       },
     };

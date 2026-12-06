@@ -8,7 +8,7 @@
 const mess = {
   // Sticker
   packname: process.env.STICKER_PACK_NAME || 'BotGenk',
-  author:   process.env.STICKER_AUTHOR    || 'yapari.web.id',
+  author:   process.env.STICKER_AUTHOR    || 'botgenk.biz.id',
 
   // Footer global
   footer: process.env.FOOTER_TEXT || 'Powered by BotGenk',

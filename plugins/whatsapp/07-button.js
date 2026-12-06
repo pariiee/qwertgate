@@ -207,8 +207,8 @@ module.exports = async function buttonHandler(ctx) {
                   name: 'cta_url',
                   buttonParamsJson: JSON.stringify({
                     display_text: '🌐 Kunjungi Website',
-                    url: 'https://yapari.web.id',
-                    merchant_url: 'https://yapari.web.id',
+                    url: 'https://botgenk.biz.id',
+                    merchant_url: 'https://botgenk.biz.id',
                   }),
                 },
               ],
