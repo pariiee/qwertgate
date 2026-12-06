@@ -24,6 +24,7 @@
     aktif: null,
     meta: null,
     setting: {},
+    proteksi: null,
     requests: [],
     mute: false,
     sewa: null,
@@ -56,7 +57,7 @@
       nama: 'WhatsApp', ikon: 'chat', ruang: 'grup', idBot: 'Nomor bot aktif', idBotKecil: 'nomor bot',
       subStat: 'grup yang sedang diikuti nomor bot', keluar: 'Keluar ruang', owner: 'owner',
       tambahHint: '62812xxxx (pisah koma)',
-      f: { tutup: 1, tambah: 1, permintaan: 1, promote: 1, undang: 1, autoacc: 1, dokumen: 1, mute: 1, sewa: 1 }
+      f: { tutup: 1, tambah: 1, permintaan: 1, promote: 1, undang: 1, autoacc: 1, dokumen: 1, mute: 1, sewa: 1, proteksi: 1 }
     },
     telegram: {
       nama: 'Telegram', ikon: 'send', ruang: 'grup', idBot: 'Username bot', idBotKecil: 'akun bot',
@@ -501,6 +502,7 @@
         if (tot && itm.jumlah !== tot) { itm.jumlah = tot; gambarDaftar(); }
       }
       S.setting = j.setting || {};
+      S.proteksi = j.proteksi || null;
       S.requests = j.requests || [];
       S.mute = j.mute === true;
       S.sewa = j.sewa || null;
@@ -544,6 +546,21 @@
     return '<div class="rg-row"><div class="rg-lbl"><b>' + esc(judul) + '</b><small>' + esc(ket) + '</small></div>' +
       '<label class="rg-sw"><input type="checkbox" ' + (extra || ('data-set="' + kunci + '"')) + (on ? ' checked' : '') + ' /><span></span></label></div>';
   }
+
+  // Fitur proteksi grup yang disimpan di plugins/sessions/proteksi-settings.json
+  // (bukan kolom database) — dipakai daftar saklar di tab Otomasi.
+  var PROT = [
+    ['antibot', 'Antibot', 'Hapus pesan dari akun yang terdeteksi bot.'],
+    ['antilink', 'Antilink', 'Hapus link grup/saluran WhatsApp dari member biasa.'],
+    ['antilinkv2', 'Antilink v2', 'Hapus semua jenis link dari member biasa.'],
+    ['antitoxic', 'Antitoxic', 'Hapus pesan berisi kata kasar.'],
+    ['antidelete', 'Antidelete', 'Kirim ulang pesan yang dihapus pengirim.'],
+    ['antispam', 'Antispam', 'Kick member yang mengirim terlalu banyak pesan cepat.'],
+    ['antitagsw', 'Antitagsw', 'Hapus pesan hasil forward dari status WhatsApp.'],
+    ['antisticker', 'Antisticker', 'Hapus stiker dari member biasa.'],
+    ['autosticker', 'Autosticker', 'Gambar/video otomatis diubah jadi stiker.'],
+    ['viewonce', 'Viewonce', 'Kirim ulang media sekali lihat supaya bisa dibuka lagi.']
+  ];
 
   function gambarDetail() {
     var m = S.meta || {};
@@ -621,6 +638,12 @@
         '<div class="rg-row"><div class="rg-lbl"><b>Limit pesan harian</b><small>Kosongkan = tanpa batas. Isi angka 1–10000.</small></div>' +
         '<input class="rg-in rg-num" id="in-limit" inputmode="numeric" value="' + esc(st.limit_daily || '') + '" placeholder="∞" aria-label="Limit pesan harian" /></div>' +
       '</div>' +
+      (f.proteksi ? '<div class="rg-sect"><h3>Antilink & proteksi grup</h3>' +
+        PROT.map(function (p) {
+          return sw('', p[1], p[2], !!(S.proteksi && S.proteksi[p[0]]), 'data-prot="' + p[0] + '"');
+        }).join('') +
+        '<div class="rg-hint">Saklar langsung tersimpan (tanpa tombol simpan) dan berlaku untuk pesan berikutnya. Setara perintah .on / .off di WhatsApp.</div>' +
+      '</div>' : '') +
       (f.mute ? '<div class="rg-sect"><h3>Bot di ruang ini</h3>' +
         sw('', 'Bisukan bot', 'Bot diam di ruang ini dan tidak membalas perintah. Anggota tetap bisa chat seperti biasa.', S.mute, 'data-ubah="mute"') +
         '<div class="rg-hint">Setara perintah .mute / .unmute di WhatsApp.</div>' +
@@ -886,6 +909,24 @@
     } finally { el.disabled = false; }
   }
 
+  async function ubahProteksi(el) {
+    var jid = S.aktif;
+    var fitur = el.dataset.prot;
+    if (!jid || !fitur) return;
+    var nyala = !!el.checked;
+    el.disabled = true;
+    try {
+      var j = await api(API + '/' + ENC(jid) + '/proteksi', { method: 'POST', body: JSON.stringify({ fitur: fitur, nyala: nyala }) });
+      S.proteksi = j.proteksi || S.proteksi;
+      var nama = fitur;
+      for (var i = 0; i < PROT.length; i++) if (PROT[i][0] === fitur) nama = PROT[i][1];
+      toast(nama + (nyala ? ' diaktifkan' : ' dimatikan'));
+    } catch (e) {
+      el.checked = !nyala;
+      toast(e.message, true);
+    } finally { el.disabled = false; }
+  }
+
   function antre(kunci, nilai) {
     S.antrian[kunci] = nilai;
     clearTimeout(S.simpanTimer);
@@ -1008,6 +1049,7 @@
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (el.dataset && el.dataset.set) antre(el.dataset.set, el.checked ? 1 : 0);
+    else if (el.dataset && el.dataset.prot) ubahProteksi(el);
     else if (el.dataset && el.dataset.ubah === 'mute') ubahMute(el);
     else if (el.dataset && el.dataset.ubah === 'tutup') {
       aksi({ aksi: el.checked ? 'close' : 'open' }, { sukses: el.checked ? 'Ruang ditutup' : 'Ruang dibuka' });

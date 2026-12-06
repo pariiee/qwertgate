@@ -342,7 +342,65 @@ async function detail(bot, jid) {
     nama: sewaRow.group_name || null,
   } : null;
   const mute = bot.platform === 'whatsapp' ? globalSettings.getMuteGrup(bot.id, jid) : null;
-  return { group, setting, requests, invite, sewa, mute, botAdmin };
+  const proteksi = bot.platform === 'whatsapp' ? bacaProteksi(jid) : null;
+  return { group, setting, requests, invite, sewa, mute, proteksi, botAdmin };
+}
+
+/* ---------- proteksi grup (plugins/whatsapp/06-proteksi.js) ---------- */
+
+// Fitur yang disimpan per grup di plugins/sessions/proteksi-settings.json.
+const PROTEKSI_FITUR = [
+  'antibot', 'antilink', 'antilinkv2', 'antitoxic', 'antidelete',
+  'antispam', 'antitagsw', 'autosticker', 'antisticker', 'viewonce',
+];
+
+// Modul plugin dipakai langsung supaya state di memori ikut berubah (tanpa restart).
+function proteksiPlugin() {
+  try {
+    return require('../plugins/whatsapp/06-proteksi');
+  } catch {
+    return null;
+  }
+}
+
+function bacaProteksi(jid) {
+  const mod = proteksiPlugin();
+  if (!mod || typeof mod.getSetting !== 'function') return null;
+  try {
+    const cfg = mod.getSetting(jid) || {};
+    const out = {};
+    for (const k of PROTEKSI_FITUR) out[k] = !!cfg[k];
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Nyalakan/matikan satu fitur proteksi grup dari panel.
+ * Disimpan lewat modul plugin agar langsung berlaku pada pesan berikutnya.
+ */
+async function simpanProteksi(bot, jid, fitur, nyala) {
+  bot = await barisBot(bot);
+  if (bot.platform !== 'whatsapp') {
+    const e = new Error('Fitur proteksi baru tersedia untuk WhatsApp');
+    e.status = 400;
+    throw e;
+  }
+  if (!PROTEKSI_FITUR.includes(fitur)) {
+    const e = new Error('Fitur proteksi tidak dikenal');
+    e.status = 400;
+    throw e;
+  }
+  const mod = proteksiPlugin();
+  if (!mod || typeof mod.updateSetting !== 'function') {
+    const e = new Error('Modul proteksi belum termuat');
+    e.status = 503;
+    throw e;
+  }
+  await directory.requireMember(bot, jid);
+  mod.updateSetting(jid, fitur, !!nyala);
+  return { proteksi: bacaProteksi(jid) };
 }
 
 async function simpanSetting(bot, jid, isi) {
@@ -667,4 +725,4 @@ async function avatar(bot, jid) {
   }
 }
 
-module.exports = { listGroups, detail, simpanSetting, aksi, avatar, setMute, perpanjangSewa };
+module.exports = { listGroups, detail, simpanSetting, simpanProteksi, aksi, avatar, setMute, perpanjangSewa };

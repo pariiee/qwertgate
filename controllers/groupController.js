@@ -133,6 +133,20 @@ async function setMuteGroup(req, res) {
   }
 }
 
+async function simpanProteksiGroup(req, res) {
+  try {
+    const bot = await botMilik(req, res);
+    if (!bot) return;
+    const jid = jidGrup(req.params.jid, bot.platform);
+    if (!jid) return gagal(res, 400, 'ID ruang tidak valid');
+    const body = req.body || {};
+    const out = await runner.simpanProteksi(bot, jid, String(body.fitur || ''), body.nyala === true);
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    return tanggapiError(res, err, 'Gagal mengubah proteksi grup');
+  }
+}
+
 async function perpanjangSewaGroup(req, res) {
   try {
     if (!isStaf(req.user)) return gagal(res, 403, 'Hanya admin yang bisa mengubah masa sewa');
@@ -162,4 +176,4 @@ async function avatarGroup(req, res) {
   }
 }
 
-module.exports = { listGroups, detailGroup, simpanSetting, aksiGroup, avatarGroup, setMuteGroup, perpanjangSewaGroup };
+module.exports = { listGroups, detailGroup, simpanSetting, simpanProteksiGroup, aksiGroup, avatarGroup, setMuteGroup, perpanjangSewaGroup };

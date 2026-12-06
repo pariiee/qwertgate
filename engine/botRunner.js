@@ -98,6 +98,10 @@ class LocalRunner {
     return svc().setMute(bot, jid, nyala);
   }
 
+  async simpanProteksi(bot, jid, fitur, nyala) {
+    return svc().simpanProteksi(bot, jid, fitur, nyala);
+  }
+
   async perpanjangSewa(bot, jid, hari) {
     return svc().perpanjangSewa(bot, jid, hari);
   }
@@ -138,5 +142,6 @@ module.exports = {
   simpanSetting: (...a) => runner.simpanSetting(...a),
   groupAvatar: (...a) => runner.groupAvatar(...a),
   setMute: (...a) => runner.setMute(...a),
+  simpanProteksi: (...a) => runner.simpanProteksi(...a),
   perpanjangSewa: (...a) => runner.perpanjangSewa(...a),
 };

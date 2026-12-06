@@ -534,6 +534,7 @@ module.exports.limitedCmds = new Set([]);
 // Diekspor SETELAH `module.exports = handler` — kalau ditaruh di atas, dua baris
 // ini kehapus dan yang baca `.getSetting` / `.FITUR_INFO` dapet undefined.
 module.exports.getSetting = getSetting;   // dibaca engine & tes
+module.exports.updateSetting = updateSetting; // dipakai panel (toggle proteksi di web)
 module.exports.fakemsgEmoji = fakemsgEmoji; // gate reaksi di engine
 module.exports.FITUR_INFO = FITUR_INFO;   // daftar fitur + desc buat `.on`/`.off`
 
