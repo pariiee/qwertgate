@@ -467,7 +467,11 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     if (status === 'close') {
       console.log(`[Bot ${botId}] ❌ Koneksi terputus: ${reason}`);
       await logBot(botId, 'warn', `Koneksi terputus: ${reason}`);
-      await db.bot.setStatus(botId, 'disconnected', { isRunning: 0 });
+      // is_running = NIAT user, bukan keadaan koneksi. Putus mendadak (termasuk
+      // nomor keban) jangan menol-kan niat, supaya auto-reconnect & supervisor
+      // masih boleh menyalakan lagi. Yang menol-kan cuma logout (sesi mati,
+      // wajib scan ulang) dan tombol Stop.
+      await db.bot.setStatus(botId, 'disconnected', isLogout ? { isRunning: 0 } : {});
       broadcast(botId, 'status', { status: 'disconnected', reason });
 
       // Kabari pemiliknya. Ini kabar penting: tanpa ini, satu-satunya cara tahu
@@ -506,6 +510,12 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
             // supaya WA tidak lihat dua sesi paralel (stream_error_replaced).
             await new Promise(r => setTimeout(r, 3000));
             const freshBotData = (await db.bot.get(botId)) || botData;
+            // Bisa jadi user menekan Stop selama jeda 8 detik ini. Hormati niat
+            // user: jangan hidupkan lagi kalau is_running sudah 0.
+            if (!freshBotData || freshBotData.is_running === 0 || freshBotData.is_running === false) {
+              console.log(`[Bot ${botId}] ⏹ Stop diminta user — reconnect dibatalkan`);
+              return;
+            }
             await startWhatsAppBot(freshBotData, false);
           } catch (e) {
             console.error(`[Bot ${botId}] 💥 Reconnect error: ${e.message}`);
@@ -1078,6 +1088,11 @@ async function stopWhatsAppBot(botId) {
     if (activeBots.has(botId)) activeBots.delete(botId);
   }
   stoppingBots.delete(botId);
+  // Niat user = berhenti. Disimpan di DB supaya supervisor & auto-start boot
+  // tahu bot ini memang dimatikan, bukan mati karena crash.
+  if (!restartingBots.has(Number(botId))) {
+    try { await db.bot.setRunning(Number(botId), 0); } catch { /* opsional */ }
+  }
 }
 
 // ─── Restart satu bot (command `.restart` & HTTP /api/bots/:id/restart) ───────

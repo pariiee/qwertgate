@@ -9,7 +9,9 @@
  * yang menutup celah itu.
  *
  * Aturannya:
- *   - Bot yang TIDAK hidup dipaksa nyala ulang, apa pun isi `is_running`.
+ *   - Bot yang TIDAK hidup DAN `is_running = 1` dipaksa nyala ulang. Kalau user
+ *     sudah menekan Stop (is_running = 0), supervisor wajib diam — kalau tidak,
+ *     bot yang sengaja dimatikan hidup lagi sendiri beberapa menit kemudian.
  *   - Bot yang sedang tidur karena masa aktif habis (`stop_reason = 'expired'`)
  *     tidak disentuh — supervisor bukan jalan pintas untuk menembus paket.
  *   - Bot yang sudah hidup dilewati; kalau tidak, tiap menit bot sehat
@@ -55,6 +57,9 @@ async function jalankan() {
   hasil.diperiksa = bots.length;
 
   for (const bot of bots) {
+    // User sudah mematikan bot ini (tombol Stop). Jangan dihidupkan lagi.
+    if (!bot.is_running) { hasil.dilewati++; continue; }
+
     const mod = moduleFor(bot.platform);
     if (!mod) { hasil.dilewati++; continue; }
 

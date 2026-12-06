@@ -524,6 +524,10 @@ async function stopBot(req, res) {
     if (!bot) return;
 
     const out = await runner.stop(bot);
+    // Simpan niat user: bot ini memang dimatikan. Tanpa ini flag is_running
+    // bisa tertinggal 1 kalau event 'close' tidak sempat datang, lalu
+    // supervisor menyalakannya lagi sendiri ("stop malam, pagi hidup").
+    try { await pool.execute('UPDATE bots SET is_running = 0 WHERE id = ?', [bot.id]); } catch (e) { console.error('[Bot] gagal simpan stop:', e.message); }
     redisBus.publishEvent({ botId: bot.id, type: 'status', payload: { status: 'disconnected' }, ts: Date.now() });
 
     return res.json({ ok: true, message: out.message });

@@ -209,6 +209,10 @@
     if (st === 'connected') dismissQr();
   }
 
+  // Status yang berarti bot sedang dipegang server (boleh di-Stop),
+  // termasuk saat masih connecting / menunggu QR / pairing.
+  const STATUS_JALAN = ['connected', 'connecting', 'qr_pending'];
+
   function syncBtns() {
     const starting = (botData?.status === 'qr_pending' || botData?.status === 'connecting');
     document.getElementById('btn-start').disabled = isRunning || starting;
@@ -285,7 +289,7 @@
           const s = d.payload.status;
           if (s === 'connecting') clearTerminal(false);
           updateStatus(s);
-          isRunning = (s === 'connected');
+          isRunning = STATUS_JALAN.includes(s);
           if (botData) botData.status = s;
           syncBtns();
           if (s === 'connected') { dismissQr(); }
@@ -342,6 +346,10 @@
   }
   let latestQr = '';
   let mintaPairing = false; // true = user pilih Pairing Code, jangan dibajak event QR
+  // true = user sendiri yang menekan Start di halaman ini. Kalau bot putus
+  // mendadak (nomor keban) server tetap kirim QR — tapi pop-up TIDAK boleh
+  // muncul sendiri; user harus menekan Start lagi.
+  let userMinta = false;
 
   function showQr(qr) {
     latestQr = qr || '';
@@ -353,6 +361,9 @@
 
     // Kalau user sudah pilih Pairing Code, jangan alihkan ke tampilan QR.
     if (mintaPairing) return;
+    // Bot putus di luar kehendak user (mis. nomor keban): jangan buka pop-up
+    // sendiri. QR-nya tetap disimpan, user tekan Start kalau mau scan ulang.
+    if (!userMinta) return;
 
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
@@ -396,6 +407,7 @@
 
   function showPairing(code, ttlMs) {
     mintaPairing = true;
+    if (!userMinta) return; // sama: jangan muncul sendiri tanpa user minta
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
     setQrMode(true);
@@ -430,6 +442,7 @@
 
   function dismissQr() {
     mintaPairing = false;
+    userMinta = false;
     clearInterval(startPairCountdown._t);
     const ov = document.getElementById('qr-overlay');
     if (ov) { ov.style.display = 'none'; ov.classList.remove('show'); }
@@ -477,6 +490,7 @@
       }
     }
     mintaPairing = !!usePairing;
+    userMinta = true;
     const ovPilih = document.getElementById('start-overlay');
     if (ovPilih) ovPilih.classList.remove('show');
     const ov = document.getElementById('qr-overlay');
@@ -550,6 +564,10 @@
         isRunning = true; updateStatus('connected'); syncBtns();
         broadcast({ type: 'status', status: 'connected', isRunning: true });
         if (!was) { dismissQr(); ctrlMsg('Bot berhasil terhubung!'); stopPolling(); }
+      } else if (STATUS_JALAN.includes(st)) {
+        // Masih connecting / nunggu QR: bot tetap dipegang server, jadi
+        // tombol Stop harus hidup walau belum connected.
+        isRunning = true; syncBtns();
       } else if (st === 'disconnected') {
         isRunning = false; syncBtns();
         broadcast({ type: 'status', status: 'disconnected', isRunning: false });
