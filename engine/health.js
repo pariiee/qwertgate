@@ -89,21 +89,35 @@ async function periksaDanAlarm(kirim = null) {
   terakhirAlarm = sekarang;
 
   const nomor = String(process.env.DEVELOPER_NUMBER || '').replace(/\D/g, '');
-  if (!nomor) {
-    console.warn('[Health] RUSAK tapi DEVELOPER_NUMBER kosong — alarm tidak bisa dikirim:', hasil.alasan.join('; '));
-    return { aksi: 'diam', hasil, sebab: 'nomor-kosong' };
-  }
 
   const teks =
     `🚨 *Ada yang rusak di server bot*\n\n` +
     hasil.alasan.map((a) => `• ${a}`).join('\n') +
     `\n\nBot online: ${hasil.bots_online} dari ${hasil.bots_harus_jalan} yang seharusnya jalan.` +
     `\n\n_Cek: /kountole_`;
-  try {
-    const fn = kirim || require('./notify').kirimKeNomor;
-    await fn(nomor, teks);
-  } catch (e) {
-    console.error('[Health] alarm gagal dikirim:', e.message);
+
+  // Jalur alarm: Telegram dulu (kalau TELEGRAM_ALERT_TOKEN & CHAT_ID diisi),
+  // baru WhatsApp. Urutan ini disengaja — WA butuh satu bot admin online,
+  // padahal saat semua bot mati justru itu yang tidak ada.
+  if (typeof kirim === 'function') {
+    try { await kirim(nomor, teks); } catch (e) { console.error('[Health] alarm gagal dikirim:', e.message); }
+  } else {
+    let terkirim = false;
+    try {
+      terkirim = await require('./notify').kirimKeTelegram(teks);
+    } catch (e) {
+      console.warn('[Health] alarm Telegram gagal:', e.message);
+    }
+    if (!terkirim && nomor) {
+      try {
+        terkirim = await require('./notify').kirimKeNomor(nomor, teks);
+      } catch (e) {
+        console.error('[Health] alarm gagal dikirim:', e.message);
+      }
+    }
+    if (!terkirim) {
+      console.warn('[Health] RUSAK tapi alarm tidak keluar (Telegram belum diisi, DEVELOPER_NUMBER kosong / tidak ada bot WA online):', hasil.alasan.join('; '));
+    }
   }
 
   // Kabari PEMILIK tiap bot yang bermasalah — lewat bot akunnya sendiri

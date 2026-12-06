@@ -143,4 +143,45 @@ async function kirimKeNomor(nomor, teks) {
   return false;
 }
 
-module.exports = { kirimKeOwner, kirimKeNomor, nomorHpUser };
+// ─── Alarm lewat bot Telegram (token sendiri di env) ─────────────────────────
+// Kenapa perlu: alarm lewat WhatsApp butuh minimal satu bot WA admin yang
+// online — padahal justru itu yang sedang rusak saat alarm mau dikirim. Bot API
+// Telegram cuma butuh HTTPS, tidak bergantung pada sesi WhatsApp mana pun.
+// Token disimpan di env (jangan di DB): alarm harus tetap bisa keluar walau DB
+// mati.
+async function kirimKeTelegram(teks) {
+  const token = String(process.env.TELEGRAM_ALERT_TOKEN || '').trim();
+  const chat = String(process.env.TELEGRAM_ALERT_CHAT_ID || '').trim();
+  if (!token || !chat || !teks) return false;
+
+  const url = 'https://api.telegram.org/bot' + token + '/sendMessage';
+  const sekali = async (parse) => {
+    const body = { chat_id: chat, text: teks, disable_web_page_preview: true };
+    if (parse) body.parse_mode = parse;
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const j = await r.json().catch(() => ({}));
+    return { ok: r.ok && j.ok !== false, desc: j.description || ('HTTP ' + r.status) };
+  };
+
+  try {
+    // Markdown dulu biar tebal/miring rapi. Kalau teksnya bikin parser protes
+    // (karakter * atau _ yang tidak berpasangan), ulang tanpa parse_mode —
+    // lebih baik tampil apa adanya daripada alarm tidak sampai.
+    let hasil = await sekali('Markdown');
+    if (!hasil.ok) hasil = await sekali(null);
+    if (hasil.ok) {
+      console.log('[Notif] alarm terkirim lewat Telegram');
+      return true;
+    }
+    console.warn('[Notif] Telegram menolak alarm:', hasil.desc);
+  } catch (e) {
+    console.warn('[Notif] gagal kirim ke Telegram:', e.message);
+  }
+  return false;
+}
+
+module.exports = { kirimKeOwner, kirimKeNomor, nomorHpUser, kirimKeTelegram };
