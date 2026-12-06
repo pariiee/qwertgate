@@ -378,13 +378,20 @@ async function updateBot(req, res) {
     }
 
     if (req.body.footer_text !== undefined) {
-      const [me] = await pool.execute('SELECT role, plan, plan_expired_at FROM users WHERE id = ?', [req.user.id]);
-      const isPaid = me[0] && (
-        [ADMIN_ROLE, SUBADMIN_ROLE].includes(me[0].role) ||
-        (me[0].plan !== 'trial' && !!me[0].plan_expired_at && new Date(me[0].plan_expired_at) > new Date())
-      );
-      if (!isPaid) {
-        return sendError(res, 403, 'Fitur custom footer hanya tersedia untuk langganan berbayar (bukan akun Trial).');
+      // Panel selalu mengirim ulang footer yang sudah tersimpan, jadi jangan
+      // memblokir hanya karena field-nya ikut terkirim. Yang dijaga: mengubah
+      // footer jadi teks LAIN yang tidak kosong. Nilai sama / dikosongkan lolos.
+      const footerBaru = String(req.body.footer_text ?? '').trim();
+      const footerLama = String(bot.footer_text ?? '').trim();
+      if (footerBaru && footerBaru !== footerLama) {
+        const [me] = await pool.execute('SELECT role, plan, plan_expired_at FROM users WHERE id = ?', [req.user.id]);
+        const isPaid = me[0] && (
+          [ADMIN_ROLE, SUBADMIN_ROLE].includes(me[0].role) ||
+          (me[0].plan !== 'trial' && !!me[0].plan_expired_at && new Date(me[0].plan_expired_at) > new Date())
+        );
+        if (!isPaid) {
+          return sendError(res, 403, 'Fitur custom footer hanya tersedia untuk langganan berbayar (bukan akun Trial).');
+        }
       }
     }
 
