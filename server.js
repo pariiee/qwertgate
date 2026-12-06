@@ -317,6 +317,11 @@ app.use(express.static(path.join(__dirname, 'public'), {
       res.setHeader('Service-Worker-Allowed', '/');
       res.setHeader('Cache-Control', 'no-cache');
     }
+    // Gambar (OG card, ikon) harus bisa dimuat lintas-origin,
+    // kalau tidak preview sosial menampilkan gambar rusak.
+    if (/\.(png|jpe?g|webp|gif|svg|ico)$/i.test(filePath)) {
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    }
   },
 }));
 
