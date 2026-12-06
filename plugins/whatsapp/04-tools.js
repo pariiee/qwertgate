@@ -2112,10 +2112,12 @@ ${rapikanError(e)}`); }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
-        const { data } = await axios.get(`${process.env.BASE_API}api/tools/checkwa`, {
-          params: { number: nomorWa }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
-        });
-        const d = data?.results;
+        // Provider menghapus endpoint lama (tools/checkwa). Penggantinya
+        // POST /api/check/wa-ban, dan hasilnya ada di `data`, bukan `results`.
+        const { data } = await axios.post(`${process.env.BASE_API}api/check/wa-ban`,
+          { number: nomorWa },
+          { headers: { 'X-API-Key': process.env.KEY_API, 'Content-Type': 'application/json' }, timeout: 20000 });
+        const d = data?.data;
         if (!d) throw new Error('Gagal mengecek nomor');
         let text = `📱 *Cek Nomor WhatsApp*\n\n`;
         text += `📞 *Nomor:* ${d.number}\n`;
