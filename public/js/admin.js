@@ -711,8 +711,12 @@
   }
 
   async function simpanSetelan() {
+    // Kartu iklan trial ada di page Sistem, kartu setelan lain di page Harga,
+    // jadi pesan error ditulis ke kotak mana pun yang sedang tampil.
     const err = document.getElementById('harga-error');
+    const errIklan = document.getElementById('iklan-error');
     err.textContent = '';
+    if (errIklan) errIklan.textContent = '';
     const body = {
       pay_mode: document.getElementById('f-mode').value,
       qris_static_url: document.getElementById('f-qris').value.trim(),
@@ -729,14 +733,20 @@
       }
     };
     const d = await api('/api/admin/billing/settings', { method: 'PUT', body: JSON.stringify(body) });
-    if (!d?.ok) { err.textContent = d?.message || 'Gagal menyimpan setelan'; return; }
+    if (!d?.ok) {
+      const msg = d?.message || 'Gagal menyimpan setelan';
+      err.textContent = msg;
+      if (errIklan) errIklan.textContent = msg;
+      return;
+    }
     showToast('Setelan disimpan', 'success');
   }
 
   // Pengumuman dikirim tersendiri, bukan ikut `simpanSetelan`: admin sering
   // mengubah harga tanpa berniat menyentuh pengumuman, dan sebaliknya.
   async function simpanPengumuman() {
-    const err = document.getElementById('harga-error');
+    // Kartu pengumuman pindah ke page Sistem; `harga-error` jadi cadangan.
+    const err = document.getElementById('peng-error') || document.getElementById('harga-error');
     err.textContent = '';
     const body = {
       pengumuman: {

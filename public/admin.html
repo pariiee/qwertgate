@@ -106,7 +106,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:10px;">
           <div>
             <h3 style="margin:0 0 4px;font-size:16px;font-weight:700;color:var(--ink);">Pemantauan Sistem &amp; Infrastruktur</h3>
-            <p class="m-sub" style="margin:0;">Status bot, telemetri resource server, broadcast pengguna, dan log aktivitas admin.</p>
+            <p class="m-sub" style="margin:0;">Status bot, telemetri resource server, pengumuman, iklan trial, broadcast pengguna, dan log aktivitas admin.</p>
           </div>
           <button class="btn btn-outline btn-sm" data-act="muatSistem" style="height:34px;padding:0 14px;border-radius:10px;font-weight:600;">Muat Ulang</button>
         </div>
@@ -149,6 +149,58 @@
             <span class="hint" id="bc-hasil" style="font-size:12px;color:var(--mute);">Hanya bot online yang dapat mengirimkan pesan.</span>
             <button class="btn btn-dark" data-act="kirimBroadcast" style="height:36px;padding:0 20px;border-radius:10px;font-weight:700;">Kirim Broadcast</button>
           </div>
+        </div>
+
+        <!-- Card Pengumuman (banner dashboard semua user) -->
+        <div class="card" style="margin-bottom:20px;">
+          <div style="margin-bottom:12px;">
+            <h4 style="margin:0 0 4px;font-size:15px;font-weight:700;color:var(--ink);">Pengumuman Dashboard</h4>
+            <p class="m-sub" style="margin:0;">Banner yang muncul di dashboard <b>semua</b> user. Kosongkan isinya atau matikan centangnya untuk menutup pengumuman.</p>
+          </div>
+          <div class="field" style="margin:0 0 12px;">
+            <label for="f-peng-judul" style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Judul</label>
+            <input class="inp" id="f-peng-judul" maxlength="120" placeholder="Maintenance singkat" style="height:38px;" />
+          </div>
+          <div class="field" style="margin:0 0 12px;">
+            <label for="f-peng-isi" style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Isi</label>
+            <textarea class="inp" id="f-peng-isi" rows="4" maxlength="2000" placeholder="Tulis keterangan singkat. Teks biasa, bukan HTML." style="padding:10px 12px;resize:vertical;"></textarea>
+            <div class="hint" style="font-size:11px;color:var(--mute);margin-top:4px;">Maksimal 2000 karakter. Baris baru tetap ditampilkan.</div>
+          </div>
+          <div class="field" style="margin:0 0 12px;">
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--ink);cursor:pointer;user-select:none;">
+              <input type="checkbox" id="f-peng-aktif" style="width:16px;height:16px;accent-color:#151515;" />
+              <span>Tampilkan pengumuman ke seluruh user</span>
+            </label>
+          </div>
+          <div class="err" id="peng-error" style="margin-bottom:12px;"></div>
+          <button class="btn btn-dark" data-act="simpanPengumuman" style="height:36px;padding:0 20px;border-radius:10px;font-weight:700;">Simpan Pengumuman</button>
+        </div>
+
+        <!-- Card Iklan / Promosi Bot Trial -->
+        <div class="card" style="margin-bottom:20px;">
+          <div style="margin-bottom:12px;">
+            <h4 style="margin:0 0 4px;font-size:15px;font-weight:700;color:var(--ink);">Iklan / Promosi Bot Trial</h4>
+            <p class="m-sub" style="margin:0;">Bot milik akun Trial mengirim pesan promosi otomatis ke grup sesuai interval.</p>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:12px;">
+            <div class="field" style="margin:0;">
+              <label style="font-size:12px;font-weight:600;color:var(--ink);margin-bottom:6px;display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="f-trial-ad-aktif" style="width:16px;height:16px;accent-color:#151515;" />
+                <span>Aktifkan Iklan Promosi</span>
+              </label>
+              <div class="hint" style="font-size:11px;color:var(--mute);margin-top:4px;">Bot milik akun Trial akan mengirim pesan iklan ke grup.</div>
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="f-trial-ad-interval" style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Interval Kirim (Jam Sekali)</label>
+              <input class="inp" id="f-trial-ad-interval" type="number" min="1" max="168" placeholder="6" style="height:38px;" />
+            </div>
+          </div>
+          <div class="field" style="margin:0 0 12px;">
+            <label for="f-trial-ad-pesan" style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Teks Promosi (Formatting WhatsApp didukung)</label>
+            <textarea class="inp" id="f-trial-ad-pesan" rows="3" placeholder="Contoh: ⚡ Bot ini berjalan menggunakan BotGenk. Dapatkan bot kamu sendiri di https://botgenk.biz.id" style="padding:10px 12px;resize:vertical;"></textarea>
+          </div>
+          <div class="err" id="iklan-error" style="margin-bottom:12px;"></div>
+          <button class="btn btn-dark" data-act="simpanSetelan" style="height:36px;padding:0 20px;border-radius:10px;font-weight:700;">Simpan Iklan</button>
         </div>
 
         <!-- Card HTTP Request Admin dengan Filter Tanggal -->
@@ -327,51 +379,10 @@
             </div>
           </div>
 
-          <div style="font-size:13px;font-weight:700;color:var(--ink);margin:18px 0 8px;text-transform:uppercase;letter-spacing:0.5px;border-top:1px solid var(--edge);padding-top:14px;">Iklan / Promosi Bot Trial</div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:14px;">
-            <div class="field" style="margin:0;">
-              <label style="font-size:12px;font-weight:600;color:var(--ink);margin-bottom:6px;display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input type="checkbox" id="f-trial-ad-aktif" style="width:16px;height:16px;accent-color:#151515;" />
-                <span>Aktifkan Iklan Promosi</span>
-              </label>
-              <div class="hint" style="font-size:11px;color:var(--mute);margin-top:4px;">Bot milik akun Trial akan mengirim pesan iklan ke grup.</div>
-            </div>
-            <div class="field" style="margin:0;">
-              <label for="f-trial-ad-interval" style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Interval Kirim (Jam Sekali)</label>
-              <input class="inp" id="f-trial-ad-interval" type="number" min="1" max="168" placeholder="6" style="height:38px;" />
-            </div>
-          </div>
-          <div class="field" style="margin:0 0 16px;">
-            <label for="f-trial-ad-pesan" style="font-size:12px;font-weight:600;color:var(--mute);margin-bottom:6px;display:block;">Teks Promosi (Formatting WhatsApp didukung)</label>
-            <textarea class="inp" id="f-trial-ad-pesan" rows="3" placeholder="Contoh: ⚡ Bot ini berjalan menggunakan BotGenk. Dapatkan bot kamu sendiri di https://botgenk.biz.id" style="padding:10px 12px;resize:vertical;"></textarea>
-          </div>
-
           <div class="err" id="harga-error" style="margin-bottom:12px;"></div>
           <button class="btn btn-dark" data-act="simpanSetelan" style="height:38px;padding:0 22px;border-radius:10px;font-weight:700;">Simpan Setelan</button>
         </div>
 
-        <div class="card">
-          <h3>Pengumuman</h3>
-          <p class="m-sub">Banner yang muncul di dashboard <b>semua</b> user. Kosongkan isinya
-            atau matikan centangnya untuk menutup pengumuman.</p>
-          <div class="field">
-            <label for="f-peng-judul">Judul</label>
-            <input class="inp" id="f-peng-judul" maxlength="120" placeholder="Maintenance singkat" />
-          </div>
-          <div class="field">
-            <label for="f-peng-isi">Isi</label>
-            <textarea class="inp" id="f-peng-isi" rows="4" maxlength="2000"
-              placeholder="Tulis keterangan singkat. Teks biasa, bukan HTML."></textarea>
-            <div class="hint">Maksimal 2000 karakter. Baris baru tetap ditampilkan.</div>
-          </div>
-          <div class="field" style="margin-top:14px;">
-            <label style="display:inline-flex;align-items:center;gap:10px;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer;user-select:none;">
-              <input type="checkbox" id="f-peng-aktif" />
-              <span>Tampilkan pengumuman ke seluruh user</span>
-            </label>
-          </div>
-          <button class="btn btn-dark" data-act="simpanPengumuman">Simpan Pengumuman</button>
-        </div>
       </section>
 
       <!-- ── Saldo ──────────────────────────────────────────────── -->
