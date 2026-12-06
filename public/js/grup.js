@@ -525,6 +525,9 @@
   }
 
   function errorDetail(msg) {
+    if (/is not a function|Cannot read propert|undefined \(reading/i.test(String(msg || ''))) {
+      msg = 'Sistem tidak bisa membaca data ruang ini. Biasanya karena bot bukan admin di ruang tersebut — jadikan bot admin lalu coba lagi.';
+    }
     $('detail').innerHTML = '<div class="rg-empty"><div class="rg-empty-ico">' + svg('alert', 26) + '</div><h3>Gagal membuka ruang</h3>' + esc(msg) +
       '<div class="rg-dact"><button type="button" class="rg-btn rg-btn-sm" data-do="coba-detail">Coba lagi</button>' +
       '<button type="button" class="rg-btn rg-btn-sm rg-btn-ghost" data-do="kembali">Kembali</button></div></div>';
@@ -566,7 +569,7 @@
       '</div>';
 
     if (botAdmin === false) {
-      h += '<div class="rg-warnbox">Bot bukan admin di ' + P().ruang + ' ini. Mengganti nama, menutup ruang, atau mengeluarkan anggota akan ditolak ' + P().nama + '.</div>';
+      h += '<div class="rg-warnbox">Bot bukan admin di ' + P().ruang + ' ini. Mengganti nama, menutup ruang, atau mengeluarkan anggota akan ditolak ' + P().nama + '.' + (f.permintaan ? ' Daftar permintaan gabung juga tidak bisa dibaca sistem.' : '') + '</div>';
     }
 
     h += '<div class="rg-tabs" role="tablist">' +

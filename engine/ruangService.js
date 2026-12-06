@@ -274,6 +274,7 @@ async function detail(bot, jid) {
   let group;
   let requests = [];
   let invite = null;
+  let botAdmin = null;
   if (bot.platform === 'whatsapp') {
     let meta;
     try { meta = await client.group.queryGroupMetadata(jid); }
@@ -282,18 +283,38 @@ async function detail(bot, jid) {
       throw directory.cacheError('WhatsApp sedang tidak bisa membaca detail ruang. Coba lagi beberapa saat.', 503);
     }
     group = await ringkasMeta(meta, { client, botId: bot.id, botNumber: bot.bot_number });
-    if (client.group.queryMembershipApprovalRequests) {
-      const rows = await client.group.queryMembershipApprovalRequests(jid).catch(() => []);
-      const cached = bacaCacheRequest(bot.id, jid);
-      if (cached) requests = cached;
-      else {
-        requests = await mapRequestListWhatsapp(bot, Array.isArray(rows) ? rows : []);
-        cacheRequest(bot.id, jid, requests);
+    const digitBot = String(bot.bot_number || '').replace(/\D/g, '');
+    const barisSaya = (Array.isArray(meta.participants) ? meta.participants : []).find(p => {
+      const pid = String(p?.jid || p?.id || '');
+      const pn = String(p?.phoneNumber || '').replace(/\D/g, '');
+      return !!digitBot && (pid.startsWith(digitBot) || pn === digitBot);
+    });
+    if (barisSaya) botAdmin = !!(barisSaya.isAdmin || barisSaya.isSuperAdmin || barisSaya.admin === 'admin' || barisSaya.admin === 'superadmin');
+    group.botAdmin = botAdmin;
+    // Di grup tempat bot bukan admin, sebagian query zapo-js melempar TypeError
+    // (mis. "v is not a function"). Data ini pelengkap, jadi jangan sampai
+    // menggagalkan seluruh halaman ruang.
+    try {
+      if (typeof client.group.queryMembershipApprovalRequests === 'function') {
+        const rows = await client.group.queryMembershipApprovalRequests(jid).catch(() => []);
+        const cached = bacaCacheRequest(bot.id, jid);
+        if (cached) requests = cached;
+        else {
+          requests = await mapRequestListWhatsapp(bot, Array.isArray(rows) ? rows : []);
+          cacheRequest(bot.id, jid, requests);
+        }
       }
+    } catch (e) {
+      requests = [];
+      console.warn('[ruang] permintaan gabung gagal dibaca', bot.id, jid, e.message);
     }
-    if (client.group.queryInviteCode) {
-      const code = await client.group.queryInviteCode(jid).catch(() => null);
-      if (code) invite = `https://chat.whatsapp.com/${code}`;
+    try {
+      if (typeof client.group.queryInviteCode === 'function') {
+        const code = await client.group.queryInviteCode(jid).catch(() => null);
+        if (code) invite = 'https://chat.whatsapp.com/' + code;
+      }
+    } catch (e) {
+      invite = null;
     }
   } else if (bot.platform === 'telegram') {
     const api = client.instance;
@@ -321,7 +342,7 @@ async function detail(bot, jid) {
     nama: sewaRow.group_name || null,
   } : null;
   const mute = bot.platform === 'whatsapp' ? globalSettings.getMuteGrup(bot.id, jid) : null;
-  return { group, setting, requests, invite, sewa, mute };
+  return { group, setting, requests, invite, sewa, mute, botAdmin };
 }
 
 async function simpanSetting(bot, jid, isi) {

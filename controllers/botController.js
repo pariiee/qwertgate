@@ -320,7 +320,7 @@ async function createBot(req, res) {
       (me[0].plan !== 'trial' && !!me[0].plan_expired_at && new Date(me[0].plan_expired_at) > new Date())
     );
     const finalFooter = isPaid && footer_text ? String(footer_text).trim().slice(0, 100) : 'Powered by BotGenk';
-    const modeAkses = req.body.mode_akses === 'self' ? 'self' : 'public';
+    const modeAkses = req.body.mode_akses === 'public' ? 'public' : 'self';
 
     const [result] = await pool.execute(
       `INSERT INTO bots
