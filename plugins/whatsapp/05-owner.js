@@ -1315,7 +1315,7 @@ module.exports = async function ownerHandler(ctx) {
                     title: '📂',
                     sections: [{
                       title: 'Kategori',
-                      highlight_label: 'YaaPar Menu',
+                      highlight_label: 'BotGenk Menu',
                       rows: CAT_KEYS.map(k => [k, CATS[k]]).map(([k, v]) => ({
                         header: '',
                         title: catLabel(k),
