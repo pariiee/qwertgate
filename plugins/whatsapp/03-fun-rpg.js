@@ -56,6 +56,10 @@ const STORE_ITEMS = [
   { id: 9,  name: 'Tameng Titan',  price: 15000, type: 'armor',  lv: 3, effect: '+12 DEF' },
   { id: 10, name: 'Pedang Naga',   price: 60000, type: 'weapon', lv: 4, effect: '+20 ATK' },
   { id: 11, name: 'Tameng Naga',   price: 75000, type: 'armor',  lv: 4, effect: '+16 DEF' },
+  // Minuman: satu-satunya cara beli energi pakai Money (regen tetap 1 poin / 2 menit).
+  { id: 12, name: 'Kopi',           price: 250,   type: 'drink',  energi: 10, effect: '+10 Energi' },
+  { id: 13, name: 'Susu Segar',     price: 600,   type: 'drink',  energi: 25, effect: '+25 Energi' },
+  { id: 14, name: 'Minuman Energi', price: 1200,  type: 'drink',  energi: 50, effect: '+50 Energi' },
 ];
 
 // ─── Bahan mentah, craft, skill, penjara ─────────────────────────────────────
@@ -130,7 +134,7 @@ const SKILL_MAKS = 50;
 const biayaSkill = (lv) => 200 * (Number(lv) + 1);
 
 // STORE_ITEMS nggak punya field emoji — ambil dari tipe-nya.
-const EMOJI_ITEM = { weapon: '🗡️', armor: '🛡️', potion: '🧪', magic: '📕', special: '🔑' };
+const EMOJI_ITEM = { weapon: '🗡️', armor: '🛡️', potion: '🧪', magic: '📕', special: '🔑', drink: '🥤' };
 const emojiItem  = (it) => EMOJI_ITEM[(it || {}).type] || '📦';
 
 // ─── Energi ──────────────────────────────────────────────────────────────────
@@ -1303,7 +1307,7 @@ module.exports = async function funRpgHandler(ctx) {
       await reply(
         `🏪 *Toko RPG*\n\n${list}\n\n` +
         `Beli  : ${p}beli <nomor>\n` +
-        `Pakai : ${p}pakai <nomor>  _(potion)_\n` +
+        `Pakai : ${p}pakai <nomor>  _(potion / minuman)_\n` +
         `Gear rusak diperbaiki dengan ${p}repair`
       );
       return true;
@@ -1343,6 +1347,8 @@ module.exports = async function funRpgHandler(ctx) {
           }
         } else if (item.type === 'potion') {
           info = `\n\n🧪 Pakai dengan: ${p}pakai ${item.id}`;
+        } else if (item.type === 'drink') {
+          info = `\n\n🥤 Minum dengan: ${p}pakai ${item.id}`;
         }
 
         data[KEY_ITEM] = inv;
@@ -1412,6 +1418,16 @@ module.exports = async function funRpgHandler(ctx) {
           }
           pasangGear(data, slot, item.lv, DUR_MAKS);
           txt = `🗡️ *${item.name}* dipasang — Lv.${item.lv}, dur *${DUR_MAKS}%*`;
+        } else if (item.type === 'drink') {
+          const energi = energiSekarang(m);            // sudah termasuk regen
+          if (energi >= ENERGI_MAKS) {
+            await reply(`⚡ Energi kamu masih *penuh* (${ENERGI_MAKS}/${ENERGI_MAKS}).\n\nSimpan *${item.name}*-nya dulu, minum kalau energinya sudah berkurang.`);
+            return true;                                // item tidak dikonsumsi
+          }
+          const energiBaru = Math.min(ENERGI_MAKS, energi + (Number(item.energi) || 0));
+          fields.energi = energiBaru;
+          fields.last_energi = new Date().toISOString().slice(0, 19).replace('T', ' ');
+          txt = `🥤 *${item.name}* diminum!\n⚡ Energi: *${barEnergi(energiBaru)}* (+${energiBaru - energi})`;
         } else {
           const hpBaru = Math.min(100, (Number(m.healt) || 0) + 50);
           fields.healt = hpBaru;
