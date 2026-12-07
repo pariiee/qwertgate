@@ -64,3 +64,4 @@ data/audio-cache-*.ogg
 
 # ── Sample bot_logs buat uji parser statistik (nama/nomor member) ──
 .bot_logs_sample.txt
+data/
