@@ -68,6 +68,7 @@ const pengawas = setInterval(async () => {
       pasangListener(client);
       const siap = typeof client?.isConnected === 'function' ? client.isConnected() : true;
       if (!siap) continue;
+      await mesin(id).sinkronKunci();
       await mesin(id).prosesTempo();
     } catch (e) {
       log('tempo gagal', e?.message || e, String(e?.stack || '').split(String.fromCharCode(10))[1]?.trim() || '');

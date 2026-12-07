@@ -1547,6 +1547,16 @@ module.exports = async function gameHandler(ctx) {
         return true;
       }
 
+      // Kunci game ber-DB (Undercover/Werewolf) bukan sesi kuis: jangan
+      // diselesaikan dari .nyerah, biar kuncinya tidak ikut terlepas.
+      if (sharedStore.dbBacked(jid)) {
+        await reply(
+          `⚠️ Yang aktif sekarang *${activeGame}*, bukan game kuis.\n` +
+          'Hentikan dari command-nya sendiri (mis. *.uc stop* atau *.ww batal*).'
+        );
+        return true;
+      }
+
       const session   = sharedStore.get(jid);
       const isStarter = session?.starter === sender;
       if (!isStarter && !ctx.isOwner && !ctx.isAdmin) {

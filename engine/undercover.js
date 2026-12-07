@@ -22,6 +22,8 @@
  */
 
 const crypto = require('crypto');
+const kunci = require('./gameStore');
+const { bagiHadiah, teksHadiah } = require('./hadiah');
 
 const MIN_PEMAIN = 4;
 const MAX_PEMAIN = 12;
@@ -345,6 +347,12 @@ class Undercover {
     return this.uc.game.aktif(this.botId, groupJid);
   }
 
+  /** Nama game lain yang sedang memakai grup ini (null kalau bebas). */
+  gameLain(groupJid) {
+    const nama = kunci.activeGame(groupJid);
+    return nama && nama !== 'Undercover' ? nama : null;
+  }
+
   async pemain(gameId) {
     return this.uc.pemain.daftar(gameId);
   }
@@ -382,9 +390,15 @@ class Undercover {
     const ada = await this.game(groupJid);
     if (ada) return { pesan: '⚠️ Masih ada game berjalan di grup ini. Selesaikan dulu.' };
 
+    const lain = this.gameLain(groupJid);
+    if (lain) {
+      return { pesan: `⚠️ Masih ada game *${lain}* aktif di grup ini. Selesaikan dulu sebelum buka game baru.` };
+    }
+
     const whiteAktif = await this.uc.setting.white(this.botId, groupJid);
     const id = await this.uc.game.buat(this.botId, groupJid, sender, whiteAktif);
     await this.uc.pemain.tambah(id, sender, nama, this.pnDari(sender), 1);
+    kunci.kunciDb(groupJid, 'Undercover', this.botId);   // 1 grup = 1 game
 
     return {
       pesan:
@@ -426,6 +440,7 @@ class Undercover {
     await this.uc.pemain.hapus(g.id, sender);
     if (String(p.jid) === String(g.host_jid)) {
       await this.uc.game.tutup(g.id, null);
+      kunci.bukaDb(groupJid, 'Undercover', this.botId);
       return { pesan: '🚪 Host keluar, lobi dibatalkan. Buka lagi dengan .uc buka.' };
     }
 
@@ -970,6 +985,14 @@ class Undercover {
 
     await this.uc.game.tutup(gameId, pemenang);
     await this.uc.aksi.hapusGame(gameId);
+    kunci.bukaDb(g.group_jid, 'Undercover', this.botId);
+
+    // Hadiah kemenangan: penyusup termasuk Mr. White (dia menang bareng UC).
+    const sisiMenang = pemenang === 'sipil' ? ['sipil'] : ['uc', 'white'];
+    const pemenangPemain = pemain.filter((p) => sisiMenang.includes(String(p.peran)));
+    const hadiah = await bagiHadiah(this.db, this.botId, pemenangPemain.map((p) => p.jid));
+    const petaNama = Object.fromEntries(pemain.map((p) => [String(p.jid), p.nama]));
+    const barisHadiah = teksHadiah(hadiah, petaNama);
 
     const judul = pemenang === 'sipil'
       ? '🎉 *SIPIL MENANG!* Semua penyusup tumbang.'
@@ -980,7 +1003,10 @@ class Undercover {
     await this.kirim(g.group_jid,
       `${judul}\n\n` +
       `Kata sipil: *${g.kata_sipil || '?'}*\nKata undercover: *${g.kata_uc || '?'}*\n\n` +
-      `*Peran semua pemain:*\n${baris}\n\nMain lagi: .uc buka`
+      `*Peran semua pemain:*\n${baris}\n\n` +
+      (barisHadiah ? `${barisHadiah}\n\n` : '') +
+      'Main lagi: .uc buka',
+      barisHadiah ? { mentions: hadiah.map((h) => h.jid) } : undefined
     );
   }
 
@@ -1002,6 +1028,7 @@ class Undercover {
     }
     await this.uc.game.tutup(g.id, null);
     await this.uc.aksi.hapusGame(g.id);
+    kunci.bukaDb(groupJid, 'Undercover', this.botId);
     return {
       pesan: `🛑 Game Undercover dihentikan${alasan ? ` (${alasan})` : ''}.\n` +
         'Buka lagi dengan *.uc buka*.',
@@ -1038,6 +1065,22 @@ class Undercover {
   }
 
   // ── pengawas waktu ───────────────────────────────────────────────────────
+  /**
+   * Samakan kunci grup dengan isi DB. Dipanggil pengawas tiap 10 detik:
+   * sesudah restart, kunci game yang masih jalan dipasang lagi di sini, dan
+   * kunci yang game-nya sudah tamat dilepas.
+   */
+  async sinkronKunci() {
+    const aktif = (await this.uc.game.semuaAktif()).filter((g) => Number(g.bot_id) === this.botId);
+    const punya = new Set(aktif.map((g) => String(g.group_jid)));
+    for (const jid of punya) kunci.kunciDb(jid, 'Undercover', this.botId);
+    for (const [jid, isi] of kunci.daftarKunciDb()) {
+      if (isi.game === 'Undercover' && isi.botId === this.botId && !punya.has(jid)) {
+        kunci.bukaDb(jid, 'Undercover', this.botId);
+      }
+    }
+  }
+
   async prosesTempo() {
     const tempo = await this.uc.game.tempo(this.botId, new Date());
     for (const g of tempo) {

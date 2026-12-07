@@ -24,6 +24,8 @@
 
 const crypto = require('crypto');
 const { getClient } = require('./runtime');
+const kunci = require('./gameStore');
+const { bagiHadiah, teksHadiah } = require('./hadiah');
 
 const MIN_PEMAIN = 5;
 const MAX_PEMAIN = 12;
@@ -111,11 +113,11 @@ class Werewolf {
     return getClient(this.botId) || getClient(String(this.botId)) || null;
   }
 
-  async kirim(jid, isi) {
+  async kirim(jid, isi, opsi) {
     const c = this.klien();
     if (!c) { this.log('klien belum siap', jid); return false; }
     try {
-      const hasil = await c.message.send(jid, isi);
+      const hasil = opsi ? await c.message.send(jid, isi, opsi) : await c.message.send(jid, isi);
       // Hasil asli dibutuhkan pemanggil (id poll, id pesan). Jangan ditelan jadi true.
       return hasil === undefined || hasil === null ? true : hasil;
     } catch (e) {
@@ -167,6 +169,12 @@ class Werewolf {
     return this.ww.game.aktif(this.botId, groupJid);
   }
 
+  /** Nama game lain yang sedang memakai grup ini (null kalau bebas). */
+  gameLain(groupJid) {
+    const nama = kunci.activeGame(groupJid);
+    return nama && nama !== 'Werewolf' ? nama : null;
+  }
+
   async pemain(gameId) {
     return this.ww.pemain.daftar(gameId);
   }
@@ -195,9 +203,15 @@ class Werewolf {
     const ada = await this.game(groupJid);
     if (ada) return { ok: false, pesan: '⚠️ Masih ada game berjalan di grup ini. Selesaikan dulu.' };
 
+    const lain = this.gameLain(groupJid);
+    if (lain) {
+      return { ok: false, pesan: `⚠️ Masih ada game *${lain}* aktif di grup ini. Selesaikan dulu sebelum buka game baru.` };
+    }
+
     const id = await this.ww.game.buat(this.botId, groupJid, sender);
     const pn = await this.pnDari(sender);
     await this.ww.pemain.tambah(id, sender, nama, pn, 1);
+    kunci.kunciDb(groupJid, 'Werewolf', this.botId);   // 1 grup = 1 game
 
     return {
       ok: true,
@@ -253,6 +267,7 @@ class Werewolf {
 
     if (!sisa.length) {
       await this.ww.game.tutup(g.id, null);
+      kunci.bukaDb(groupJid, 'Werewolf', this.botId);
       return { ok: true, pesan: '🚪 Lobi kosong, game dibatalkan.' };
     }
     return { ok: true, pesan: '🚪 Keluar dari lobi.\n\n' + this.daftarNama(sisa) };
@@ -265,6 +280,7 @@ class Werewolf {
 
     await this.ww.aksi.hapusGame(g.id);
     await this.ww.game.tutup(g.id, null);
+    kunci.bukaDb(groupJid, 'Werewolf', this.botId);
     return { ok: true, pesan: '🗑️ Game dibatalkan.' };
   }
 
@@ -502,9 +518,23 @@ class Werewolf {
       .map((p) => `${PERAN[p.peran]?.emoji || '•'} ${p.nama} — ${PERAN[p.peran]?.nama || p.peran}${p.hidup ? '' : ' ☠️'}`)
       .join('\n');
 
+    // Hadiah kemenangan buat sisi yang menang.
+    const pemenangPemain = pemain.filter((p) =>
+      pemenang === 'serigala' ? String(p.peran) === 'serigala' : String(p.peran) !== 'serigala'
+    );
+    const hadiah = await bagiHadiah(this.db, this.botId, pemenangPemain.map((p) => p.jid));
+    const petaNama = Object.fromEntries(pemain.map((p) => [String(p.jid), p.nama]));
+    const barisHadiah = teksHadiah(hadiah, petaNama);
+
     await this.ww.game.tutup(g.id, pemenang);
     await this.ww.aksi.hapusGame(g.id);
-    await this.kirim(g.group_jid, `${judul}\n\n*Pembagian peran:*\n${daftar}\n\nMain lagi: .ww buka`);
+    kunci.bukaDb(g.group_jid, 'Werewolf', this.botId);
+    await this.kirim(g.group_jid,
+      `${judul}\n\n*Pembagian peran:*\n${daftar}\n\n` +
+      (barisHadiah ? `${barisHadiah}\n\n` : '') +
+      'Main lagi: .ww buka',
+      barisHadiah ? { mentions: hadiah.map((h) => h.jid) } : undefined
+    );
   }
 
   // ── siang & voting ─────────────────────────────────────────────────────────
@@ -658,6 +688,18 @@ class Werewolf {
   }
 
   // ── pengawas waktu ─────────────────────────────────────────────────────────
+  /** Samakan kunci grup dengan isi DB (dipanggil pengawas tiap 10 detik). */
+  async sinkronKunci() {
+    const aktif = (await this.ww.game.semuaAktif()).filter((g) => Number(g.bot_id) === this.botId);
+    const punya = new Set(aktif.map((g) => String(g.group_jid)));
+    for (const jid of punya) kunci.kunciDb(jid, 'Werewolf', this.botId);
+    for (const [jid, isi] of kunci.daftarKunciDb()) {
+      if (isi.game === 'Werewolf' && isi.botId === this.botId && !punya.has(jid)) {
+        kunci.bukaDb(jid, 'Werewolf', this.botId);
+      }
+    }
+  }
+
   async prosesTempo() {
     const tempo = await this.ww.game.tempo(this.botId, new Date());
     for (const g of tempo) {
