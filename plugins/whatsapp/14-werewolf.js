@@ -70,7 +70,7 @@ const pengawas = setInterval(async () => {
       if (!siap) continue;
       await mesin(id).prosesTempo();
     } catch (e) {
-      log('tempo gagal', e?.message || e);
+      log('tempo gagal', e?.message || e, String(e?.stack || '').split(String.fromCharCode(10))[1]?.trim() || '');
     }
   }
 }, PENGAWAS_MS);

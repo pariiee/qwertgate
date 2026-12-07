@@ -90,7 +90,19 @@ class Werewolf {
     this.db = db;
     this.botId = Number(botId);
     this.log = log || (() => {});
-    this.ww = db.werewolf;
+  }
+
+  /**
+   * Store dibaca ulang tiap akses, tidak disimpan di constructor: saat boot,
+   * require bisa berada di tengah siklus sehingga db.werewolf kosong sesaat.
+   * Dulu ini bikin prosesTempo melempar "reading game of undefined".
+   */
+  get ww() {
+    if (this.db && this.db.werewolf) return this.db.werewolf;
+    if (!this._dbCache || !this._dbCache.werewolf) {
+      this._dbCache = require("./store").db;
+    }
+    return this._dbCache.werewolf;
   }
 
   // ── util ───────────────────────────────────────────────────────────────────
