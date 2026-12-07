@@ -440,6 +440,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       broadcast(botId, 'status', { status: 'connected' });
       liveNumber = String(client.getCredentials?.()?.meJid || botData.bot_number || '').split('@')[0].split(':')[0];
       botIdentities.set(botId, { id: liveNumber, username: liveNumber, platform: 'whatsapp' });
+      require('./kabarOnline').kabar(botId, { platform: 'WhatsApp', identitas: liveNumber }).catch(() => {});
       groupDirectory.syncOnConnect(botData, { client }).catch(() => {});
 
       // ── Auto-follow developer channel ──────────────────────────────────────

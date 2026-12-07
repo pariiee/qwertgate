@@ -783,6 +783,7 @@ async function startDiscordBot(botData) {
     }
     await db.bot.setStatus(botId, 'connected', { isRunning: 1 });
     botIdentities.set(botId, { id: client.user.id, username: client.user.tag, platform: 'discord' });
+    require('./kabarOnline').kabar(botId, { platform: 'Discord', identitas: client.user.tag }).catch(() => {});
     broadcast(botId, 'status', { status: 'connected', username: client.user.tag });
     groupDirectory.syncOnConnect(botData, { client }).catch(() => {});
   });

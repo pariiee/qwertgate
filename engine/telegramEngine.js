@@ -572,6 +572,9 @@ async function startTelegramBot(botData) {
 
     await db.bot.setStatus(botId, 'connected', { isRunning: 1 });
     broadcast(botId, 'status', { status: 'connected', username: me.username });
+    require('./kabarOnline')
+      .kabar(botId, { platform: 'Telegram', identitas: me.username ? '@' + me.username : String(me.id) })
+      .catch(() => {});
     groupDirectory.syncOnConnect(
       { ...botData, bot_number: me.username || String(me.id) },
       { client: runtimeBot }

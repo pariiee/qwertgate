@@ -240,6 +240,12 @@ const user = {
     return rows[0];
   },
 
+  /** Username + nomor HP pemilik — dipakai teks kabar bot online. */
+  async identitas(id) {
+    const [rows] = await pool.execute('SELECT username, phone FROM users WHERE id = ? LIMIT 1', [id]);
+    return rows[0] || null;
+  },
+
   async phone(id) {
     const [rows] = await pool.execute('SELECT phone FROM users WHERE id = ? LIMIT 1', [id]);
     return rows[0] && rows[0].phone;
