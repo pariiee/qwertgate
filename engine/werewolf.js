@@ -32,6 +32,9 @@ const MAX_PEMAIN = 12;
 const MS_MALAM = 60 * 1000;
 const MS_SIANG = 60 * 1000;
 
+/** Batas umur lobi tanpa aktivitas (15 menit), ditutup otomatis oleh pengawas. */
+const MS_LOBI = 15 * 60 * 1000;
+
 const PERAN = {
   serigala: { emoji: '🐺', nama: 'Serigala' },
   peramal: { emoji: '🔮', nama: 'Peramal' },
@@ -212,6 +215,7 @@ class Werewolf {
     const pn = await this.pnDari(sender);
     await this.ww.pemain.tambah(id, sender, nama, pn, 1);
     kunci.kunciDb(groupJid, 'Werewolf', this.botId);   // 1 grup = 1 game
+    await this.ww.game.ubah(id, { deadline: new Date(Date.now() + MS_LOBI) });
 
     return {
       ok: true,
@@ -245,6 +249,7 @@ class Werewolf {
 
     const pn = await this.pnDari(sender);
     await this.ww.pemain.tambah(g.id, sender, nama, pn, jumlah + 1);
+    await this.ww.game.ubah(g.id, { deadline: new Date(Date.now() + MS_LOBI) });   // aktivitas -> umur lobi diperpanjang
 
     const pemain = await this.pemain(g.id);
     const catatan = pemain.length < MIN_PEMAIN
@@ -700,11 +705,20 @@ class Werewolf {
     }
   }
 
+  /** Lobi yang tidak ada aktivitas sampai deadline ditutup otomatis. */
+  async tutupLobiBasi(g) {
+    await this.ww.game.tutup(g.id, null);
+    await this.ww.aksi.hapusGame(g.id);
+    kunci.bukaDb(g.group_jid, 'Werewolf', this.botId);
+    await this.kirim(g.group_jid, '⏳ *Lobi Werewolf kedaluwarsa* (tidak ada aktivitas). Buka lagi: *.ww buka*');
+  }
+
   async prosesTempo() {
     const tempo = await this.ww.game.tempo(this.botId, new Date());
     for (const g of tempo) {
       try {
-        if (g.status === 'malam') await this.selesaikanMalam(g);
+        if (g.status === 'lobby') await this.tutupLobiBasi(g);
+        else if (g.status === 'malam') await this.selesaikanMalam(g);
         else if (g.status === 'siang') await this.selesaikanSiang(g);
       } catch (e) {
         this.log('tempo gagal', `game ${g.id}`, e?.message || e);

@@ -69,7 +69,7 @@ const game = {
   async tempo(botId, batas) {
     const [rows] = await pool.execute(
       `SELECT * FROM ww_games
-        WHERE bot_id = ? AND status IN ('malam','siang') AND deadline IS NOT NULL AND deadline <= ?
+        WHERE bot_id = ? AND status IN ('lobby','malam','siang') AND deadline IS NOT NULL AND deadline <= ?
         ORDER BY id ASC LIMIT 20`,
       [botId, batas]
     );

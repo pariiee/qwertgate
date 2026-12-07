@@ -32,6 +32,9 @@ const MS_VOTING = 90 * 1000;
 const MS_TEBAK = 60 * 1000;
 const BATAS_PETUNJUK = 40;
 
+/** Batas umur lobi tanpa aktivitas (15 menit), ditutup otomatis oleh pengawas. */
+const MS_LOBI = 15 * 60 * 1000;
+
 const PERAN = {
   sipil: { emoji: '👤', nama: 'Sipil' },
   uc: { emoji: '🕵️', nama: 'Undercover' },
@@ -399,6 +402,7 @@ class Undercover {
     const id = await this.uc.game.buat(this.botId, groupJid, sender, whiteAktif);
     await this.uc.pemain.tambah(id, sender, nama, this.pnDari(sender), 1);
     kunci.kunciDb(groupJid, 'Undercover', this.botId);   // 1 grup = 1 game
+    await this.uc.game.ubah(id, { deadline: new Date(Date.now() + MS_LOBI) });
 
     return {
       pesan:
@@ -422,6 +426,7 @@ class Undercover {
     if (n >= MAX_PEMAIN) return { pesan: `⚠️ Lobi penuh (maks ${MAX_PEMAIN} pemain).` };
 
     await this.uc.pemain.tambah(g.id, sender, nama, this.pnDari(sender), n + 1);
+    await this.uc.game.ubah(g.id, { deadline: new Date(Date.now() + MS_LOBI) });   // aktivitas → umur lobi diperpanjang
     const pemain = await this.pemain(g.id);
     return {
       pesan:
@@ -1081,11 +1086,20 @@ class Undercover {
     }
   }
 
+  /** Lobi yang tidak ada aktivitas sampai deadline ditutup otomatis. */
+  async tutupLobiBasi(g) {
+    await this.uc.game.tutup(g.id, null);
+    await this.uc.aksi.hapusGame(g.id);
+    kunci.bukaDb(g.group_jid, 'Undercover', this.botId);
+    await this.kirim(g.group_jid, '⏳ *Lobi Undercover kedaluwarsa* (tidak ada aktivitas). Buka lagi: *.uc buka*');
+  }
+
   async prosesTempo() {
     const tempo = await this.uc.game.tempo(this.botId, new Date());
     for (const g of tempo) {
       try {
-        if (g.status === 'bicara') await this.lewatiGiliran(g.id);
+        if (g.status === 'lobby') await this.tutupLobiBasi(g);
+        else if (g.status === 'bicara') await this.lewatiGiliran(g.id);
         else if (g.status === 'voting') await this.selesaikanVoting(g);
         else if (g.status === 'tebakan') await this.selesaikanTebakan(await this.uc.game.satu(g.id));
       } catch (e) {
