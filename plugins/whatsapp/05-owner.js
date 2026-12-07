@@ -1508,8 +1508,8 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const rows = [await db.rpg.find(botId, target)];
-      if (!rows[0] || rows[0].registered !== 1) {
+      const row = await cariRpg(botId, ctx.client, target);
+      if (!row || row.registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar di bot ini!`,
           { mentions: [target] }
@@ -1517,8 +1517,8 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const newMoney = (Number(rows[0].money) || 0) + jumlah;
-      await db.rpg.tambah(botId, target, { money: jumlah });
+      const newMoney = (Number(row.money) || 0) + jumlah;
+      await db.rpg.tambah(botId, row.jid, { money: jumlah });
 
       const mention = target.split('@')[0];
       await ctx.client.message.send(ctx.jid,
