@@ -10,6 +10,7 @@
 const inti = require('./inti');
 const rpg = require('./rpg');
 const fitur = require('./fitur');
+const werewolf = require('./werewolf');
 
 module.exports = {
   bot: inti.bot,
@@ -27,4 +28,5 @@ module.exports = {
   warn: fitur.warn,
   autoRespon: fitur.autoRespon,
   gudang: fitur.gudang,
+  werewolf,
 };

@@ -938,6 +938,8 @@ function createClient({ client, botJid = null, logger = console } = {}) {
     };
 
     need('client.on', client.on).call(client, 'message', onMsg);
+    // addon (poll vote, reaction, dsb) diteruskan apa adanya ke plugin
+    client.on?.("message_addon", (evAddon) => ev.emit("message_addon", evAddon));
 
     client.on('group', (g) => {
       const n = normalisasiGroup(g);
