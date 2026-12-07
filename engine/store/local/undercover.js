@@ -12,7 +12,7 @@ const { pool } = require('../../../config/database');
 
 const KOLOM_GAME = new Set([
   'status', 'babak', 'deadline', 'poll_msg_id', 'pemenang',
-  'kata_sipil', 'kata_uc', 'white_aktif', 'tersangka_jid',
+  'kata_sipil', 'kata_uc', 'white_aktif', 'tersangka_jid', 'antrian', 'giliran',
 ]);
 const KOLOM_PEMAIN = new Set(['nama', 'pn', 'peran', 'hidup', 'cara_mati', 'nomor']);
 const STATUS_AKTIF = ['lobby', 'bicara', 'voting', 'tebakan'];
@@ -64,7 +64,7 @@ const game = {
   async tutup(id, pemenang) {
     await pool.execute(
       `UPDATE uc_games SET status = 'selesai', pemenang = ?, deadline = NULL, poll_msg_id = NULL,
-              tersangka_jid = NULL WHERE id = ?`,
+              tersangka_jid = NULL, antrian = NULL, giliran = 0 WHERE id = ?`,
       [pemenang, id]
     );
   },
@@ -152,7 +152,8 @@ const aksi = {
 
   async daftar(gameId, babak, fase) {
     const [rows] = await pool.execute(
-      `SELECT pelaku, target FROM uc_aksi WHERE game_id = ? AND babak = ? AND fase = ?`,
+      `SELECT pelaku, target FROM uc_aksi WHERE game_id = ? AND babak = ? AND fase = ?
+        ORDER BY id ASC`,
       [gameId, babak, fase]
     );
     return rows;

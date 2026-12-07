@@ -4,8 +4,11 @@
  * engine/undercover.js — mesin game Undercover (sipil / undercover / Mr. White).
  *
  * Alur satu babak:
- *   bicara (semua kasih 1 kata petunjuk di grup)
- *     → voting (poll di grup)
+ *   bicara (bot memanggil pemain satu per satu dengan urutan acak; yang
+ *           dipanggil mengirim petunjuknya di grup, langsung masuk daftar
+ *           petunjuk — kata yang sama/terlalu mirip ditolak)
+ *     → voting (manual: tiap pemain hidup ketik .uc vote <nomor>; hasil
+ *               dihitung begitu semua memilih atau waktunya habis)
  *       → kalau yang keluar Mr. White: fase `tebakan` (dia boleh menebak kata
  *         sipil lewat DM; benar = penyusup menang)
  *         → cek menang, lanjut babak berikutnya kalau belum ada pemenang.
@@ -17,13 +20,12 @@
  *    bot), pemain bisa ketik `.uc kartu` di DM untuk minta ulang.
  */
 
-const crypto = require('crypto');
-
 const MIN_PEMAIN = 4;
 const MAX_PEMAIN = 12;
-const MS_BICARA = 120 * 1000;
+const MS_GILIRAN = 60 * 1000;
 const MS_VOTING = 90 * 1000;
 const MS_TEBAK = 60 * 1000;
+const BATAS_PETUNJUK = 40;
 
 const PERAN = {
   sipil: { emoji: '👤', nama: 'Sipil' },
@@ -77,10 +79,6 @@ const PASANGAN = [
 
 const bare = (j) => String(j || '').split('@')[0].split(':')[0];
 
-function hashOpsi(teks) {
-  return crypto.createHash('sha256').update(String(teks)).digest('hex');
-}
-
 function acak(arr) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -88,12 +86,6 @@ function acak(arr) {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
-}
-
-/** "3. Budi" -> 3. */
-function nomorDariLabel(label) {
-  const m = String(label || '').match(/^\s*(\d{1,2})\s*[.)]/);
-  return m ? Number(m[1]) : null;
 }
 
 /**
@@ -184,11 +176,11 @@ class Undercover {
     return getClient(this.botId) || getClient(String(this.botId)) || null;
   }
 
-  async kirim(jid, isi) {
+  async kirim(jid, isi, opsi) {
     const c = this.klien();
     if (!c) { this.log('klien belum siap', jid); return false; }
     try {
-      const hasil = await c.message.send(jid, isi);
+      const hasil = opsi ? await c.message.send(jid, isi, opsi) : await c.message.send(jid, isi);
       return hasil === undefined || hasil === null ? true : hasil;
     } catch (e) {
       this.log('kirim gagal', jid, e?.message || e);
@@ -227,24 +219,55 @@ class Undercover {
     return pemain.map((p) => `${p.nomor}. ${p.nama}`);
   }
 
-  /** hash sha256(label) -> nomor. Label harus persis sama dengan opsi poll. */
-  petaOpsi(pemain) {
-    const peta = new Map();
-    for (const label of this.labelPemain(pemain)) peta.set(hashOpsi(label), nomorDariLabel(label));
-    return peta;
+  /** '@62812...' buat diketik di teks; `mentions` tetap dikirim terpisah. */
+  tag(jid) {
+    return '`@' + bare(jid);
   }
 
-  keHex(b) {
-    if (!b) return null;
-    if (typeof b === 'string') return /^[0-9a-f]{64}$/i.test(b) ? b.toLowerCase() : null;
-    if (Buffer.isBuffer(b)) return b.toString('hex');
-    if (b instanceof Uint8Array) return Buffer.from(b).toString('hex');
-    if (typeof b === 'object') {
-      const kunci = Object.keys(b).map(Number).filter((n) => !Number.isNaN(n)).sort((a, c) => a - c);
-      if (!kunci.length) return null;
-      return Buffer.from(kunci.map((k) => b[k])).toString('hex');
+  /** Daftar jid urutan giliran; rusak/tidak ada -> daftar kosong. */
+  uraiAntrian(g) {
+    try {
+      const a = JSON.parse(g?.antrian || '[]');
+      return Array.isArray(a) ? a.map(String) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Rapikan teks petunjuk: buang tag, rapatkan spasi, potong panjangnya. */
+  rapikanPetunjuk(teks) {
+    const bersih = String(teks || '')
+      .replace(/@\d+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return bersih ? bersih.slice(0, BATAS_PETUNJUK) : '';
+  }
+
+  /** Alasan penolakan kalau kata sama/terlalu mirip petunjuk yang sudah masuk. */
+  petunjukBentrok(kata, lama) {
+    const n = normalKata(kata);
+    if (!n) return null;
+    for (const t of lama) {
+      const l = normalKata(t);
+      if (!l) continue;
+      if (l === n) return 'sudah dipakai pemain lain';
+      if (n.length >= 4 && Math.abs(l.length - n.length) <= 1 && jarakEdit(l, n) <= 1) {
+        return 'terlalu mirip *' + t + '* yang sudah dipakai';
+      }
     }
     return null;
+  }
+
+  /** Daftar petunjuk babak ini, urut sesuai giliran bicara. */
+  async daftarPetunjuk(g) {
+    const pemain = await this.pemain(g.id);
+    const aksi = await this.uc.aksi.daftar(g.id, g.babak, 'bicara');
+    return aksi
+      .map((a, i) => {
+        const p = pemain.find((x) => String(x.jid) === String(a.pelaku));
+        return `${i + 1}. ${p ? p.nama : '?'} : ${a.target}`;
+      })
+      .join('\n');
   }
 
   pnDari(sender) {
@@ -290,14 +313,14 @@ class Undercover {
       '• .uc join — ikut masuk lobi\n' +
       '• .uc keluar — batal ikut\n' +
       '• .uc mulai — mulai game (host / admin)\n' +
-      '• .uc vote <nomor> — cadangan voting kalau poll gagal\n' +
+      '• .uc vote <nomor> — pilih tersangka saat fase voting\n' +
       '• .uc kartu — kirim ulang kartu peranmu (lewat DM)\n' +
       '• .uc tebak <kata> — tebakan Mr. White (lewat DM)\n' +
       '• .uc white on/off — nyalakan/matikan Mr. White di grup ini\n' +
-      '• .uc status — lihat fase & pemain\n' +
+      '• .uc status — lihat fase, giliran & pemain\n' +
       '• .uc batal — batalkan game (host / admin)\n\n' +
       `Pemain ${MIN_PEMAIN}–${MAX_PEMAIN} orang. ` +
-      `Bicara ${MS_BICARA / 1000}s, voting ${MS_VOTING / 1000}s.`
+      `Tiap giliran bicara ${MS_GILIRAN / 1000}s, voting ${MS_VOTING / 1000}s.`
     );
   }
 
@@ -387,11 +410,9 @@ class Undercover {
     const kataUc = tukar ? kataA : kataB;
 
     await this.uc.game.ubah(g.id, {
-      status: 'bicara',
       babak: 1,
       kata_sipil: kataSipil,
       kata_uc: kataUc,
-      deadline: new Date(Date.now() + MS_BICARA),
       poll_msg_id: null,
       tersangka_jid: null,
     });
@@ -405,19 +426,19 @@ class Undercover {
       if (!(await this.kirimDm({ ...p, peran: r }, kartu))) gagalDm.push(p.nama);
     }
 
-    return {
-      pesan:
-        `🕵️ *UNDERCOVER — BABAK 1*\n\n` +
-        `Pemain (${pemain.length}):\n${this.daftarNama(pemain)}\n\n` +
-        `Peran & kata sudah dikirim lewat *DM bot*. ` +
-        `Jangan sebut katamu di grup.\n\n` +
-        `🗣️ Giliran bicara: tiap pemain kirim *1 kata petunjuk* di grup, ` +
-        `tidak boleh menyebut kata aslinya.\n⏳ ${MS_BICARA / 1000} detik, lalu voting.\n` +
-        (gagalDm.length
-          ? `\n⚠️ DM gagal ke: ${gagalDm.join(', ')}. ` +
-            'Buka chat pribadi ke bot ini lalu ketik *.uc kartu*.'
-          : ''),
-    };
+    await this.kirim(g.group_jid,
+      `🕵️ *UNDERCOVER — BABAK 1*\n\n` +
+      `Pemain (${pemain.length}):\n${this.daftarNama(pemain)}\n\n` +
+      'Peran & kata sudah dikirim lewat *DM bot*. Jangan sebut katamu di grup.\n' +
+      (gagalDm.length
+        ? `\n⚠️ DM gagal ke: ${gagalDm.join(', ')}. ` +
+          'Buka chat pribadi ke bot ini lalu ketik *.uc kartu*.\n'
+        : '')
+    );
+
+    // Giliran bicara babak 1 dibuka di sini supaya urutannya sudah diacak.
+    await this.mulaiBicara(g.id, 1);
+    return { pesan: null };
   }
 
   kartuPeran(peran, kataSipil, kataUc, babak) {
@@ -468,7 +489,8 @@ class Undercover {
     return null;
   }
 
-  // ── fase bicara → voting ──────────────────────────────────────────────────
+  // ── fase bicara → voting ────────────────────────────────────────────────
+  /** Buka voting manual: petunjuk dibacakan, pemain ketik .uc vote <nomor>. */
   async mulaiVoting(gameId) {
     const g = await this.uc.game.satu(gameId);
     if (!g || g.status !== 'bicara') return;
@@ -476,46 +498,27 @@ class Undercover {
     const hidup = (await this.pemain(gameId)).filter((p) => p.hidup);
     if (hidup.length < 2) return this.selesaikanDiam(g);
 
-    const opsi = this.labelPemain(hidup);
-    let hasil;
-    try {
-      hasil = await this.kirim(g.group_jid, {
-        type: 'poll',
-        name: `Voting Undercover — Babak ${g.babak}`,
-        options: opsi,
-        selectableCount: 1,
-      });
-    } catch (e) {
-      this.log('poll gagal', e?.message || e);
-      hasil = false;
-    }
-
-    if (hasil === false) {
-      await this.uc.game.ubah(gameId, {
-        status: 'voting',
-        poll_msg_id: null,
-        deadline: new Date(Date.now() + MS_VOTING),
-      });
-      return this.kirim(g.group_jid,
-        '⚠️ Poll gagal dikirim. Voting manual: ketik *.uc vote <nomor>* di grup.\n' +
-        `⏳ ${MS_VOTING / 1000} detik.`
-      );
-    }
-
     await this.uc.game.ubah(gameId, {
       status: 'voting',
-      poll_msg_id: hasil?.key?.id || hasil?.message?.key?.id || hasil?.messageId || hasil?.id || null,
+      poll_msg_id: null,
       deadline: new Date(Date.now() + MS_VOTING),
     });
 
+    const petunjuk = await this.daftarPetunjuk(g);
     await this.kirim(g.group_jid,
-      `🗳️ *Voting babak ${g.babak}*\n\n` +
-      'Pilih siapa yang kalian anggap penyusup lewat poll di atas.\n' +
-      `⏳ ${MS_VOTING / 1000} detik. Pemain mati tidak dihitung.`
+      `🔻 *Voting babak ${g.babak}*\n\n` +
+      (petunjuk ? `📋 *Petunjuk:*\n${petunjuk}\n\n` : '') +
+      `*Pemain hidup:*\n${this.daftarNama(hidup)}\n\n` +
+      'Ketik *.uc vote <nomor>* buat pilih siapa penyusupnya. ' +
+      'Suara diumumkan di grup dan boleh diubah sebelum semua memilih.\n' +
+      `⏳ Maks ${MS_VOTING / 1000} detik — selesai lebih cepat kalau semua sudah memilih.`
     );
   }
 
-  /** Satu suara manual (cadangan poll). */
+  /**
+   * Satu suara dari grup. Begitu semua pemain hidup memilih, hasilnya langsung
+   * dihitung — tidak perlu menunggu deadline.
+   */
   async vote(groupJid, jid, nomor) {
     const g = await this.game(groupJid);
     if (!g || g.status !== 'voting') return { pesan: 'Sekarang bukan fase voting.' };
@@ -529,63 +532,19 @@ class Undercover {
     if (String(korban.jid) === String(p.jid)) return { pesan: 'Tidak bisa vote diri sendiri.' };
 
     await this.uc.aksi.simpan(g.id, g.babak, 'voting', p.jid, String(target));
-    return { pesan: `✅ Suara *${p.nama}* → ${korban.nama}. (bisa diubah sebelum waktu habis)` };
-  }
 
-  /** Poll vote masuk. Balikan true kalau suara itu untuk game kita. */
-  async suaraPoll(ev) {
-    if (ev?.kind !== 'poll_vote') return false;
-    const targetId = ev?.targetMessageId || null;
-    const grupJid = ev?.key?.remoteJid || null;
-    const mentah = ev?.decrypted?.pollVote?.selectedOptions || [];
-    const namaOpsi = ev?.decrypted?.selectedOptionNames || [];
+    const aksi = await this.uc.aksi.daftar(g.id, g.babak, 'voting');
+    const sudah = new Set(aksi.map((a) => String(a.pelaku)));
+    const belum = hidup.filter((x) => !sudah.has(String(x.jid)));
 
-    const daftar = await this.uc.game.semuaAktif();
-    let g = targetId
-      ? daftar.find((x) => Number(x.bot_id) === this.botId && String(x.poll_msg_id) === String(targetId))
-      : null;
-    if (!g && grupJid) {
-      g = daftar.find((x) =>
-        Number(x.bot_id) === this.botId &&
-        x.status === 'voting' &&
-        !x.poll_msg_id &&
-        String(x.group_jid) === String(grupJid)
-      );
+    if (!belum.length) {
+      await this.selesaikanVoting(await this.uc.game.satu(g.id));
+      return { pesan: `✅ Suara *${p.nama}* → *${korban.nama}*. Semua sudah memilih — hasilnya dibacakan di grup.` };
     }
-    if (!g || g.status !== 'voting') return false;
-
-    const hidup = (await this.pemain(g.id)).filter((p) => p.hidup);
-    const peta = this.petaOpsi(hidup);
-
-    const nomorList = [];
-    for (const b of mentah) {
-      const hex = this.keHex(b);
-      if (!hex) continue;
-      const nomor = peta.get(hex);
-      if (nomor) nomorList.push(nomor);
-    }
-    if (!nomorList.length) {
-      for (const label of namaOpsi) {
-        const nomor = nomorDariLabel(label);
-        if (nomor) nomorList.push(nomor);
-      }
-    }
-    if (!nomorList.length) {
-      this.log('poll_vote: opsi tidak terpetakan', mentah.map((b) => this.keHex(b)).join(','));
-      return true;
-    }
-
-    const pemilihJid = ev?.key?.participant || ev?.key?.remoteJid || null;
-    if (!pemilihJid) return true;
-
-    const pemilih = await this.cariPemain(g.id, pemilihJid);
-    if (!pemilih || !pemilih.hidup) {
-      this.log('poll_vote: pemilih tidak dikenal', pemilihJid);
-      return true;
-    }
-
-    await this.uc.aksi.simpan(g.id, g.babak, 'voting', pemilih.jid, String(nomorList[0]));
-    return true;
+    return {
+      pesan: `✅ Suara *${p.nama}* → *${korban.nama}* (${sudah.size}/${hidup.length}). ` +
+        `Belum memilih: ${belum.map((x) => x.nama).join(', ')}.`,
+    };
   }
 
   // ── hasil voting ──────────────────────────────────────────────────────────
@@ -712,25 +671,132 @@ class Undercover {
     return this.mulaiBicara(g.id, g.babak + 1);
   }
 
-  // ── fase bicara ───────────────────────────────────────────────────────────
+  // ── fase bicara (giliran satu per satu) ────────────────────────────────
+  /**
+   * Babak bicara: urutan pemain hidup diacak, bot memanggil satu per satu.
+   * Teks apa pun dari pemain yang sedang dipanggil masuk daftar petunjuk
+   * (lihat `petunjuk`), lalu giliran pindah ke pemain berikutnya.
+   */
   async mulaiBicara(gameId, babak) {
     const g = await this.uc.game.satu(gameId);
     if (!g) return;
 
+    const hidup = (await this.pemain(gameId)).filter((p) => p.hidup);
+    if (hidup.length < 2) return this.selesaikanDiam(g);
+
+    const antrian = acak(hidup.map((p) => String(p.jid)));
     await this.uc.game.ubah(gameId, {
       status: 'bicara',
       babak,
-      deadline: new Date(Date.now() + MS_BICARA),
+      antrian: JSON.stringify(antrian),
+      giliran: 0,
+      deadline: new Date(Date.now() + MS_GILIRAN),
       poll_msg_id: null,
     });
 
-    const hidup = (await this.pemain(gameId)).filter((p) => p.hidup);
     await this.kirim(g.group_jid,
-      `🗣️ *Babak ${babak} — giliran bicara*\n\n` +
-      `Sisa ${hidup.length} pemain:\n${this.daftarNama(hidup)}\n\n` +
-      'Masing-masing kirim *1 kata petunjuk* di grup. Jangan sebut kata aslinya.\n' +
-      `⏳ ${MS_BICARA / 1000} detik, lalu voting.`
+      `🗣️ *Babak ${babak} — giliran petunjuk*\n\n` +
+      `Sisa ${hidup.length} pemain: ${hidup.map((p) => p.nama).join(', ')}\n` +
+      'Bot memanggil acak satu per satu. Yang dipanggil kirim *1 kata/frasa pendek* ' +
+      'di grup sebagai petunjuk — jangan sebut kata aslinya.\n' +
+      `Kata yang sama atau terlalu mirip ditolak. ⏳ ${MS_GILIRAN / 1000} detik per orang.`
     );
+    return this.tagGiliran(gameId);
+  }
+
+  /** Tag pemain yang sedang dapat giliran. Habis semua -> mulai voting. */
+  async tagGiliran(gameId) {
+    const g = await this.uc.game.satu(gameId);
+    if (!g || g.status !== 'bicara') return;
+
+    const antrian = this.uraiAntrian(g);
+    const giliran = Number(g.giliran) || 0;
+    if (giliran >= antrian.length) return this.mulaiVoting(gameId);
+
+    const pemain = await this.pemain(gameId);
+    const p = pemain.find((x) => String(x.jid) === String(antrian[giliran]));
+    if (!p || !p.hidup) {
+      await this.uc.game.ubah(gameId, { giliran: giliran + 1 });
+      return this.tagGiliran(gameId);
+    }
+
+    return this.kirim(g.group_jid,
+      `🎤 Giliran ${giliran + 1}/${antrian.length}: ${this.tag(p.jid)} (${p.nama})\n` +
+      'Tulis petunjukmu di grup sekarang.',
+      { mentions: [p.jid] }
+    );
+  }
+
+  /**
+   * Teks bebas dari grup. Balikan null kalau bukan urusan fase bicara; kalau
+   * pengirimnya pemain yang sedang dipanggil, teksnya dicatat jadi petunjuknya.
+   */
+  async petunjuk(groupJid, sender, teksMentah) {
+    const g = await this.game(groupJid);
+    if (!g || g.status !== 'bicara') return null;
+
+    const p = await this.cariPemain(g.id, sender);
+    if (!p || !p.hidup) return null;
+
+    const antrian = this.uraiAntrian(g);
+    const giliran = Number(g.giliran) || 0;
+    if (!antrian[giliran] || String(antrian[giliran]) !== String(p.jid)) return null;
+
+    const kata = this.rapikanPetunjuk(teksMentah);
+    if (!kata) {
+      return {
+        pesan: `⚠️ *${p.nama}*, petunjuknya belum kebaca. Tulis 1 kata/frasa pendek ` +
+          `(maks ${BATAS_PETUNJUK} huruf).`,
+      };
+    }
+
+    const lama = await this.uc.aksi.daftar(g.id, g.babak, 'bicara');
+    const bentrok = this.petunjukBentrok(kata, lama.map((a) => a.target));
+    if (bentrok) return { pesan: `❌ *${kata}* ${bentrok}. Pakai kata lain, ${p.nama}.` };
+
+    await this.uc.aksi.simpan(g.id, g.babak, 'bicara', p.jid, kata);
+    await this.uc.game.ubah(g.id, {
+      giliran: giliran + 1,
+      deadline: new Date(Date.now() + MS_GILIRAN),
+    });
+
+    const daftar = await this.daftarPetunjuk(g);
+    if (giliran + 1 >= antrian.length) {
+      await this.kirim(g.group_jid, `📋 *Petunjuk babak ${g.babak}*\n\n${daftar}\n\n✅ Semua sudah bicara.`);
+      await this.mulaiVoting(g.id);
+      return {};
+    }
+
+    await this.kirim(g.group_jid, `➕ *${p.nama}*: ${kata}\n\n📋 *Petunjuk babak ${g.babak}*\n${daftar}`);
+    await this.tagGiliran(g.id);
+    return {};
+  }
+
+  /** Deadline satu giliran lewat: pemain itu dilewati, lanjut ke berikutnya. */
+  async lewatiGiliran(gameId) {
+    const g = await this.uc.game.satu(gameId);
+    if (!g || g.status !== 'bicara') return;
+
+    const antrian = this.uraiAntrian(g);
+    const giliran = Number(g.giliran) || 0;
+    if (giliran >= antrian.length) return this.mulaiVoting(gameId);
+
+    const pemain = await this.pemain(gameId);
+    const p = pemain.find((x) => String(x.jid) === String(antrian[giliran]));
+    await this.uc.game.ubah(gameId, {
+      giliran: giliran + 1,
+      deadline: new Date(Date.now() + MS_GILIRAN),
+    });
+    await this.kirim(g.group_jid, `⏭️ *${p ? p.nama : 'Pemain'}* tidak menjawab, giliran dilewati.`);
+    return this.tagGiliran(gameId);
+  }
+
+  /** Nama pemain yang sedang dapat giliran (dipakai .uc status). */
+  async namaGiliran(g) {
+    const jid = this.uraiAntrian(g)[Number(g.giliran) || 0];
+    if (!jid) return null;
+    const p = (await this.pemain(g.id)).find((x) => String(x.jid) === String(jid));
+    return p ? p.nama : null;
   }
 
   // ── menang / selesai / batal ──────────────────────────────────────────────
@@ -797,6 +863,8 @@ class Undercover {
       tebakan: `Mr. White menebak (babak ${g.babak})`,
     }[g.status] || g.status;
 
+    const giliranNama = g.status === 'bicara' ? await this.namaGiliran(g) : null;
+
     const sisaDetik = g.deadline
       ? Math.max(0, Math.round((new Date(g.deadline).getTime() - Date.now()) / 1000))
       : null;
@@ -806,6 +874,7 @@ class Undercover {
         `🕵️ *UNDERCOVER — ${fase}*\n\n` +
         `Pemain (${pemain.length}):\n${this.daftarNama(pemain)}` +
         (g.status === 'lobby' ? '' : `\n\nSisa hidup: ${pemain.filter((p) => p.hidup).length}`) +
+        (giliranNama ? `\n🎤 Giliran: ${giliranNama}` : '') +
         (sisaDetik !== null ? `\n⏳ ${sisaDetik} detik lagi` : '') +
         (g.status === 'lobby' ? '\n\nHost: ketik .uc mulai kalau sudah cukup.' : ''),
     };
@@ -816,7 +885,7 @@ class Undercover {
     const tempo = await this.uc.game.tempo(this.botId, new Date());
     for (const g of tempo) {
       try {
-        if (g.status === 'bicara') await this.mulaiVoting(g.id);
+        if (g.status === 'bicara') await this.lewatiGiliran(g.id);
         else if (g.status === 'voting') await this.selesaikanVoting(g);
         else if (g.status === 'tebakan') await this.selesaikanTebakan(await this.uc.game.satu(g.id));
       } catch (e) {
@@ -830,8 +899,8 @@ module.exports = {
   Undercover,
   // dipakai tes offline
   _internal: {
-    bagiPeran, pilihTerbanyak, hashOpsi, nomorDariLabel, acak,
+    bagiPeran, pilihTerbanyak, acak,
     normalKata, jarakEdit, tebakanBenar, PERAN, PASANGAN,
-    MIN_PEMAIN, MAX_PEMAIN, MS_BICARA, MS_VOTING, MS_TEBAK,
+    MIN_PEMAIN, MAX_PEMAIN, MS_GILIRAN, MS_VOTING, MS_TEBAK, BATAS_PETUNJUK,
   },
 };

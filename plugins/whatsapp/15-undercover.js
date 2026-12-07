@@ -8,25 +8,26 @@
  *   .uc buka                       buka lobi (grup)
  *   .uc join / keluar              ikut / batal ikut (grup)
  *   .uc mulai                      mulai game (host atau admin grup)
- *   .uc vote <nomor>               suara cadangan kalau poll gagal (grup)
- *   .uc status                     lihat fase + pemain
+ *   .uc vote <nomor>               pilih tersangka saat voting (grup)
+ *   .uc status                     lihat fase, giliran + pemain
  *   .uc white on|off               nyalakan/matikan Mr. White (admin grup)
  *   .uc batal                      batalkan game (host atau admin grup)
  *   .uc kartu                      kirim ulang kartu peran (DM)
  *   .uc tebak <kata>               tebakan Mr. White (DM)
  *
  * Catatan desain:
+ *  - Fase bicara bergiliran: teks bebas di grup dari pemain yang sedang
+ *    dipanggil dicatat jadi petunjuknya (lihat `uc.petunjuk`). Pesan yang
+ *    dipakai game mengembalikan true supaya tidak dijawab fitur lain.
  *  - Dipisah dari 00-game.js supaya teks non-perintah di grup tidak "ditelan"
  *    penebak jawaban kuis; plugin urut nama file, dan 15-* jalan setelahnya.
- *  - Vote dibaca dari event `message_addon` (kind poll_vote), listener dipasang
- *    di klien mentah tiap bot seperti werewolf.
- *  - Timer 10 detik memanggil `prosesTempo()`: fase yang deadline-nya lewat
- *    tetap diselesaikan walau bot baru restart.
+ *  - Timer 10 detik memanggil `prosesTempo()`: giliran/voting yang deadline-nya
+ *    lewat tetap diselesaikan walau bot baru restart.
  */
 
 const { db } = require('../../engine/store');
 const { Undercover } = require('../../engine/undercover');
-const { getClient, activeBots } = require('../../engine/runtime');
+const { activeBots } = require('../../engine/runtime');
 
 const PENGAWAS_MS = 10000;
 const log = (...a) => console.log('[undercover]', ...a);
@@ -42,33 +43,10 @@ function mesin(botId) {
   return m;
 }
 
-const sudahDipasang = new WeakSet();
-function pasangListener(client) {
-  if (!client || typeof client.on !== 'function' || sudahDipasang.has(client)) return;
-  sudahDipasang.add(client);
-  client.on('message_addon', async (ev) => {
-    if (ev?.kind !== 'poll_vote') return;
-    try {
-      const botId = botIdDari(client);
-      if (!botId) return;
-      await mesin(botId).suaraPoll(ev);
-    } catch (e) {
-      log('addon gagal', e?.message || e);
-    }
-  });
-  log('listener poll dipasang untuk bot', botIdDari(client));
-}
-
-function botIdDari(client) {
-  for (const [id, c] of activeBots.entries()) if (c === client) return Number(id);
-  return null;
-}
-
 /* ── pengawas waktu ────────────────────────────────────────────────────────── */
 const pengawas = setInterval(async () => {
   for (const [id, client] of activeBots.entries()) {
     try {
-      pasangListener(client);
       const siap = typeof client?.isConnected === 'function' ? client.isConnected() : true;
       if (!siap) continue;
       await mesin(id).prosesTempo();
@@ -112,13 +90,22 @@ async function bolehAdmin(ctx, sender) {
 
 /* ── handler ───────────────────────────────────────────────────────────────── */
 module.exports = async function undercover(ctx) {
-  const cmd = String(ctx.command || '').toLowerCase();
-  if (cmd !== 'uc' && cmd !== 'undercover') return false;
-
   const botId = Number(ctx.botData?.id || 0);
   if (!botId) return false;
 
   const uc = mesin(botId);
+  const cmd = String(ctx.command || '').toLowerCase();
+
+  // Teks bebas di grup = calon petunjuk pemain yang sedang dipanggil bot.
+  if (ctx.isGroup && !ctx.isCmd && String(ctx.body || '').trim()) {
+    const hasil = await uc.petunjuk(ctx.jid, ctx.sender, ctx.body);
+    if (!hasil) return false;             // bukan urusan fase bicara
+    if (hasil.pesan) await ctx.reply(hasil.pesan);
+    return true;                          // sudah dipakai game, jangan dijawab lagi
+  }
+
+  if (cmd !== 'uc' && cmd !== 'undercover') return false;
+
   const sub = String(ctx.args?.[0] || '').toLowerCase();
   const sender = ctx.sender;
   const jid = ctx.jid;
@@ -134,8 +121,6 @@ module.exports = async function undercover(ctx) {
     if (ctx.isGroup) return balas(ctx, { pesan: '🤫 Tebakan lewat DM ke bot ini ya.' });
     return balas(ctx, await uc.tebak(sender, ctx.args.slice(1).join(' ')));
   }
-
-  if (ctx.isGroup) pasangListener(getClient(botId));
 
   switch (sub) {
     case '':
