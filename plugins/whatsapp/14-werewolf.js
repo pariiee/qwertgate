@@ -119,6 +119,9 @@ module.exports = async function werewolf(ctx) {
 
   // Aksi malam wajib DM — poll/vote publik ada di grup, jadi aksi rahasia
   // tidak boleh lewat grup.
+  // Di grup `cek` maksudnya lihat status; aksi peramal tetap lewat DM dengan nomor.
+  if (sub === 'cek' && ctx.isGroup) return balas(ctx, await ww.status(jid));
+
   if (['kill', 'cek', 'obat'].includes(sub)) {
     if (ctx.isGroup) return balas(ctx, { pesan: '🤫 Aksi malam lewat DM ke bot ini ya, bukan di grup.' });
     return balas(ctx, await ww.aksiMalam(sender, sub, angka(ctx.args?.[1])));

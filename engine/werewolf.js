@@ -115,8 +115,9 @@ class Werewolf {
     const c = this.klien();
     if (!c) { this.log('klien belum siap', jid); return false; }
     try {
-      await c.message.send(jid, isi);
-      return true;
+      const hasil = await c.message.send(jid, isi);
+      // Hasil asli dibutuhkan pemanggil (id poll, id pesan). Jangan ditelan jadi true.
+      return hasil === undefined || hasil === null ? true : hasil;
     } catch (e) {
       this.log('kirim gagal', jid, e?.message || e);
       return false;
@@ -514,7 +515,7 @@ class Werewolf {
 
     await this.ww.game.ubah(gameId, {
       status: 'siang',
-      poll_msg_id: hasil?.key?.id || hasil?.message?.key?.id || hasil?.id || null,
+      poll_msg_id: hasil?.key?.id || hasil?.message?.key?.id || hasil?.messageId || hasil?.id || null,
       deadline: new Date(Date.now() + MS_SIANG),
     });
 
@@ -528,21 +529,31 @@ class Werewolf {
   /** Poll vote masuk. Balikan true kalau suara itu untuk game kita. */
   async suaraPoll(ev) {
     if (ev?.kind !== 'poll_vote') return false;
-    const targetId = ev?.targetMessageId;
-    if (!targetId) return false;
+    const targetId = ev?.targetMessageId || null;
+    const grupJid = ev?.key?.remoteJid || null;
+    const mentah = ev?.decrypted?.pollVote?.selectedOptions || [];
+    const namaOpsi = ev?.decrypted?.selectedOptionNames || [];
 
     const daftar = await this.ww.game.semuaAktif();
-    const g = daftar.find((x) =>
-      Number(x.bot_id) === this.botId &&
-      x.status === 'siang' &&
-      String(x.poll_msg_id) === String(targetId)
-    );
-    if (!g) return false;
+    let g = targetId
+      ? daftar.find((x) => Number(x.bot_id) === this.botId && String(x.poll_msg_id) === String(targetId))
+      : null;
+    // Cadangan: id poll bisa hilang (game lama / kirim balik tanpa id). Satu game per grup, jadi
+    // grup + fase siang sudah cukup unik.
+    if (!g && grupJid) {
+      g = daftar.find((x) =>
+        Number(x.bot_id) === this.botId &&
+        x.status === 'siang' &&
+        String(x.group_jid) === String(grupJid)
+      );
+    }
+    this.log('poll_vote target=', targetId, 'grup=', grupJid, 'opsi=', mentah.length,
+      'nama=', namaOpsi.join('|') || '-', 'game=', g ? g.id + '/' + g.status : 'tidak cocok');
+    if (!g || g.status !== 'siang') return false;
 
     const hidup = (await this.pemain(g.id)).filter((p) => p.hidup);
     const peta = this.petaOpsi(hidup);
 
-    const mentah = ev?.decrypted?.pollVote?.selectedOptions || [];
     const nomorList = [];
     for (const b of mentah) {
       const hex = this.keHex(b);
@@ -550,13 +561,26 @@ class Werewolf {
       const nomor = peta.get(hex);
       if (nomor) nomorList.push(nomor);
     }
-    if (!nomorList.length) return true;
+    // Cadangan: kalau library sudah menerjemahkan hash jadi nama opsi, pakai itu.
+    if (!nomorList.length) {
+      for (const label of namaOpsi) {
+        const nomor = nomorDariLabel(label);
+        if (nomor) nomorList.push(nomor);
+      }
+    }
+    if (!nomorList.length) {
+      this.log('poll_vote: opsi tidak terpetakan', mentah.map((b) => this.keHex(b)).join(','));
+      return true;
+    }
 
     const pemilihJid = ev?.key?.participant || ev?.key?.remoteJid || null;
     if (!pemilihJid) return true;
 
     const pemilih = await this.cariPemain(g.id, pemilihJid);
-    if (!pemilih || !pemilih.hidup) return true;
+    if (!pemilih || !pemilih.hidup) {
+      this.log('poll_vote: pemilih tidak dikenal', pemilihJid);
+      return true;
+    }
 
     await this.ww.aksi.simpan(g.id, g.hari, 'siang', pemilih.jid, String(nomorList[0]));
     return true;
