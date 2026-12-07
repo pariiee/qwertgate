@@ -132,6 +132,28 @@
   function toast(pesan, err) {
     if (window.uiToast) window.uiToast(pesan, err ? 4200 : 2600);
   }
+  /* Tanya durasi premium. Hasil: 0 = permanen, >0 = jumlah hari, null = batal. */
+  function tanyaDurasiPremium(nama) {
+    var bersih = function (v) {
+      if (v === null || v === undefined) return null;
+      v = String(v).trim();
+      if (!v) return 0;
+      var n = parseInt(v, 10);
+      if (!(n >= 1 && n <= 3650)) { toast('Durasi premium 1\u20133650 hari'); return null; }
+      return n;
+    };
+    if (!window.uiPrompt) {
+      return Promise.resolve(bersih(window.prompt('Premium berapa hari untuk ' + nama + '? Kosongkan untuk permanen.', '30')));
+    }
+    return window.uiPrompt('Premium berapa hari untuk ' + nama + '?', {
+      title: 'Jadikan premium',
+      ok: 'Terapkan',
+      placeholder: '30',
+      hint: 'Isi 1\u20133650 hari, atau kosongkan untuk permanen.',
+      min: 1,
+      max: 3650
+    }).then(bersih);
+  }
   function tanya(pesan, opsi) {
     return window.uiConfirm ? window.uiConfirm(pesan, opsi) : Promise.resolve(window.confirm(pesan));
   }
@@ -772,6 +794,10 @@
       var bawah = [];
       if (namaAsli && hp) bawah.push(fmtHp(hp));
       if (namaAsli && userWa) bawah.push(userWa);
+      if (p.premium && p.premium_expired) {
+        var pMs = new Date(p.premium_expired).getTime();
+        if (pMs > Date.now()) bawah.push('premium s.d. ' + tglSewa(pMs));
+      }
       var admin = p.peran !== 'member';
       var label = admin ? (p.peran === 'superadmin' ? P().owner : 'admin') : (p.premium ? 'premium' : 'user');
       var kelasPill = admin ? '' : (p.premium ? ' prem' : ' user');
@@ -1000,14 +1026,22 @@
         var pTarget = el.dataset.target;
         var pKunci = el.dataset.kunci || pTarget;
         var pJadi = el.dataset.jadi !== '0';
+        var pHari = 0;
+        if (pJadi) {
+          pHari = await tanyaDurasiPremium(idDariJid(pTarget));
+          if (pHari === null) return;
+        }
         el.disabled = true;
         try {
-          await api(API + '/' + ENC(S.aktif) + '/premium', { method: 'POST', body: JSON.stringify({ jid: pTarget, premium: pJadi }) });
+          var pBody = { jid: pTarget, premium: pJadi };
+          if (pHari > 0) pBody.hari = pHari;
+          var pHasil = await api(API + '/' + ENC(S.aktif) + '/premium', { method: 'POST', body: JSON.stringify(pBody) });
+          var pExp = (pHasil && pHasil.premium_expired) || null;
           var daftarP = (S.meta && S.meta.peserta) || [];
           for (var pi = 0; pi < daftarP.length; pi++) {
-            if (String(daftarP[pi].jid) === pKunci) { daftarP[pi].premium = pJadi; daftarP[pi].premium_expired = null; }
+            if (String(daftarP[pi].jid) === pKunci) { daftarP[pi].premium = pJadi; daftarP[pi].premium_expired = pJadi ? pExp : null; }
           }
-          toast(pJadi ? 'Anggota dijadikan premium' : 'Premium anggota dicabut');
+          toast(!pJadi ? 'Premium anggota dicabut' : (pHari > 0 ? 'Premium ' + pHari + ' hari aktif' : 'Premium permanen aktif'));
           isiAnggota();
         } catch (e) { toast(e.message, true); }
         finally { el.disabled = false; }
