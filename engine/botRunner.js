@@ -105,6 +105,10 @@ class LocalRunner {
   async perpanjangSewa(bot, jid, hari) {
     return svc().perpanjangSewa(bot, jid, hari);
   }
+
+  async setMemberPremium(bot, jid, body) {
+    return svc().setPremium(bot, jid, body);
+  }
 }
 
 /**
@@ -144,4 +148,5 @@ module.exports = {
   setMute: (...a) => runner.setMute(...a),
   simpanProteksi: (...a) => runner.simpanProteksi(...a),
   perpanjangSewa: (...a) => runner.perpanjangSewa(...a),
+  setMemberPremium: (...a) => runner.setMemberPremium(...a),
 };

@@ -204,6 +204,15 @@ const bot = {
     return rows[0] || {};
   },
 
+  /** Bot yang seharusnya jalan tapi belum connected — dipakai alarm per pemilik. */
+  async daftarBotBermasalah() {
+    const [rows] = await pool.execute(
+      `SELECT id, user_id, bot_name FROM bots
+        WHERE is_running = 1 AND status <> 'connected'`
+    );
+    return rows;
+  },
+
   /**
    * Bot yang boleh jadi PENGIRIM alarm sistem: milik akun admin/subadmin
    * (role `kawula` = admin, `kontul` = subadmin). Dipakai engine/notify.js —

@@ -161,6 +161,19 @@ async function perpanjangSewaGroup(req, res) {
   }
 }
 
+async function setPremiumMember(req, res) {
+  try {
+    const bot = await botMilik(req, res);
+    if (!bot) return;
+    const jid = jidGrup(req.params.jid, bot.platform);
+    if (!jid) return gagal(res, 400, 'ID ruang tidak valid');
+    const out = await runner.setMemberPremium(bot, jid, req.body || {});
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    return tanggapiError(res, err, 'Gagal mengubah premium anggota');
+  }
+}
+
 async function avatarGroup(req, res) {
   try {
     const bot = await botMilik(req, res);
@@ -176,4 +189,4 @@ async function avatarGroup(req, res) {
   }
 }
 
-module.exports = { listGroups, detailGroup, simpanSetting, simpanProteksiGroup, aksiGroup, avatarGroup, setMuteGroup, perpanjangSewaGroup };
+module.exports = { listGroups, detailGroup, simpanSetting, simpanProteksiGroup, aksiGroup, avatarGroup, setMuteGroup, perpanjangSewaGroup, setPremiumMember };

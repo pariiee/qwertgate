@@ -430,6 +430,7 @@ app.post('/api/bots/:id/groups/:jid/aksi', apiLimiter, auth.requireAuth, grup.ak
 app.post('/api/bots/:id/groups/:jid/mute', apiLimiter, auth.requireAuth, grup.setMuteGroup);
 app.post('/api/bots/:id/groups/:jid/proteksi', apiLimiter, auth.requireAuth, grup.simpanProteksiGroup);
 app.post('/api/bots/:id/groups/:jid/sewa', apiLimiter, auth.requireAuth, grup.perpanjangSewaGroup);
+app.post('/api/bots/:id/groups/:jid/premium', apiLimiter, auth.requireAuth, grup.setPremiumMember);
 
 app.get('/api/health', sistem.publicHealth);
 app.get('/health', (req, res, next) => {

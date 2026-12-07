@@ -57,7 +57,7 @@
       nama: 'WhatsApp', ikon: 'chat', ruang: 'grup', idBot: 'Nomor bot aktif', idBotKecil: 'nomor bot',
       subStat: 'grup yang sedang diikuti nomor bot', keluar: 'Keluar ruang', owner: 'owner',
       tambahHint: '62812xxxx (pisah koma)',
-      f: { tutup: 1, tambah: 1, permintaan: 1, promote: 1, undang: 1, autoacc: 1, dokumen: 1, mute: 1, sewa: 1, proteksi: 1 }
+      f: { tutup: 1, tambah: 1, permintaan: 1, promote: 1, undang: 1, autoacc: 1, dokumen: 1, mute: 1, sewa: 1, proteksi: 1, premium: 1 }
     },
     telegram: {
       nama: 'Telegram', ikon: 'send', ruang: 'grup', idBot: 'Username bot', idBotKecil: 'akun bot',
@@ -763,14 +763,25 @@
     var satu = function (p) {
       var jid = esc(p.jid);
       var hp = nomorHp(p);
-      var judul = p.nama || (hp ? fmtHp(hp) : (p.username ? idAnggota(p) : 'Anggota'));
-      var sub = p.nama ? idAnggota(p) : (hp ? '' : idAnggota(p));
+      // Engine mengisi `nama` dengan nomor kalau anggota belum punya nama —
+      // kalau dipakai apa adanya, nomor tampil dua kali (atas + bawah).
+      var namaAsli = String(p.nama || '').trim();
+      if (/^\+?[\d\s()\-]{6,}$/.test(namaAsli)) namaAsli = '';
+      var userWa = p.username ? '@' + String(p.username).replace(/^@/, '') : '';
+      var judul = namaAsli || (hp ? fmtHp(hp) : (userWa || idAnggota(p) || 'Anggota'));
+      var bawah = [];
+      if (namaAsli && hp) bawah.push(fmtHp(hp));
+      if (namaAsli && userWa) bawah.push(userWa);
+      var admin = p.peran !== 'member';
+      var label = admin ? (p.peran === 'superadmin' ? P().owner : 'admin') : (p.premium ? 'premium' : 'user');
+      var kelasPill = admin ? '' : (p.premium ? ' prem' : ' user');
       return '<div class="rg-member">' +
         avatarHTML({ jid: p.jid, nama: p.nama || judul, avatar: p.avatar }, 'sm', true) +
         '<div class="rg-mn"><div class="rg-mn-top"><b>' + esc(judul) + '</b>' +
-        (p.peran !== 'member' ? '<span class="rg-pill">' + (p.peran === 'superadmin' ? P().owner : 'admin') + '</span>' : '') +
-        '</div>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
+        '<span class="rg-pill' + kelasPill + '">' + esc(label) + '</span>' +
+        '</div>' + (bawah.length ? '<small>' + esc(bawah.join(' · ')) + '</small>' : '') + '</div>' +
         '<div class="rg-mact">' +
+          (!P().f.premium || admin ? '' : '<button type="button" class="rg-mbtn prem" data-do="premium" data-target="' + esc(hp ? hp + '@s.whatsapp.net' : p.jid) + '" data-kunci="' + jid + '" data-jadi="' + (p.premium ? '0' : '1') + '">' + (p.premium ? 'Cabut premium' : 'Jadikan premium') + '</button>') +
           (!P().f.promote ? '' : p.peran === 'member' ? '<button type="button" class="rg-mbtn" data-do="promote" data-target="' + jid + '">Jadikan admin</button>'
             : (p.peran === 'admin' ? '<button type="button" class="rg-mbtn" data-do="demote" data-target="' + jid + '">Cabut admin</button>' : '')) +
           (p.peran !== 'superadmin' ? '<button type="button" class="rg-mbtn del" data-do="kick" data-target="' + jid + '">Keluarkan</button>' : '') +
@@ -984,6 +995,24 @@
       }
       case 'promote': return aksi({ aksi: 'promote', peserta: [jidTarget] }, { btn: el, sukses: 'Dijadikan admin' });
       case 'demote': return aksi({ aksi: 'demote', peserta: [jidTarget] }, { btn: el, sukses: 'Admin dicabut' });
+      case 'premium': {
+        if (!S.aktif) return;
+        var pTarget = el.dataset.target;
+        var pKunci = el.dataset.kunci || pTarget;
+        var pJadi = el.dataset.jadi !== '0';
+        el.disabled = true;
+        try {
+          await api(API + '/' + ENC(S.aktif) + '/premium', { method: 'POST', body: JSON.stringify({ jid: pTarget, premium: pJadi }) });
+          var daftarP = (S.meta && S.meta.peserta) || [];
+          for (var pi = 0; pi < daftarP.length; pi++) {
+            if (String(daftarP[pi].jid) === pKunci) { daftarP[pi].premium = pJadi; daftarP[pi].premium_expired = null; }
+          }
+          toast(pJadi ? 'Anggota dijadikan premium' : 'Premium anggota dicabut');
+          isiAnggota();
+        } catch (e) { toast(e.message, true); }
+        finally { el.disabled = false; }
+        return;
+      }
       case 'kick':
         if (!(await tanya('Keluarkan ' + idDariJid(jidTarget) + ' dari ruang?', { ok: 'Keluarkan', danger: true }))) return;
         return aksi({ aksi: 'kick', peserta: [jidTarget] }, { btn: el, sukses: 'Anggota dikeluarkan' });

@@ -76,6 +76,40 @@ const rpg = {
     return rows[0];
   },
 
+  /**
+   * Status premium banyak JID sekaligus (halaman Ruang).
+   * Hasil: Map<jid, { premium, expired }>.
+   */
+  async petaPremium(botId, jids) {
+    const list = [...new Set((Array.isArray(jids) ? jids : []).map(String).filter(Boolean))];
+    const peta = new Map();
+    if (!list.length) return peta;
+    const [rows] = await pool.query(
+      'SELECT jid, premium, premium_expired FROM rpg_members WHERE bot_id = ? AND jid IN (?)',
+      [botId, list]
+    );
+    for (const row of rows) {
+      peta.set(String(row.jid), {
+        premium: Number(row.premium) === 1,
+        expired: row.premium_expired ? new Date(row.premium_expired).getTime() : null,
+      });
+    }
+    return peta;
+  },
+
+  /**
+   * Set/cabut premium langsung dari panel. Tidak mensyaratkan member sudah
+   * terdaftar: baris dibuat kalau belum ada (kolom lain ikut default tabel).
+   */
+  async setPremium(botId, jid, premium, expired) {
+    await pool.execute(
+      `INSERT INTO rpg_members (bot_id, jid, premium, premium_expired, serial)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE premium = VALUES(premium), premium_expired = VALUES(premium_expired)`,
+      [botId, jid, premium ? 1 : 0, expired || null, serialDari(botId, jid)]
+    );
+  },
+
   /** Limit harian member yang sudah terdaftar. */
   async limit(botId, jid) {
     const [rows] = await pool.execute(

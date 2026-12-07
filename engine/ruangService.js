@@ -283,6 +283,7 @@ async function detail(bot, jid) {
       throw directory.cacheError('WhatsApp sedang tidak bisa membaca detail ruang. Coba lagi beberapa saat.', 503);
     }
     group = await ringkasMeta(meta, { client, botId: bot.id, botNumber: bot.bot_number });
+    await tempelPremium(bot.id, group.peserta);
     const digitBot = String(bot.bot_number || '').replace(/\D/g, '');
     const barisSaya = (Array.isArray(meta.participants) ? meta.participants : []).find(p => {
       const pid = String(p?.jid || p?.id || '');
@@ -468,6 +469,53 @@ async function perpanjangSewa(bot, jid, hari) {
   else await db.sewa.setExpired(bot.id, jid, nama, Date.now() + ms);
   const baris = await db.sewa.get(bot.id, jid);
   return { hari: Math.round(jumlah), expired_at: baris && baris.expired_at != null ? Number(baris.expired_at) : null };
+}
+
+const MEMBER_JID_RE = /^[0-9]{5,25}@(s\.whatsapp\.net|lid)$/;
+
+/**
+ * Tempel status premium ke daftar peserta (satu query untuk semua).
+ * Dicocokkan lewat jid DAN nomor, karena engine menyimpan premium pakai JID
+ * nomor hasil resolve LID.
+ */
+async function tempelPremium(botId, peserta) {
+  if (!Array.isArray(peserta) || !peserta.length) return;
+  const kunci = [];
+  for (const p of peserta) {
+    kunci.push(String(p.jid));
+    if (p.phone) kunci.push(`${p.phone}@s.whatsapp.net`);
+  }
+  const peta = await db.rpg.petaPremium(botId, kunci).catch(() => new Map());
+  for (const p of peserta) {
+    const baris = peta.get(String(p.jid)) || (p.phone ? peta.get(`${p.phone}@s.whatsapp.net`) : null);
+    const expired = baris && baris.expired ? baris.expired : null;
+    p.premium = !!(baris && baris.premium && (!expired || expired > Date.now()));
+    p.premium_expired = expired;
+  }
+}
+
+/**
+ * Jadikan/cabut premium anggota dari panel — tombol versi `.addprem`.
+ * Tanpa `hari` berarti permanen (sama seperti `.addprem` tanpa angka).
+ */
+async function setPremium(bot, jid, body) {
+  bot = await barisBot(bot);
+  if (bot.platform !== 'whatsapp') {
+    const e = new Error('Premium anggota hanya berlaku untuk WhatsApp');
+    e.status = 400;
+    throw e;
+  }
+  const target = pesertaWhatsapp({ peserta: body && body.jid })[0];
+  if (!target || !MEMBER_JID_RE.test(target)) {
+    const e = new Error('Anggota tidak valid');
+    e.status = 400;
+    throw e;
+  }
+  const jadi = !!(body && (body.premium === true || Number(body.premium) === 1));
+  const hari = Math.max(0, Math.min(HARI_SEWA_MAKS, Math.floor(Number(body && body.hari) || 0)));
+  const expired = jadi && hari > 0 ? new Date(Date.now() + hari * 86400000) : null;
+  await db.rpg.setPremium(bot.id, target, jadi ? 1 : 0, expired);
+  return { jid: target, premium: jadi, premium_expired: expired ? expired.getTime() : null };
 }
 
 function daftarPeserta(body) {
@@ -725,4 +773,4 @@ async function avatar(bot, jid) {
   }
 }
 
-module.exports = { listGroups, detail, simpanSetting, simpanProteksi, aksi, avatar, setMute, perpanjangSewa };
+module.exports = { listGroups, detail, simpanSetting, simpanProteksi, aksi, avatar, setMute, perpanjangSewa, setPremium };
