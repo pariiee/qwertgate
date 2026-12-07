@@ -12,6 +12,7 @@
  *   .uc status                     lihat fase, giliran + pemain
  *   .uc white on|off               nyalakan/matikan Mr. White (admin grup)
  *   .uc batal                      batalkan game (host atau admin grup)
+ *   .uc stop                       hentikan paksa (owner atau admin grup)
  *   .uc kartu                      kirim ulang kartu peran (DM)
  *   .uc tebak <kata>               tebakan Mr. White (DM)
  *
@@ -209,9 +210,19 @@ module.exports = async function undercover(ctx) {
     }
 
     case 'batal':
-    case 'stop':
       if (!ctx.isGroup) return balas(ctx, { pesan: 'Batal cuma bisa di grup.' });
       return balas(ctx, await uc.batal(jid, sender, await bolehAdmin(ctx, sender)));
+
+    // Stop paksa: lewati syarat host, tapi tetap terbatas owner bot / admin grup.
+    case 'stop': {
+      if (!ctx.isGroup) return balas(ctx, { pesan: 'Stop cuma bisa di grup.' });
+      if (!(await bolehAdmin(ctx, sender))) {
+        return balas(ctx, {
+          pesan: '⛔ Stop paksa cuma untuk owner bot atau admin grup. Kalau kamu host, pakai *.uc batal*.',
+        });
+      }
+      return balas(ctx, await uc.batal(jid, sender, true, 'dihentikan paksa', true));
+    }
 
     default:
       return balas(ctx, { pesan: 'Subcommand tidak dikenal.\n\n' + uc.info() });

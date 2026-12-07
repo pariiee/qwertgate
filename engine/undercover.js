@@ -367,7 +367,8 @@ class Undercover {
       '• .uc tebak <kata> — tebakan Mr. White (lewat DM)\n' +
       '• .uc white on/off — nyalakan/matikan Mr. White di grup ini\n' +
       '• .uc status — lihat fase, giliran & pemain\n' +
-      '• .uc batal — batalkan game (host / admin)\n\n' +
+      '• .uc batal — batalkan game (host / admin)\n' +
+      '• .uc stop — hentikan paksa (owner / admin grup)\n\n' +
       `Pemain ${MIN_PEMAIN}–${MAX_PEMAIN} orang. ` +
       `Tiap giliran bicara ${MS_GILIRAN / 1000}s, voting ${MS_VOTING / 1000}s.`
     );
@@ -989,15 +990,22 @@ class Undercover {
     return this.selesai(g.id, menang || 'penyusup');
   }
 
-  async batal(groupJid, sender, isAdmin, alasan) {
+  /**
+   * Hentikan game. `paksa` = lewati syarat host/admin (dipakai `.uc stop`,
+   * yang di plugin hanya dibuka untuk owner bot atau admin grup).
+   */
+  async batal(groupJid, sender, isAdmin, alasan, paksa) {
     const g = await this.game(groupJid);
     if (!g) return { pesan: 'Tidak ada game Undercover di grup ini.' };
-    if (String(g.host_jid) !== String(sender) && !isAdmin) {
+    if (!paksa && String(g.host_jid) !== String(sender) && !isAdmin) {
       return { pesan: 'Hanya host atau admin grup yang bisa membatalkan.' };
     }
     await this.uc.game.tutup(g.id, null);
     await this.uc.aksi.hapusGame(g.id);
-    return { pesan: `🛑 Game Undercover dibatalkan${alasan ? ` (${alasan})` : ''}.` };
+    return {
+      pesan: `🛑 Game Undercover dihentikan${alasan ? ` (${alasan})` : ''}.\n` +
+        'Buka lagi dengan *.uc buka*.',
+    };
   }
 
   async status(groupJid) {
