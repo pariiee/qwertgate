@@ -83,6 +83,40 @@ async function uploadInfo(buffer, filename, mimetype, opts = {}) {
   };
 }
 
+/**
+ * Ambil URL gambar dari response upload yang benar-benar menyajikan FILE gambar.
+ *
+ * Kenapa tidak asal pakai `file_url`:
+ *  - bentuk response bisa `result.*` (baru) atau `results.*` (lama);
+ *  - `file_url` dari provider put.icu adalah HALAMAN HTML (text/html), sehingga
+ *    endpoint maker menolak dengan 500 "Unsupported image type";
+ *  - file aslinya ada di `direct_url`.
+ * Urutan coba: direct_url -> file_url -> url; yang dipakai hanya kandidat yang
+ * content-type-nya image/* (cek HEAD, fallback GET 1 KB kalau HEAD ditolak).
+ *
+ * @param  {object} resUpload response axios dari upload()
+ * @return {Promise<string|null>}
+ */
+async function urlGambar(resUpload) {
+  const r = (resUpload && resUpload.data && (resUpload.data.result || resUpload.data.results)) || (resUpload && resUpload.data) || {};
+  const kandidat = [r.direct_url, r.file_url, r.url].filter((u) => typeof u === 'string' && u.trim());
+
+  for (const u of kandidat) {
+    let tipe = '';
+    try {
+      tipe = (await axios.head(u, { timeout: 10000, maxRedirects: 5 })).headers['content-type'] || '';
+    } catch {
+      try {
+        const g = await axios.get(u, { timeout: 10000, maxRedirects: 5, responseType: 'arraybuffer', headers: { Range: 'bytes=0-1023' } });
+        tipe = (g.headers && g.headers['content-type']) || '';
+      } catch { tipe = ''; }
+    }
+    if (/^image\//i.test(tipe)) return u;
+  }
+
+  return kandidat[0] || null;
+}
+
 /** GET endpoint API. Balikin axios response (panggil `.data` / `.data.results` sendiri). */
 function apiGet(path, opts = {}) {
   return axios.get(url(path), { headers: auth(), timeout: 30000, httpsAgent: ipv4, ...opts });
@@ -93,4 +127,4 @@ function apiPost(path, body, opts = {}) {
   return axios.post(url(path), body, { headers: auth(), timeout: 30000, httpsAgent: ipv4, ...opts });
 }
 
-module.exports = { base, url, auth, upload, uploadInfo, apiGet, apiPost };
+module.exports = { base, url, auth, upload, uploadInfo, urlGambar, apiGet, apiPost };

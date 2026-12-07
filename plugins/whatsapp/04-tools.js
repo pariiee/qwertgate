@@ -9,7 +9,7 @@ const { rapikanError } = require('../../engine/pesanError');
 const mess           = require('../../config/mess');
 const { genThumbnail, jpegkan } = require('../../engine/thumbnail');
 const { addStickerExif, videoKeStickerWebp } = require('../../engine/sticker');
-const { uploadInfo, upload, apiGet, url: apiUrl, auth: apiAuth } = require('../../engine/api');
+const { uploadInfo, upload, urlGambar, apiGet, url: apiUrl, auth: apiAuth } = require('../../engine/api');
 const { normalVideo } = require('../../engine/normalVideo');
 const sekaliLihat = require('../../engine/sekaliLihat');
 const { ambilTikTokCadangan, adaMediaTikTok } = require('../../engine/tiktok');
@@ -1140,7 +1140,7 @@ ${rapikanError(e)}`);
           headers: { ...form2.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
-        const imageUrl2 = uploadRes2.data?.results?.file_url;
+        const imageUrl2 = await urlGambar(uploadRes2);
         if (!imageUrl2) throw new Error('Upload foto gagal');
 
         const res2 = await axios.get(`${process.env.BASE_API}api/maker/fakecallandro`, {
@@ -1220,7 +1220,7 @@ ${rapikanError(e)}`);
           headers: { ...form3.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
-        const imageUrl3 = uploadRes3.data?.results?.file_url;
+        const imageUrl3 = await urlGambar(uploadRes3);
         if (!imageUrl3) throw new Error('Upload foto gagal');
 
         const res3 = await axios.get(`${process.env.BASE_API}api/maker/fakecalliphone`, {
