@@ -377,7 +377,7 @@ module.exports = async function ownerHandler(ctx) {
               : msgType === 'stickerMessage' ? 'sticker'
               : (content.ptt ? 'ptt' : 'audio');
             const caption = `📢 *Broadcast*\n\n${text || content.caption || ''}${footer}`.trim();
-            await client.message.send(cJid, { type: uploadType, media: buffer, mimetype: mime, caption });
+            await client.message.send(cJid, { type: uploadType, media: buffer, mimetype: mime, caption, ...(content.seconds ? { seconds: content.seconds } : {}) });
           } else if (isQuotedMedia) {
             const content = quotedCtx[quotedType];
             const fixed   = Object.assign({}, content);
@@ -391,7 +391,7 @@ module.exports = async function ownerHandler(ctx) {
               : quotedType === 'stickerMessage' ? 'sticker'
               : (content.ptt ? 'ptt' : 'audio');
             const caption = `📢 *Broadcast*\n\n${text || content.caption || ''}${footer}`.trim();
-            await client.message.send(cJid, { type: uploadType, media: buffer, mimetype: mime, caption });
+            await client.message.send(cJid, { type: uploadType, media: buffer, mimetype: mime, caption, ...(content.seconds ? { seconds: content.seconds } : {}) });
           } else {
             if (!text) { await reply(`Penggunaan: ${p}bc <pesan> — atau kirim/reply gambar dengan caption ${p}bc`); return true; }
             await client.message.send(cJid, {

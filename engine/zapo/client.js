@@ -172,6 +172,13 @@ function toZapoContent(c) {
   // `{ type: ... }` = bahasa zapo sendiri (media, text, revoke, reaction, pin,
   // poll, ...). Plugin zapo udah nulis persis bentuk ini; diteruskan apa adanya
   // supaya JANGAN ditambah cabang tiap kali zapo nambah jenis pesan baru.
+  // `type: 'ptt'` bukan jenis pesan yang dikenal zapo: voice note = `audio` +
+  // `ptt: true`. Dulu bentuk ini diteruskan apa adanya, jadi zapo melempar
+  // `unsupported media message type: ptt` dan pemanggilnya menelan error itu
+  // diam-diam — akibatnya voice note hilang tanpa jejak (mis. .bc audio).
+  if (c.type === 'ptt') {
+    return { ...c, type: 'audio', ptt: true, mimetype: c.mimetype || 'audio/ogg; codecs=opus' };
+  }
   if (typeof c.type === 'string') return c;
   // Proto.IMessage mentah (mis. tombol nativeFlow) — zapo nerima apa adanya,
   // jadi NOL additionalNodes, nol hack relayMessage.
@@ -187,7 +194,7 @@ function toZapoContent(c) {
   if (typeof c.text === 'string') return bikin({ type: 'text', text: c.text });
   if (c.image)    return bikin({ type: 'image', media: c.image, ...(c.caption != null ? { caption: c.caption } : {}) });
   if (c.video)    return bikin({ type: 'video', media: c.video, ...(c.caption != null ? { caption: c.caption } : {}), ...(c.gifPlayback ? { gifPlayback: true } : {}) });
-  if (c.audio)    return bikin({ type: c.ptt ? 'ptt' : 'audio', media: c.audio, ...(c.mimetype ? { mimetype: c.mimetype } : {}) });
+  if (c.audio)    return bikin({ type: 'audio', ...(c.ptt ? { ptt: true } : {}), media: c.audio, ...(c.mimetype ? { mimetype: c.mimetype } : {}) });
   if (c.sticker)  return bikin({ type: 'sticker', media: c.sticker });
   if (c.document) return bikin({ type: 'document', media: c.document, ...(c.fileName ? { fileName: c.fileName } : {}), ...(c.mimetype ? { mimetype: c.mimetype } : {}) });
   if (c.react)    return { type: 'reaction', target: c.react.key || c.react, value: c.react.text ?? c.react.value };

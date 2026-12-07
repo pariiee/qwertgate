@@ -22,9 +22,9 @@ async function addStickerExif(webpBuffer, packname, author) {
 
     const img      = new webp.Image();
     const json     = {
-      'sticker-pack-id':        'https://yapari.web.id',
+      'sticker-pack-id':        'https://botgenk.biz.id',
       'sticker-pack-name':      packname || 'BotGenk',
-      'sticker-pack-publisher': author   || 'yapari.web.id',
+      'sticker-pack-publisher': author   || 'botgenk.biz.id',
       'emojis':                 [''],
     };
     const exifAttr  = Buffer.from([0x49,0x49,0x2A,0x00,0x08,0x00,0x00,0x00,0x01,0x00,0x41,0x57,0x07,0x00,0x00,0x00,0x00,0x00,0x16,0x00,0x00,0x00]);
