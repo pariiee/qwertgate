@@ -889,6 +889,9 @@ async function autoStartBots() {
 
 async function boot() {
   await testConnection();
+  // Harga/paket/iklan trial/QRIS disimpan di tabel settings; tanpa ini
+  // cache tetap kosong dan semua fitur itu diam-diam pakai nilai default.
+  await pricingStore.refresh();
 
   const hashed = await bcrypt.hash(process.env.KING_PASSWORD, 12);
   await seedDefaults(process.env.KING_USERNAME, hashed);
