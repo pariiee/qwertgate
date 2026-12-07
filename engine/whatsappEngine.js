@@ -159,6 +159,22 @@ async function adaWerewolfJalan(botId) {
   }
 }
 
+/**
+ * Ada game Undercover yang sedang berjalan (bukan lobby)? Dipakai gerbang
+ * gconly: kartu peran dan tebakan Mr. White sengaja lewat DM.
+ */
+async function adaUndercoverJalan(botId) {
+  try {
+    if (!db.undercover) return false;
+    const daftar = await db.undercover.game.semuaAktif();
+    return daftar.some((g) =>
+      Number(g.bot_id) === Number(botId) && g.status !== 'lobby'
+    );
+  } catch {
+    return false;
+  }
+}
+
 function setWsBroadcast(fn) { _wsBroadcast = fn; }
 
 function broadcast(botId, type, payload) {
@@ -898,7 +914,14 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
         // Hanya command .ww dan hanya selama ada game yang sedang berjalan.
         const cmd = String(ctx.command || '').toLowerCase();
         const wwCmd = cmd === 'ww' || cmd === 'werewolf';
-        if (!wwCmd || !(await adaWerewolfJalan(botId))) return;
+        const ucCmd = cmd === 'uc' || cmd === 'undercover';
+        if (wwCmd) {
+          if (!(await adaWerewolfJalan(botId))) return;
+        } else if (ucCmd) {
+          if (!(await adaUndercoverJalan(botId))) return;
+        } else {
+          return;
+        }
       }
       if (getBotGlobalSetting(botId, 'pconly') && ctx.isGroup) return;
     }
