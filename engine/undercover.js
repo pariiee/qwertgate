@@ -7,8 +7,9 @@
  *   bicara (bot memanggil pemain satu per satu dengan urutan acak; yang
  *           dipanggil mengirim petunjuknya di grup, langsung masuk daftar
  *           petunjuk — kata yang sama/terlalu mirip ditolak)
- *     → voting (manual: tiap pemain hidup ketik .uc vote <nomor>; hasil
- *               dihitung begitu semua memilih atau waktunya habis)
+ *     → voting (poll di grup seperti werewolf; kalau poll tidak terbaca bisa
+ *               manual .uc vote <nomor>; hasil dihitung begitu semua memilih
+ *               atau waktunya habis)
  *       → kalau yang keluar Mr. White: fase `tebakan` (dia boleh menebak kata
  *         sipil lewat DM; benar = penyusup menang)
  *         → cek menang, lanjut babak berikutnya kalau belum ada pemenang.
@@ -19,6 +20,8 @@
  *  - Peran + kata dikirim lewat DM. Kalau DM gagal (nomor belum pernah chat
  *    bot), pemain bisa ketik `.uc kartu` di DM untuk minta ulang.
  */
+
+const crypto = require('crypto');
 
 const MIN_PEMAIN = 4;
 const MAX_PEMAIN = 12;
@@ -78,6 +81,16 @@ const PASANGAN = [
 ];
 
 const bare = (j) => String(j || '').split('@')[0].split(':')[0];
+
+function hashOpsi(teks) {
+  return crypto.createHash('sha256').update(String(teks)).digest('hex');
+}
+
+/** "3. Budi" -> 3. Dipakai waktu membaca label opsi poll. */
+function nomorDariLabel(label) {
+  const m = String(label || '').match(/^\s*(\d{1,2})\s*[.)]/);
+  return m ? Number(m[1]) : null;
+}
 
 function acak(arr) {
   const a = [...arr];
@@ -219,9 +232,30 @@ class Undercover {
     return pemain.map((p) => `${p.nomor}. ${p.nama}`);
   }
 
+  /** hash sha256(label) -> nomor. Label harus persis sama dengan opsi poll. */
+  petaOpsi(pemain) {
+    const peta = new Map();
+    for (const label of this.labelPemain(pemain)) peta.set(hashOpsi(label), nomorDariLabel(label));
+    return peta;
+  }
+
+  /** Opsi poll bisa datang sebagai Buffer/Uint8Array/objek; jadi hex dulu. */
+  keHex(b) {
+    if (!b) return null;
+    if (typeof b === 'string') return /^[0-9a-f]{64}$/i.test(b) ? b.toLowerCase() : null;
+    if (Buffer.isBuffer(b)) return b.toString('hex');
+    if (b instanceof Uint8Array) return Buffer.from(b).toString('hex');
+    if (typeof b === 'object') {
+      const kunci = Object.keys(b).map(Number).filter((n) => !Number.isNaN(n)).sort((a, c) => a - c);
+      if (!kunci.length) return null;
+      return Buffer.from(kunci.map((k) => b[k])).toString('hex');
+    }
+    return null;
+  }
+
   /** '@62812...' buat diketik di teks; `mentions` tetap dikirim terpisah. */
   tag(jid) {
-    return '`@' + bare(jid);
+    return '@' + bare(jid);
   }
 
   /** Daftar jid urutan giliran; rusak/tidak ada -> daftar kosong. */
@@ -275,21 +309,36 @@ class Undercover {
     return s.endsWith('@s.whatsapp.net') ? s : null;
   }
 
-  /** Cari baris pemain dari jid apa pun (LID / PN / nomor polos). */
+  /**
+   * Cari baris pemain dari jid apa pun. Suara poll datang sebagai `@lid`
+   * walau pendaftarannya tersimpan sebagai nomor (atau sebaliknya), jadi
+   * bentuk pasangannya dicari lewat peta LID<->nomor dan buku kontak.
+   */
   async cariPemain(gameId, jidMentah) {
     const mentah = String(jidMentah || '');
     const nomor = bare(mentah);
     const kandidat = [mentah];
-    if (nomor) {
-      kandidat.push(nomor, `${nomor}@s.whatsapp.net`);
-      try {
-        const rec = await this.klien()?.stores?.contacts?.getByPhoneNumber?.(nomor);
-        if (rec?.jid) kandidat.push(rec.jid);
-        if (rec?.lid) kandidat.push(rec.lid);
-      } catch { /* tanpa kontak -> pakai kandidat yang ada */ }
-    }
-    const unik = [...new Set(kandidat.filter(Boolean))];
-    return this.uc.pemain.cariDiGame(gameId, unik);
+    const tambah = (j) => {
+      const s = j ? String(j) : '';
+      if (s && !kandidat.includes(s)) kandidat.push(s);
+    };
+    if (nomor) kandidat.push(nomor, `${nomor}@s.whatsapp.net`);
+
+    try {
+      const { lidToPn, pnToLid, lidToPnAsync, pnToLidAsync } = require('./jid');
+      tambah(lidToPn(mentah));
+      tambah(pnToLid(mentah));
+      tambah(await lidToPnAsync(this.klien(), mentah));
+      tambah(await pnToLidAsync(this.klien(), mentah));
+    } catch { /* peta LID belum siap -> lanjut kandidat lain */ }
+
+    try {
+      const rec = await this.klien()?.stores?.contacts?.getByPhoneNumber?.(nomor);
+      tambah(rec?.jid);
+      tambah(rec?.lid);
+    } catch { /* tanpa kontak -> pakai kandidat yang ada */ }
+
+    return this.uc.pemain.cariDiGame(gameId, [...new Set(kandidat.filter(Boolean))]);
   }
 
   async game(groupJid) {
@@ -313,7 +362,7 @@ class Undercover {
       '• .uc join — ikut masuk lobi\n' +
       '• .uc keluar — batal ikut\n' +
       '• .uc mulai — mulai game (host / admin)\n' +
-      '• .uc vote <nomor> — pilih tersangka saat fase voting\n' +
+      '• .uc vote <nomor> — cadangan kalau poll tidak bisa dipakai\n' +
       '• .uc kartu — kirim ulang kartu peranmu (lewat DM)\n' +
       '• .uc tebak <kata> — tebakan Mr. White (lewat DM)\n' +
       '• .uc white on/off — nyalakan/matikan Mr. White di grup ini\n' +
@@ -490,7 +539,7 @@ class Undercover {
   }
 
   // ── fase bicara → voting ────────────────────────────────────────────────
-  /** Buka voting manual: petunjuk dibacakan, pemain ketik .uc vote <nomor>. */
+  /** Buka voting: poll di grup (cara werewolf), cadangan .uc vote <nomor>. */
   async mulaiVoting(gameId) {
     const g = await this.uc.game.satu(gameId);
     if (!g || g.status !== 'bicara') return;
@@ -498,19 +547,36 @@ class Undercover {
     const hidup = (await this.pemain(gameId)).filter((p) => p.hidup);
     if (hidup.length < 2) return this.selesaikanDiam(g);
 
+    const opsi = this.labelPemain(hidup);
+    let hasil = false;
+    try {
+      hasil = await this.kirim(g.group_jid, {
+        type: 'poll',
+        name: `Voting Undercover — Babak ${g.babak}`,
+        options: opsi,
+        selectableCount: 1,
+      });
+    } catch (err) {
+      this.log('poll gagal', err?.message || err);
+    }
+    const pollId = hasil && hasil !== true
+      ? (hasil.key?.id || hasil.message?.key?.id || hasil.messageId || hasil.id || null)
+      : null;
+    if (!pollId) this.log('poll tanpa id, voting tetap jalan (poll_msg_id null)');
+
     await this.uc.game.ubah(gameId, {
       status: 'voting',
-      poll_msg_id: null,
+      poll_msg_id: pollId,
       deadline: new Date(Date.now() + MS_VOTING),
     });
 
-    const petunjuk = await this.daftarPetunjuk(g);
+    const petunjuk = await this.daftarPetunjuk(await this.uc.game.satu(gameId));
     await this.kirim(g.group_jid,
       `🔻 *Voting babak ${g.babak}*\n\n` +
       (petunjuk ? `📋 *Petunjuk:*\n${petunjuk}\n\n` : '') +
+      '*Pilih siapa penyusupnya lewat poll di atas.*\n' +
+      'Kalau poll-nya tidak muncul, ketik *.uc vote <nomor>* di grup sebagai gantinya.\n\n' +
       `*Pemain hidup:*\n${this.daftarNama(hidup)}\n\n` +
-      'Ketik *.uc vote <nomor>* buat pilih siapa penyusupnya. ' +
-      'Suara diumumkan di grup dan boleh diubah sebelum semua memilih.\n' +
       `⏳ Maks ${MS_VOTING / 1000} detik — selesai lebih cepat kalau semua sudah memilih.`
     );
   }
@@ -533,18 +599,101 @@ class Undercover {
 
     await this.uc.aksi.simpan(g.id, g.babak, 'voting', p.jid, String(target));
 
+    if (await this.selesaiBilaLengkap(await this.uc.game.satu(g.id))) {
+      return { pesan: `✅ Suara *${p.nama}* → *${korban.nama}*. Semua sudah memilih — hasilnya dibacakan di grup.` };
+    }
+
     const aksi = await this.uc.aksi.daftar(g.id, g.babak, 'voting');
     const sudah = new Set(aksi.map((a) => String(a.pelaku)));
     const belum = hidup.filter((x) => !sudah.has(String(x.jid)));
-
-    if (!belum.length) {
-      await this.selesaikanVoting(await this.uc.game.satu(g.id));
-      return { pesan: `✅ Suara *${p.nama}* → *${korban.nama}*. Semua sudah memilih — hasilnya dibacakan di grup.` };
-    }
     return {
       pesan: `✅ Suara *${p.nama}* → *${korban.nama}* (${sudah.size}/${hidup.length}). ` +
         `Belum memilih: ${belum.map((x) => x.nama).join(', ')}.`,
     };
+  }
+
+  /**
+   * Suara dari poll grup. Balikan true kalau suara itu memang untuk game kita
+   * (event-nya dipakai bareng plugin lain, jadi jangan asal klaim).
+   */
+  async suaraPoll(ev) {
+    if (ev?.kind !== 'poll_vote') return false;
+    const targetId = ev?.targetMessageId || null;
+    const grupJid = ev?.key?.remoteJid || null;
+    const mentah = ev?.decrypted?.pollVote?.selectedOptions || [];
+    const namaOpsi = ev?.decrypted?.selectedOptionNames || [];
+
+    const daftar = await this.uc.game.semuaAktif();
+    let g = targetId
+      ? daftar.find((x) => Number(x.bot_id) === this.botId && String(x.poll_msg_id) === String(targetId))
+      : null;
+    // Cadangan: id pesan poll bisa beda bentuk/hilang. Satu game per grup,
+    // jadi grup + fase voting sudah cukup memastikan game-nya yang mana.
+    if (!g && grupJid) {
+      g = daftar.find((x) =>
+        Number(x.bot_id) === this.botId &&
+        x.status === 'voting' &&
+        String(x.group_jid) === String(grupJid)
+      );
+    }
+    if (!g || g.status !== 'voting') return false;
+
+    const hidup = (await this.pemain(g.id)).filter((p) => p.hidup);
+    const peta = this.petaOpsi(hidup);
+
+    const nomorList = [];
+    for (const b of mentah) {
+      const hex = this.keHex(b);
+      if (!hex) continue;
+      const nomor = peta.get(hex);
+      if (nomor) nomorList.push(nomor);
+    }
+    if (!nomorList.length) {
+      for (const label of namaOpsi) {
+        const nomor = nomorDariLabel(label);
+        if (nomor) nomorList.push(nomor);
+      }
+    }
+    if (!nomorList.length) {
+      this.log('poll_vote: opsi tidak terpetakan', mentah.map((b) => this.keHex(b)).join(','));
+      return true;
+    }
+
+    const korban = hidup.find((p) => Number(p.nomor) === Number(nomorList[0]));
+    if (!korban) return true;
+
+    const pemilihJid = ev?.key?.participant || ev?.key?.remoteJid || null;
+    if (!pemilihJid) return true;
+
+    const pemilih = await this.cariPemain(g.id, pemilihJid);
+    if (!pemilih || !pemilih.hidup) {
+      this.log('poll_vote: pemilih tidak dikenal', pemilihJid);
+      return true;
+    }
+    if (String(pemilih.jid) === String(korban.jid)) return true;  // vote diri sendiri
+
+    await this.uc.aksi.simpan(g.id, g.babak, 'voting', pemilih.jid, String(korban.nomor));
+    await this.selesaiBilaLengkap(await this.uc.game.satu(g.id));
+    return true;
+  }
+
+  /** Hitung hasil begitu semua pemain hidup sudah memilih (poll & manual). */
+  async selesaiBilaLengkap(g) {
+    if (!g || g.status !== 'voting') return false;
+
+    this._hitung = this._hitung || new Set();
+    if (this._hitung.has(g.id)) return false;      // suara terakhir bisa datang hampir bersamaan
+    this._hitung.add(g.id);
+    try {
+      const hidup = (await this.pemain(g.id)).filter((p) => p.hidup);
+      const aksi = await this.uc.aksi.daftar(g.id, g.babak, 'voting');
+      const sudah = new Set(aksi.map((a) => String(a.pelaku)));
+      if (hidup.some((x) => !sudah.has(String(x.jid)))) return false;
+      await this.selesaikanVoting(await this.uc.game.satu(g.id));
+      return true;
+    } finally {
+      this._hitung.delete(g.id);
+    }
   }
 
   // ── hasil voting ──────────────────────────────────────────────────────────
@@ -899,7 +1048,7 @@ module.exports = {
   Undercover,
   // dipakai tes offline
   _internal: {
-    bagiPeran, pilihTerbanyak, acak,
+    bagiPeran, pilihTerbanyak, hashOpsi, nomorDariLabel, acak,
     normalKata, jarakEdit, tebakanBenar, PERAN, PASANGAN,
     MIN_PEMAIN, MAX_PEMAIN, MS_GILIRAN, MS_VOTING, MS_TEBAK, BATAS_PETUNJUK,
   },

@@ -21,13 +21,15 @@
  *    dipakai game mengembalikan true supaya tidak dijawab fitur lain.
  *  - Dipisah dari 00-game.js supaya teks non-perintah di grup tidak "ditelan"
  *    penebak jawaban kuis; plugin urut nama file, dan 15-* jalan setelahnya.
+ *  - Suara poll dibaca dari event `message_addon` (kind poll_vote), listener
+ *    dipasang di klien mentah tiap bot seperti werewolf.
  *  - Timer 10 detik memanggil `prosesTempo()`: giliran/voting yang deadline-nya
  *    lewat tetap diselesaikan walau bot baru restart.
  */
 
 const { db } = require('../../engine/store');
 const { Undercover } = require('../../engine/undercover');
-const { activeBots } = require('../../engine/runtime');
+const { getClient, activeBots } = require('../../engine/runtime');
 
 const PENGAWAS_MS = 10000;
 const log = (...a) => console.log('[undercover]', ...a);
@@ -43,10 +45,34 @@ function mesin(botId) {
   return m;
 }
 
+/* ── pembaca suara poll ────────────────────────────────────────────────────── */
+const sudahDipasang = new WeakSet();
+function pasangListener(client) {
+  if (!client || typeof client.on !== 'function' || sudahDipasang.has(client)) return;
+  sudahDipasang.add(client);
+  client.on('message_addon', async (ev) => {
+    if (ev?.kind !== 'poll_vote') return;
+    try {
+      const botId = botIdDari(client);
+      if (!botId) return;
+      await mesin(botId).suaraPoll(ev);
+    } catch (e) {
+      log('addon gagal', e?.message || e);
+    }
+  });
+  log('listener poll dipasang untuk bot', botIdDari(client));
+}
+
+function botIdDari(client) {
+  for (const [id, c] of activeBots.entries()) if (c === client) return Number(id);
+  return null;
+}
+
 /* ── pengawas waktu ────────────────────────────────────────────────────────── */
 const pengawas = setInterval(async () => {
   for (const [id, client] of activeBots.entries()) {
     try {
+      pasangListener(client);
       const siap = typeof client?.isConnected === 'function' ? client.isConnected() : true;
       if (!siap) continue;
       await mesin(id).prosesTempo();
@@ -105,6 +131,7 @@ module.exports = async function undercover(ctx) {
   }
 
   if (cmd !== 'uc' && cmd !== 'undercover') return false;
+  if (ctx.isGroup) pasangListener(getClient(botId));
 
   const sub = String(ctx.args?.[0] || '').toLowerCase();
   const sender = ctx.sender;
