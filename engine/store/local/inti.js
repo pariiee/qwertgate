@@ -74,6 +74,26 @@ const bot = {
     return rows[0];
   },
 
+  /** Data online terakhir + kapan terakhir dikabari (dipakai engine/kabarOnline). */
+  async ringkasKabar(id) {
+    const [rows] = await pool.execute(
+      'SELECT last_online_at, last_online_notif_at FROM bots WHERE id = ? LIMIT 1',
+      [id]
+    );
+    return rows[0];
+  },
+
+  /**
+   * Catat bot baru saja terhubung. `kabar` true = tandai sudah dikirimi kabar,
+   * supaya reconnect/restart berikutnya tidak mengirim ulang.
+   */
+  async catatOnline(id, kabar) {
+    const sql = kabar
+      ? 'UPDATE bots SET last_online_at = NOW(), last_online_notif_at = NOW() WHERE id = ?'
+      : 'UPDATE bots SET last_online_at = NOW() WHERE id = ?';
+    await pool.execute(sql, [id]);
+  },
+
   /** Baris { id, user_id, owner_number } untuk notifikasi owner. */
   async ownerInfo(id) {
     const [rows] = await pool.execute('SELECT id, user_id, owner_number FROM bots WHERE id = ?', [id]);
