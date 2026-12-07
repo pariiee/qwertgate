@@ -50,23 +50,29 @@ async function tangani({ botId, client, event, logBot }) {
     const teksBye = String(settings.bye_msg || '').trim()
       || '👋 @user telah keluar dari *@subject*.\n\nSemoga sukses di luar sana.';
 
+    // Panel menulis variabel @nama / @grup / @nomor (lihat hint di dashboard),
+    // sedangkan handler lama cuma mengenal @user / @subject / @desc. Dua-duanya
+    // diterima supaya teks yang sudah pernah disimpan tetap jalan.
+    const nomorDari = (x) => String(x || '').split('@')[0].split(':')[0];
+    const isiTeks = (mentah, peserta) => String(mentah)
+      .replace(/@(user|nama)\b/gi, `@${nomorDari(peserta)}`)
+      .replace(/@(subject|grup|group)\b/gi, groupName)
+      .replace(/@nomor\b/gi, nomorDari(peserta))
+      .replace(/@desc\b/gi, groupDesc);
+
     for (const participantJid of participants) {
-      const mention = participantJid.split('@')[0];
+      const mention = nomorDari(participantJid);
+      const tag = String(participantJid).includes('@') ? String(participantJid) : `${participantJid}@s.whatsapp.net`;
 
       if (action === 'add' && nyala(settings.welcome_on)) {
-        const teks = teksWelcome
-          .replace(/@user/g, `@${mention}`)
-          .replace(/@subject/g, groupName)
-          .replace(/@desc/g, groupDesc);
-        await client.message.send(jid, teks, { mentions: [participantJid] });
+        const teks = isiTeks(teksWelcome, participantJid);
+        await client.message.send(jid, teks, { mentions: [tag] });
         if (logBot) await logBot(botId, 'info', `Welcome: ${mention} masuk ${groupName}`);
       }
 
       if (action === 'remove' && nyala(settings.bye_on)) {
-        const teks = teksBye
-          .replace(/@user/g, `@${mention}`)
-          .replace(/@subject/g, groupName);
-        await client.message.send(jid, teks, { mentions: [participantJid] });
+        const teks = isiTeks(teksBye, participantJid);
+        await client.message.send(jid, teks, { mentions: [tag] });
         if (logBot) await logBot(botId, 'info', `Bye: ${mention} keluar ${groupName}`);
       }
     }

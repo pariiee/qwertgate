@@ -1023,8 +1023,27 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   // 'group_participants' yang tidak pernah di-emit, jadi welcome/bye/autoacc
   // tidak pernah jalan. Dengar dua-duanya supaya aman lintas adapter.
   const tanganiParticipan = (event) => {
-    require('./participan').tangani({ botId, client, event, logBot }).catch(() => {});
+    require('./participan').tangani({ botId, client: api, event, logBot }).catch(() => {});
   };
+  // Jalur ini memakai WaClient mentah dari zapo, jadi yang benar-benar datang
+  // adalah event `group` ({ action, groupJid, participants: [{ jid, phoneJid }] }).
+  // Nama gaya engine lama ('group-participants.update' / 'group_participants')
+  // tidak pernah di-emit di sini, jadi welcome/bye/autoacc tidak jalan walaupun
+  // saklarnya sudah nyala di panel. Sekarang event mentah itu diterjemahkan.
+  client.on('group', (event) => {
+    const aksi = String(event?.action || '');
+    const action = aksi === 'add' ? 'add'
+      : (aksi === 'remove' || aksi === 'leave') ? 'remove'
+      : (aksi === 'request' || aksi === 'membership_request') ? 'request'
+      : null;
+    if (!action) return;
+    const peserta = (Array.isArray(event?.participants) ? event.participants : [])
+      .map((p) => (p && typeof p === 'object' ? (p.phoneJid || p.jid || p.lidJid) : p))
+      .filter(Boolean);
+    const groupJid = event?.groupJid || event?.chatJid;
+    if (!peserta.length || !groupJid) return;
+    tanganiParticipan({ jid: groupJid, action, participants: peserta });
+  });
   client.on('group-participants.update', tanganiParticipan);
   client.on('group_participants', tanganiParticipan);
 
