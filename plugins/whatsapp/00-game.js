@@ -607,7 +607,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal asah otak aktif!\n\n_"${s.soal}"_\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -779,7 +784,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal cak lontong aktif!\n\n_"${s.question}"_\n\nKetik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -845,7 +855,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada game Family 100 aktif!\n\n❓ _${s.soal}_\n\n${board}\n\nKetik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -920,7 +935,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal fisika aktif!\n\n_"${s.soal}"_\n\nJawab dulu (A/B/C/D) atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -986,7 +1006,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal math aktif!\n\n_"${s.soal}"_\n\nJawab dulu (A/B/C/D) atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -1051,7 +1076,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal kuis islami aktif!\n\n_"${s.soal}"_\n\nJawab dulu (A/B/C/D) atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -1114,7 +1144,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal siapa aku aktif!\n\n_"${s.soal}"_\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -1167,7 +1202,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal singkatan aktif!\n\n_"${s.singkatan}"_\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -1225,7 +1265,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal susun kata aktif!\n\n_"${s.soal}"_\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -1283,7 +1328,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal tebak karakter aktif!\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -1352,7 +1402,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal tebak bendera aktif!\n\n${s.bendera}\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -1406,7 +1461,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal tebak anime aktif!\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
@@ -1481,7 +1541,12 @@ module.exports = async function gameHandler(ctx) {
         await reply(`⚠️ Masih ada soal tebak gambar aktif! _(soal #${s.index})_\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
         return true;
       } else if (activeGame) {
-        await reply(`⚠️ Masih ada game *${activeGame}* aktif di sini!\nKetik *${p}nyerah* untuk mengakhirinya dulu.`);
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
         return true;
       }
 
