@@ -418,7 +418,10 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   // Adapter: yang dikasih ke plugin sebagai `ctx.sock`/`ctx.client`. Engine
   // sendiri tetap pegang `client` mentah buat siklus hidup (connect/event),
   // jadi jalur pesan-masuk yang udah kebukti jalan nggak kesentuh.
-  const api = buatAdapter({ client, botJid: null, logger }).client;
+  const adapterZapo = buatAdapter({ client, botJid: null, logger });
+  const api = adapterZapo.client;
+  // Cache id pesan yang bot kirim sendiri - dipakai buat nolak echo di chat diri sendiri.
+  const cachePesanKeluar = adapterZapo.adapter?.sentCache || null;
 
   // Simpan ke activeBots
   activeBots.set(botId, client);
@@ -639,8 +642,28 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     // tanpa unduhan, jadi aman dipanggil untuk semua pesan.
     sekaliLihat.tangkap(api, event);
 
-    // Skip pesan dari diri sendiri — kecuali delete event (dikirim dengan fromMe=true).
-    if (key?.fromMe && !isDeleteEvent) return;
+    // Pesan dari diri sendiri (akun bot): default diabaikan, KECUALI delete event
+    // (dikirim dengan fromMe=true) dan KECUALI chat "Pesan ke diri sendiri".
+    // Kasus 1 HP/1 nomor: bot memakai nomor pribadi user, jadi perintah dikirim
+    // dari chat dengan diri sendiri. Balasan bot juga fromMe, makanya id pesan
+    // yang kita kirim sendiri (cachePesanKeluar) dipakai untuk menolak echo -
+    // tanpa itu bot bakal membalas balasannya sendiri tanpa henti.
+    if (key?.fromMe && !isDeleteEvent) {
+      const kred = client.getCredentials?.() || {};
+      const tujuan = String(key?.remoteJid || event.chatJid || '');
+      const nomorTujuan = tujuan.split('@')[0].split(':')[0].replace(/\D/g, '');
+      const nomorDiri = new Set([
+        String(botData?.bot_number || '').replace(/\D/g, ''),
+        String(liveNumber || '').replace(/\D/g, ''),
+      ].filter(Boolean));
+      const keDiriSendiri = !tujuan.endsWith('@g.us') && (
+        tujuan === String(kred.meLid || '') ||
+        tujuan === String(kred.meJid || '') ||
+        (nomorTujuan !== '' && nomorDiri.has(nomorTujuan))
+      );
+      if (!keDiriSendiri) return;
+      if (!key?.id || cachePesanKeluar?.has?.(key.id)) return;
+    }
 
     // Skip pesan sistem (encryption handshake, dll) — bukan pesan user
     // Tapi protocolMessage type 0 (delete) tetap diteruskan untuk antidelete
