@@ -916,9 +916,24 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
         const wwCmd = cmd === 'ww' || cmd === 'werewolf';
         const ucCmd = cmd === 'uc' || cmd === 'undercover';
         if (wwCmd) {
-          if (!(await adaWerewolfJalan(botId))) return;
+          if (!(await adaWerewolfJalan(botId))) {
+            // Jangan diam: pemain sering DM saat game belum jalan / ke bot lain.
+            await client.message.send(ctx.jid,
+              '⚠️ Tidak ada game *Werewolf* yang sedang jalan di bot ini.\n\n' +
+              '• Pastikan game-nya sudah dimulai (*.ww mulai*) di grup.\n' +
+              '• Kalau grup pakai bot lain, DM ke nomor bot yang dipakai grup itu.'
+            ).catch(() => {});
+            return;
+          }
         } else if (ucCmd) {
-          if (!(await adaUndercoverJalan(botId))) return;
+          if (!(await adaUndercoverJalan(botId))) {
+            await client.message.send(ctx.jid,
+              '⚠️ Tidak ada game *Undercover* yang sedang jalan di bot ini.\n\n' +
+              '• Kartu peran & tebakan Mr. White baru bisa dipakai setelah game dimulai (*.uc mulai*).\n' +
+              '• Kalau grup pakai bot lain, DM ke nomor bot yang dipakai grup itu.'
+            ).catch(() => {});
+            return;
+          }
         } else {
           return;
         }
