@@ -3810,3 +3810,10 @@ body.page-index .tst:nth-child(3) .tst-f i { background: #BFD7FF !important; col
 
 
 
+
+/* ── Logo adaptif dark/light ──
+   Navbar situs berlatar terang -> varian gelap. Kalau antarmuka dipaksa gelap,
+   varian putih dipakai supaya tetap terbaca. */
+.brand-badge img { content: url("/assets/botgenk-mark-dark.svg"); }
+:root[data-theme="dark"] .brand-badge img,
+html.dark .brand-badge img { content: url("/assets/botgenk-mark-light.svg"); }
