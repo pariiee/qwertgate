@@ -21,7 +21,7 @@ const { addStickerExif } = require('../../engine/sticker');
 const { markPendingSewa } = require('../../engine/pendingSewa');
 const { uploadInfo } = require('../../engine/api');
 const { genThumbnail } = require('../../engine/thumbnail');
-const { participantPhones, participantJids } = require('../../engine/jid');
+const { participantPhones, participantJids, lidToPn, lidToPnAsync, pnToLid, pnToLidAsync } = require('../../engine/jid');
 const { proto } = require('zapo-js');
 const { getRankByLevel } = require('./03-fun-rpg');
 const { ALL_COMMANDS, CATS, CAT_KEYS, catLabel } = require('./01-info');
@@ -182,6 +182,30 @@ function getWarn(botId, groupJid, memberJid) {
   const key = getWarnKey(botId, groupJid, memberJid);
   if (!warnData.has(key)) warnData.set(key, { count: 0, limit: 3 });
   return warnData.get(key);
+}
+
+/**
+ * Cari baris RPG tanpa peduli bentuk JID-nya. Tag di grup bisa datang sebagai
+ * `...@lid` walau pendaftarannya tersimpan sebagai nomor (atau sebaliknya),
+ * jadi cek bentuk aslinya dulu lalu bentuk pasangannya. Kalau ketemu, kembalikan
+ * barisnya — kolom `jid`-nya yang dipakai buat UPDATE.
+ */
+async function cariRpg(botId, client, jid) {
+  const langsung = await db.rpg.find(botId, jid);
+  if (langsung) return langsung;
+
+  const calon = new Set();
+  const tambahCalon = (j) => { if (j && String(j) !== String(jid)) calon.add(String(j)); };
+  tambahCalon(lidToPn(jid));
+  tambahCalon(pnToLid(jid));
+  try { tambahCalon(await lidToPnAsync(client, jid)); } catch { /* cukup cache */ }
+  try { tambahCalon(await pnToLidAsync(client, jid)); } catch { /* cukup cache */ }
+
+  for (const j of calon) {
+    const row = await db.rpg.find(botId, j);
+    if (row) return row;
+  }
+  return null;
 }
 
 module.exports = async function ownerHandler(ctx) {
@@ -1517,8 +1541,8 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const rows = [await db.rpg.find(botId, target)];
-      if (!rows[0] || rows[0].registered !== 1) {
+      const row = await cariRpg(botId, ctx.client, target);
+      if (!row || row.registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar di bot ini!`,
           { mentions: [target] }
@@ -1526,8 +1550,8 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const newLim = (Number(rows[0].lim) || 0) + jumlah;
-      await db.rpg.tambah(botId, target, { lim: jumlah });
+      const newLim = (Number(row.lim) || 0) + jumlah;
+      await db.rpg.tambah(botId, row.jid, { lim: jumlah });
 
       await ctx.client.message.send(ctx.jid,
         `💎 *ADD LIMIT*\n\n@${target.split('@')[0]} mendapat *+${jumlah} limit*\nTotal limit: *${newLim}*`,
