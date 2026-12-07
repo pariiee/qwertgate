@@ -27,8 +27,8 @@ const { getClient } = require('./runtime');
 
 const MIN_PEMAIN = 5;
 const MAX_PEMAIN = 12;
-const MS_MALAM = 75 * 1000;
-const MS_SIANG = 120 * 1000;
+const MS_MALAM = 60 * 1000;
+const MS_SIANG = 60 * 1000;
 
 const PERAN = {
   serigala: { emoji: '🐺', nama: 'Serigala' },
@@ -544,6 +544,7 @@ class Werewolf {
       g = daftar.find((x) =>
         Number(x.bot_id) === this.botId &&
         x.status === 'siang' &&
+        !x.poll_msg_id &&
         String(x.group_jid) === String(grupJid)
       );
     }
