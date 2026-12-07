@@ -672,7 +672,7 @@ module.exports = async function ownerHandler(ctx) {
       if (!target) { await reply(`Penggunaan: ${p}addprem @target [hari]\nContoh: ${p}addprem @628xxx 30`); return true; }
 
       // Cek apakah target sudah daftar
-      const regCheck = [await db.rpg.find(botId, target)];
+      const regCheck = [await cariRpg(botId, ctx.client, target)];
       if (!regCheck[0] || regCheck[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar di bot ini!\n\nSuruh dia ketik *${p}uptname <nama>* dulu.`,
@@ -688,7 +688,7 @@ module.exports = async function ownerHandler(ctx) {
         : null;
 
       try {
-        await db.rpg.ubah(botId, target, { premium: 1, premium_expired: expired });
+        await db.rpg.ubah(botId, regCheck[0].jid, { premium: 1, premium_expired: expired });
         const expStr = expired ? expired.toLocaleDateString('id-ID') : 'Permanen';
         const nama   = regCheck[0].name || target.split('@')[0];
         await ctx.client.message.send(ctx.jid,
@@ -707,7 +707,7 @@ module.exports = async function ownerHandler(ctx) {
       if (!target) { await reply(`Penggunaan: ${p}delprem @target`); return true; }
 
       try {
-        const checkRows = [await db.rpg.find(botId, target)];
+        const checkRows = [await cariRpg(botId, ctx.client, target)];
         if (!checkRows[0] || checkRows[0].registered !== 1) {
           await ctx.client.message.send(ctx.jid,
             `❌ @${target.split('@')[0]} belum terdaftar di bot ini!`,
@@ -716,7 +716,7 @@ module.exports = async function ownerHandler(ctx) {
           return true;
         }
         const nama = checkRows[0].name || target.split('@')[0];
-        await db.rpg.ubah(botId, target, { premium: 0, premium_expired: null });
+        await db.rpg.ubah(botId, checkRows[0].jid, { premium: 0, premium_expired: null });
         await ctx.client.message.send(ctx.jid,
           `✅ Premium @${target.split('@')[0]} (${nama}) dicabut`,
           { mentions: [target] }
@@ -1466,7 +1466,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const rows = [await db.rpg.find(botId, target)];
+      const rows = [await cariRpg(botId, ctx.client, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar di bot ini!`,
@@ -1485,7 +1485,7 @@ module.exports = async function ownerHandler(ctx) {
         newLevel++;
       }
 
-      await db.rpg.ubah(botId, target, { xp: newXp, level: newLevel });
+      await db.rpg.ubah(botId, rows[0].jid, { xp: newXp, level: newLevel });
 
       const mention = target.split('@')[0];
       await ctx.client.message.send(ctx.jid,
@@ -1573,7 +1573,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const rows = [await db.rpg.find(botId, target)];
+      const rows = [await cariRpg(botId, ctx.client, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar di bot ini!`,
@@ -1583,7 +1583,7 @@ module.exports = async function ownerHandler(ctx) {
       }
 
       const newHp = (Number(rows[0].healt) || 0) + jumlah;
-      await db.rpg.tambah(botId, target, { healt: jumlah });
+      await db.rpg.tambah(botId, rows[0].jid, { healt: jumlah });
 
       await ctx.client.message.send(ctx.jid,
         `❤️ *ADD HEALTH*\n\n@${target.split('@')[0]} mendapat *+${jumlah} Health*\nTotal Health: *${newHp}*`,
@@ -1692,7 +1692,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}dellevel @user <jumlah>\n\nContoh: ${p}dellevel @John 5`);
         return true;
       }
-      const rows = [await db.rpg.find(botId, target)];
+      const rows = [await cariRpg(botId, ctx.client, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1700,7 +1700,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       const newLevel = Math.max(1, (Number(rows[0].level) || 1) - jumlah);
-      await db.rpg.ubah(botId, target, { level: newLevel });
+      await db.rpg.ubah(botId, rows[0].jid, { level: newLevel });
       await ctx.client.message.send(ctx.jid,
         `📉 *DEL LEVEL*\n\n@${target.split('@')[0]} level dikurangi *-${jumlah}*\nLevel sekarang: *${newLevel}*`,
         { mentions: [target] }
@@ -1718,7 +1718,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}addlevel @user <jumlah>\n\nContoh: ${p}addlevel @John 5`);
         return true;
       }
-      const rows = [await db.rpg.find(botId, target)];
+      const rows = [await cariRpg(botId, ctx.client, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1732,7 +1732,7 @@ module.exports = async function ownerHandler(ctx) {
       const xpForLvl = (lv) => lv <= 0 ? 1 : lv * 100;
       while (newXp >= xpForLvl(newLevel)) newXp -= xpForLvl(newLevel);
 
-      await db.rpg.ubah(botId, target, { xp: newXp, level: newLevel });
+      await db.rpg.ubah(botId, rows[0].jid, { xp: newXp, level: newLevel });
       await ctx.client.message.send(ctx.jid,
         `✨ *ADD LEVEL*\n\n@${target.split('@')[0]} naik *+${jumlah} level*\nLevel sekarang: *${newLevel}*\nXP: *${newXp}*`,
         { mentions: [target] }
@@ -1750,7 +1750,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}delmoney @user <jumlah>\n\nContoh: ${p}delmoney @John 1000`);
         return true;
       }
-      const rows = [await db.rpg.find(botId, target)];
+      const rows = [await cariRpg(botId, ctx.client, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1758,7 +1758,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       const newMoney = Math.max(0, (Number(rows[0].money) || 0) - jumlah);
-      await db.rpg.ubah(botId, target, { money: newMoney });
+      await db.rpg.ubah(botId, rows[0].jid, { money: newMoney });
       await ctx.client.message.send(ctx.jid,
         `💸 *DEL MONEY*\n\n@${target.split('@')[0]} uang dikurangi *-${jumlah.toLocaleString('id-ID')}*\nUang tersisa: *${newMoney.toLocaleString('id-ID')}*`,
         { mentions: [target] }
@@ -1776,7 +1776,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}delxp @user <jumlah>\n\nContoh: ${p}delxp @John 500`);
         return true;
       }
-      const rows = [await db.rpg.find(botId, target)];
+      const rows = [await cariRpg(botId, ctx.client, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1784,7 +1784,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       const newXp = Math.max(0, (Number(rows[0].xp) || 0) - jumlah);
-      await db.rpg.ubah(botId, target, { xp: newXp });
+      await db.rpg.ubah(botId, rows[0].jid, { xp: newXp });
       await ctx.client.message.send(ctx.jid,
         `📉 *DEL XP*\n\n@${target.split('@')[0]} XP dikurangi *-${jumlah}*\nXP tersisa: *${newXp}*`,
         { mentions: [target] }
@@ -1802,7 +1802,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}dellimit @user <jumlah>\n\nContoh: ${p}dellimit @John 5`);
         return true;
       }
-      const rows = [await db.rpg.find(botId, target)];
+      const rows = [await cariRpg(botId, ctx.client, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1810,7 +1810,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       const newLim = Math.max(0, (Number(rows[0].lim) || 0) - jumlah);
-      await db.rpg.ubah(botId, target, { lim: newLim });
+      await db.rpg.ubah(botId, rows[0].jid, { lim: newLim });
       await ctx.client.message.send(ctx.jid,
         `💎 *DEL LIMIT*\n\n@${target.split('@')[0]} limit dikurangi *-${jumlah}*\nLimit tersisa: *${newLim}*`,
         { mentions: [target] }
@@ -1828,7 +1828,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}cekprofil @user`);
         return true;
       }
-      const rows = [await db.rpg.find(botId, target)];
+      const rows = [await cariRpg(botId, ctx.client, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1865,7 +1865,7 @@ module.exports = async function ownerHandler(ctx) {
         await reply(`Penggunaan: ${p}resetprofil @user\n\n⚠️ Ini akan mereset semua stat RPG user ke default!`);
         return true;
       }
-      const rows = [await db.rpg.find(botId, target)];
+      const rows = [await cariRpg(botId, ctx.client, target)];
       if (!rows[0] || rows[0].registered !== 1) {
         await ctx.client.message.send(ctx.jid,
           `❌ @${target.split('@')[0]} belum terdaftar!`, { mentions: [target] }
@@ -1873,7 +1873,7 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
       const defLim = parseInt(process.env.DEFAULT_LIMIT || '20', 10);
-      await db.rpg.resetProfil(botId, target, defLim);
+      await db.rpg.resetProfil(botId, rows[0].jid, defLim);
       await ctx.client.message.send(ctx.jid,
         `🔄 *RESET PROFIL*\n\n@${target.split('@')[0]} stat RPG telah direset ke default!`,
         { mentions: [target] }
