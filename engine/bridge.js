@@ -1,23 +1,23 @@
 'use strict';
 
 /**
- * bridge.js — jalur perintah lintas panel: panel labs → engine zapo.
+ * bridge.js — jalur perintah lintas panel: panel BotGenk → engine zapo.
  *
  * Kenapa ada: user cuma mau buka SATU panel (botgenk.biz.id), tapi bot 4
- * harus jalan pakai engine zapo. Panel labs nggak punya engine zapo, jadi
+ * harus jalan pakai engine zapo. Panel BotGenk nggak punya engine zapo, jadi
  * Start-nya dikerjakan app ini — UI, login, WebSocket, dan penerimaan log
- * tetap milik panel labs.
+ * tetap milik panel BotGenk.
  *
  * Alur:
- *   1. User klik Start di panel labs (bot platform `whatsapp`).
- *   2. Worker panel labs nggak nyalain sendiri (lihat workers/botWorker.js:
+ *   1. User klik Start di panel BotGenk (bot platform `whatsapp`).
+ *   2. Worker panel BotGenk nggak nyalain sendiri (lihat workers/botWorker.js:
  *      dia nolak bot platform lain), tapi nembak POST /internal/op di sini.
  *   3. App ini nyalain bot pakai engine zapo, lalu SEMUA event (log/QR/status)
- *      diteruskan ke POST /internal/engine-event milik panel labs — bentuk
- *      eventnya identik ({ botId, type, payload, ts }), jadi UI labs nggak
+ *      diteruskan ke POST /internal/engine-event milik panel BotGenk — bentuk
+ *      eventnya identik ({ botId, type, payload, ts }), jadi UI BotGenk nggak
  *      perlu cabang baru.
  *
- * Kunci: process.env.INTERNAL_KEY — HARUS sama dengan panel labs.
+ * Kunci: process.env.INTERNAL_KEY — HARUS sama dengan panel BotGenk.
  * Tujuan event: ENGINE_WEB_URL (default http://127.0.0.1:3000).
  */
 
@@ -29,8 +29,8 @@ const KUNCI = process.env.INTERNAL_KEY;
 const PLATFORM_SINI = process.env.BRIDGE_PLATFORM || 'whatsapp';
 
 /**
- * Teruskan satu event engine ke panel labs. Kegagalan kirim cuma dicatat
- * diam-diam: panel labs boleh restart tanpa bikin proses ini mati.
+ * Teruskan satu event engine ke panel BotGenk. Kegagalan kirim cuma dicatat
+ * diam-diam: panel BotGenk boleh restart tanpa bikin proses ini mati.
  */
 function kirimEvent(ev) {
   if (!KUNCI) return;
@@ -48,7 +48,7 @@ function kirimEvent(ev) {
       'x-internal-key': KUNCI,
     },
   }, (res) => res.resume());
-  req.on('error', () => { /* panel labs lagi restart: event log doang, nggak fatal */ });
+  req.on('error', () => { /* panel BotGenk lagi restart: event log doang, nggak fatal */ });
   req.setTimeout(5000, () => { req.destroy(); });
   req.write(body);
   req.end();
@@ -56,7 +56,7 @@ function kirimEvent(ev) {
 
 /**
  * Bungkus broadcast milik app ini supaya event-nya KE DUA arah: tetap ke
- * WebSocket panel zapo sendiri, dan diteruskan ke panel labs.
+ * WebSocket panel zapo sendiri, dan diteruskan ke panel BotGenk.
  *
  * Dipakai begini di server.js:
  *   const gabung = bridge.pasangRelay(broadcastFn);
@@ -108,7 +108,7 @@ function dariLoopback(req) {
 
 /**
  * Handler Express untuk `POST /internal/op` — bentuk & jawabannya sengaja sama
- * dengan worker panel labs (`{ ok, message }`), biar panel labs nggak punya
+ * dengan worker panel BotGenk (`{ ok, message }`), biar panel BotGenk nggak punya
  * cabang khusus.
  */
 async function route(req, res) {

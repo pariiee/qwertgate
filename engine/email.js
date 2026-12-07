@@ -25,7 +25,7 @@ const API_URL = process.env.MAIL_API_URL || '';   // mis. https://api.resend.com
 const API_KEY = process.env.MAIL_API_KEY || '';
 const SMTP_USER = process.env.SMTP_USER || '';
 const SMTP_PASS = process.env.SMTP_PASS || '';
-const DARI = process.env.MAIL_FROM || (SMTP_USER ? `"labs.yaparlabs" <${SMTP_USER}>` : '');
+const DARI = process.env.MAIL_FROM || (SMTP_USER ? `"BotGenk" <${SMTP_USER}>` : '');
 
 let transporter = null;
 function getTransporter() {

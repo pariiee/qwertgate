@@ -132,7 +132,7 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use(cekOrigin.cekOrigin);
 
-// Gerbang /internal/*: jalur internal (bridge panel labs + RPC node) hanya boleh
+// Gerbang /internal/*: jalur internal (bridge panel BotGenk + RPC node) hanya boleh
 // dari loopback atau dari hostname RPC khusus (RPC_HOST). Hostname panel publik
 // menjawab 404 supaya jalur ini tidak bisa dipanggil dari internet lewat
 // cloudflared.

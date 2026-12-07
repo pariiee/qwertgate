@@ -958,7 +958,7 @@ ${rapikanError(e)}`);
     // ── attp — Animated Text To Picture (sticker) ────────────────────────
     case 'attp': {
       const text = args.join(' ').trim();
-      if (!text) { await reply(`Penggunaan: ${p}attp <teks>\nContoh: ${p}attp yapar labs`); return true; }
+      if (!text) { await reply(`Penggunaan: ${p}attp <teks>\nContoh: ${p}attp botgenk`); return true; }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
@@ -1392,7 +1392,7 @@ ${rapikanError(e)}`);
     case 'fakepptele': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}fakepptele <nama>,<username>,<bio>\nContoh: ${p}fakepptele BotGenk,yapari,Official YaPari REST API\n\n_Reply foto untuk dijadikan foto profil_\n_Nomor HP otomatis dari nomor WA kamu_`);
+        await reply(`Penggunaan: ${p}fakepptele <nama>,<username>,<bio>\nContoh: ${p}fakepptele BotGenk,botgenk,Official BotGenk REST API\n\n_Reply foto untuk dijadikan foto profil_\n_Nomor HP otomatis dari nomor WA kamu_`);
         return true;
       }
 
@@ -1547,7 +1547,7 @@ ${rapikanError(e)}`);
     case 'igstoryimg': {
       const rawArgs = args.join(' ').trim();
       if (!rawArgs) {
-        await reply(`Penggunaan: ${p}igstoryimg <nama>,<username>\nContoh: ${p}igstoryimg YaPari,yapari.labs\n\n_Reply foto untuk dijadikan foto story & profil_`);
+        await reply(`Penggunaan: ${p}igstoryimg <nama>,<username>\nContoh: ${p}igstoryimg BotGenk,botgenk\n\n_Reply foto untuk dijadikan foto story & profil_`);
         return true;
       }
 
