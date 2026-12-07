@@ -142,6 +142,23 @@ const nomorPengirim = (jid) => {
 
 // ─── WS broadcast helper ──────────────────────────────────────────────────────
 let _wsBroadcast = () => {};
+/**
+ * Ada game Werewolf yang sedang berjalan (bukan lobby) untuk bot ini?
+ * Dipakai gerbang gconly: aksi peran (kill/cek/obat) wajib lewat DM, jadi
+ * pemain non-owner harus tetap dilayani selama game jalan.
+ */
+async function adaWerewolfJalan(botId) {
+  try {
+    if (!db.werewolf) return false;
+    const daftar = await db.werewolf.game.semuaAktif();
+    return daftar.some((g) =>
+      Number(g.bot_id) === Number(botId) && g.status !== 'lobby'
+    );
+  } catch {
+    return false;
+  }
+}
+
 function setWsBroadcast(fn) { _wsBroadcast = fn; }
 
 function broadcast(botId, type, payload) {
@@ -876,7 +893,13 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     // ── Gconly / Pconly — batasi bot hanya di grup atau hanya di chat pribadi ──
     // Owner dikecualikan supaya masih bisa .off kalau salah set.
     if (ctx.isCmd && !ctx.isOwner) {
-      if (getBotGlobalSetting(botId, 'gconly') && !ctx.isGroup) return;
+      if (getBotGlobalSetting(botId, 'gconly') && !ctx.isGroup) {
+        // Pengecualian sempit: Werewolf butuh aksi rahasia lewat DM (kill/cek/obat).
+        // Hanya command .ww dan hanya selama ada game yang sedang berjalan.
+        const cmd = String(ctx.command || '').toLowerCase();
+        const wwCmd = cmd === 'ww' || cmd === 'werewolf';
+        if (!wwCmd || !(await adaWerewolfJalan(botId))) return;
+      }
       if (getBotGlobalSetting(botId, 'pconly') && ctx.isGroup) return;
     }
 
