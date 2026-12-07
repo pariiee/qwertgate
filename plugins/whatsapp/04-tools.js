@@ -1655,6 +1655,7 @@ ${rapikanError(e)}`);
         // foto opsional — kalau ada upload, kalau tidak param image tidak dikirim
         let imageUrlIqc = null;
         if (isDirectIqc || isQuotedIqc) {
+          try {
           let imgBuffer;
           if (isDirectIqc) {
             const content = rawMsgIqc.imageMessage;
@@ -1677,7 +1678,12 @@ ${rapikanError(e)}`);
             headers: { ...formIqc.getHeaders(), 'X-API-Key': process.env.KEY_API },
             timeout: 20000,
           });
-          imageUrlIqc = uploadResIqc.data?.results?.file_url || null;
+          imageUrlIqc = uploadResIqc.data?.result?.direct_url || uploadResIqc.data?.result?.file_url || null;
+          } catch (eUnduh) {
+            // foto gagal diunduh/diunggah: lanjut bikin kartu tanpa foto, jangan bikin command gagal
+            console.log('[iqc] foto dilewati:', eUnduh?.response?.status || '', eUnduh?.message || eUnduh);
+            imageUrlIqc = null;
+          }
         }
 
         const paramsIqc = { text, time: timeIqc };
