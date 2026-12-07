@@ -125,10 +125,30 @@ class Werewolf {
   }
 
   async kirimDm(pemain, teks) {
-    const kandidat = [pemain.pn, pemain.jid].filter(Boolean);
+    const kandidat = [];
+    const tambah = (x) => {
+      const s = x ? String(x) : '';
+      if (s && !kandidat.includes(s)) kandidat.push(s);
+    };
+    tambah(pemain.pn);
+    tambah(pemain.jid);
+
+    // Sebagian akun tidak mau menerima kiriman ke nomornya (ack 403, "forbidden")
+    // karena nomornya tidak dibagikan. Alamat yang sah untuk mereka adalah LID,
+    // jadi cari padanannya di buku kontak dan coba itu juga.
+    try {
+      const toko = this.klien()?.stores?.contacts;
+      for (const nomor of [pemain.pn, pemain.jid]) {
+        if (!nomor) continue;
+        const rec = await toko?.getByPhoneNumber?.(String(nomor));
+        tambah(rec?.jid || rec?.lid);
+      }
+    } catch { /* tanpa padanan -> tetap coba kandidat yang ada */ }
+
     for (const k of kandidat) {
       if (await this.kirim(k, teks)) return true;
     }
+    this.log('dm semua alamat gagal', kandidat.join(', '));
     return false;
   }
 
