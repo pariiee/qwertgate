@@ -97,6 +97,33 @@ module.exports = async function (ctx) {
     }
   }
 
+  // ── Menfes Grup: balasan POLOS di grup (tanpa perintah) yang me-reply pesan
+  //    menfes → teruskan sebagai jawaban anonim ke pengirim aslinya. Tinggal reply,
+  //    nggak perlu ngetik `.balasmenfess` lagi. ────────────────────────────────────
+  if (!ctx.isCmd && ctx.isGroup) {
+    const ciG = ctx.msg?.message?.extendedTextMessage?.contextInfo
+             || ctx.msg?.message?.imageMessage?.contextInfo
+             || ctx.msg?.message?.videoMessage?.contextInfo;
+    const stG = getState(ctx.botData.id);
+    const nomorG = ciG?.stanzaId ? stG.ids?.[ciG.stanzaId] : null;
+    if (nomorG) {
+      const teksBalasG = String(ctx.body || '').trim();
+      if (!teksBalasG) return false; // reply tanpa teks (media saja) — bukan urusan plugin ini
+      const entriG = stG.kirim?.[String(nomorG)];
+      if (!entriG?.pengirim) return false; // menfes lama / pengirim hilang — biarkan lewat
+      let tujuanG = entriG.pengirim;
+      try { tujuanG = await lidToPnAsync(ctx.client, tujuanG); } catch { /* biarkan */ }
+      const teksG = `💌 *Jawaban untuk Menfes #${nomorG}*\n\n${teksBalasG}\n\n_Dikirim anonim dari grup menfes._`;
+      try {
+        await ctx.client.message.send(tujuanG, teksG);
+        await ctx.reply(`✅ Jawaban anonimm untuk menfes *#${nomorG}* terkirim. 💌`);
+      } catch {
+        await ctx.reply('❌ Gagal mengirim DM ke pengirim aslinya (nomor mungkin berubah, atau bot diblokir).');
+      }
+      return true;
+    }
+  }
+
   if (!ctx.isCmd || !COMMANDS.has(ctx.command)) return false;
 
   const { client, botData, jid, isGroup, sender, args, reply } = ctx;
