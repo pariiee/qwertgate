@@ -255,6 +255,20 @@ module.exports = async function (ctx) {
   let target = (Array.isArray(ctx.mentioned) && ctx.mentioned[0]) ? ctx.mentioned[0] : null;
   if (!target && ciMf?.participant && ciMf.participant !== sender) target = ciMf.participant;
 
+  // Fallback: "@<nomor>" yang diketik sebagai teks polos (bukan entity mention WA)
+  // tetap diangkat jadi target japri, biar `.menfes @62xxx halo` jalan tanpa tap kontak.
+  let rawMention = null;
+  if (!target) {
+    const mRaw = pesan.match(/@(\+?\d[\d\s\-().]{7,19}\d)/);
+    if (mRaw) {
+      const digits = mRaw[1].replace(/\D/g, '');
+      if (digits.length >= 9 && digits.length <= 15) {
+        rawMention = mRaw[0];
+        target = `${digits}@s.whatsapp.net`;
+      }
+    }
+  }
+
   if (target) {
     let tujuanJp;
     try { tujuanJp = await lidToPnAsync(client, target); } catch { tujuanJp = target; }
@@ -267,7 +281,9 @@ module.exports = async function (ctx) {
     }
     // Buang token mention (@62xxx) dari isi pesan supaya bersih.
     let pesanJp = pesan;
-    if (Array.isArray(ctx.mentioned)) {
+    if (rawMention) {
+      pesanJp = pesanJp.replace(rawMention, ' ').replace(/\s{2,}/g, ' ').trim();
+    } else if (Array.isArray(ctx.mentioned)) {
       for (const m of ctx.mentioned) {
         const nomorM = String(m).split('@')[0];
         pesanJp = pesanJp.split(/\s+/)
