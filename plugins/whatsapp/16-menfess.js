@@ -17,8 +17,9 @@
  *        mengirim DM anonim ke orang itu DAN membuka sesi chat 3 menit (sliding).
  *        Nama sebelum koma = tanda tangan "From:"; tanpa nama otomatis "Rahasia"
  *        (nama WA / pushName sengaja TIDAK ditampilkan).
- *     2. Selama sesi: pengirim bisa kirim pesan POLLOS tanpa ngetik `.menfes`
- *        lagi; penerima membalas dengan reply — tiap pesan cuma bisa dibalas 1x.
+ *     2. Cuma REPLY yang bikin pesan jalan: lawan bicara membalas dengan reply
+ *        ke pesan anonim (tiap pesan cuma bisa dibalas 1x). Pesan POLOS / reply
+ *        ke pesan lain → senyap, nggak diterusin ke lawan bicaranya.
  *     3. Pengirim membalas dengan reply ke jawaban yang masuk ke DM-nya, jadi
  *        kalau ada beberapa percakapan nggak ketukar.
  *     4. `.menfess stop` nutup sesi; balasan setelah itu nggak diterusin (senyap).
@@ -156,7 +157,8 @@ module.exports = async function (ctx) {
   // ── Menfes Japri mode chat — semua interaksi DM tanpa perintah:
   //   (a) Reply ke pesan japri yang dilacak → teruskan ke pihak lainya, CUMA 1x.
   //       Sesi ditutup/kedaluwarsa atau pesan udah dibalas → senyap ("ya udah").
-  //   (b) Pesan POLLOS saat sesi aktif → free-send ke lawan bicaranya. ──────────
+  //   (b) Pesan POLOS / reply ke pesan tak-terlacak saat sesi aktif → SENYAP —
+  //       nggak diterusin. Cuma reply ke pesan anonim yang bikin pesan jalan. ──
   if (!ctx.isCmd && !ctx.isGroup) {
     const stJp = getState(ctx.botData.id);
     const ci0 = ctx.msg?.message?.extendedTextMessage?.contextInfo
@@ -178,11 +180,11 @@ module.exports = async function (ctx) {
       return true;
     }
 
-    // (b) free-send: pesan polos (tanpa reply) saat sesi masih hidup
+    // (b) Pesan POLOS / reply ke pesan yang nggak terlacak saat sesi aktif →
+    //     SENYAP total: nggak diterusin ke lawan bicaranya. Request owner: cuma
+    //     REPLY ke pesan anonim/menfes yang bikin pesan jalan.
     const teksPolos = String(ctx.body || '').trim();
-    // Reply ke pesan yang TIDAK terlacak ikut diteruskan sebagai free-send (selama
-    // sesi hidup) — dulu hilang diam-diam karena langsung return false.
-    if (!teksPolos) return false;
+    if (!teksPolos) return false; // reply tanpa teks (media saja) — bukan urusan plugin ini
     let diri0 = ctx.sender;
     try { diri0 = await lidToPnAsync(ctx.client, diri0); } catch { /* biarkan */ }
     const pk0 = stJp.sesiAktif?.[diri0];
@@ -198,28 +200,7 @@ module.exports = async function (ctx) {
         : '⏳ Sesi chat menfes-nya udah habis — tunggu lawannya bikin sesi baru ya.');
       return true;
     }
-    const gs0 = String(diri0).split('@')[0] === String(sesi0.a).split('@')[0]; // gs0 = dia pengirimnya?
-    const tujuanFs = gs0 ? sesi0.b : sesi0.a;
-    const namaFs = resolveNama(ctx, stJp, pk0, diri0);
-    const teksFs = gs0 ? wrapPesanAnonim(teksPolos, namaFs) : wrapJawabanAnonim(teksPolos, namaFs);
-    let sentFs = null;
-    try { sentFs = await ctx.client.message.send(tujuanFs, teksFs); } catch {
-      await ctx.reply('❌ Gagal meneruskan pesan ke lawan bicaranya (mungkin diblokir).');
-      return true;
-    }
-    const idFs = sentFs?.key?.id || sentFs?.id || null;
-    if (idFs) {
-      if (!stJp.japri) stJp.japri = {};
-      stJp.japri[idFs] = {
-        from: sesi0.a, to: sesi0.b,
-        ke: tujuanFs, balasKe: gs0 ? sesi0.a : sesi0.b,
-        sesi: pk0, replied: false, waktu: Date.now(),
-      };
-      trimObj(stJp.japri);
-    }
-    sesi0.expires = Date.now() + SESI_MS; // sliding timer
-    save();
-    return true; // sukses tanpa konfirmasi — biar kerasa kayak chat beneran
+    return true; // sesi hidup → senyap: pesan polos nggak diterusin ke lawan bicaranya
   }
 
   // ── Menfes Grup: balasan POLOS di grup (tanpa perintah) yang me-reply pesan
@@ -387,7 +368,8 @@ module.exports = async function (ctx) {
       '   Nama = tanda tangan "From:" (opsional; tanpa nama otomatis "Rahasia").\n' +
       '   Bisa juga: `.menfess @orang <pesan>` atau reply pesan dia lalu `.mf <pesan>`.\n' +
       '   Contoh: `.menfes 6281234567890 Budi, halo_sem`\n' +
-      'Sesi chat 3 menit kebuka — kirim pesan biasa buat lanjut chat, *.menfes stop* buat nutup.');
+      'Cuma bisa dibales pakai REPLY ke pesannya (1x) — kirim polos nggak diterusin.\n' +
+      'Sesi chat 3 menit; *.menfes stop* buat nutup sesi.');
     return true;
   }
   // ── Tentukan jenis: ada target (@mention / reply orang) → MENFES JAPRI ─────────
@@ -473,8 +455,8 @@ module.exports = async function (ctx) {
     if (!st.sesiAktif) st.sesiAktif = {};
     st.sesi[pkJp] = { a: diriJp, b: tujuanJp, expires: Date.now() + SESI_MS, tutup: false };
     if (namaKustom) { st.sesi[pkJp].nama = {}; st.sesi[pkJp].nama[diriJp] = namaKustom; }
-    st.sesiAktif[diriJp] = pkJp;   // penunjuk free-send buat pengirim
-    st.sesiAktif[tujuanJp] = pkJp; // ...dan penerima — dia juga bisa kirim polos
+    st.sesiAktif[diriJp] = pkJp;   // penunjuk sesi buat pengirim
+    st.sesiAktif[tujuanJp] = pkJp; // ...dan penerima — reply-nya ke-track juga
     trimObj(st.sesi);
     trimObj(st.sesiAktif);
     if (idJp) {
@@ -482,7 +464,7 @@ module.exports = async function (ctx) {
       trimObj(st.japri);
     }
     save();
-    await reply('✅ Pesan anonimm terkirim ke DM-nya. 💌\n\nSesi chat 3 menit kebuka: kirim pesan biasa buat ngirim lagi tanpa ngetik `.menfes`, atau `.menfes stop` buat nutup sesi.');
+    await reply('✅ Pesan anonimm terkirim ke DM-nya. 💌\n\nSesi chat 3 menit kebuka: dia cuma bisa bales pakai REPLY ke pesan ini (1x). `.menfes stop` buat nutup sesi.');
     return true;
   }
 
