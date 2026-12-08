@@ -13,8 +13,9 @@
  *     3. Member membalas secara anonim — reply langsung ke pesan menfes, atau
  *        `.balasmenfess <nomor> <pesan>` → jawaban masuk DM pengirim aslinya.
  *   JENIS 2 — MENFES JAPRI (mode chat, sesi 3 menit):
- *     1. `.menfess @orang <pesan>` (atau reply pesan dia + `.mf <pesan>`) → bot
+ *     1. `.menfes <nomor> <nama>, <pesan>` (atau @orang / reply + `.mf`) → bot
  *        mengirim DM anonim ke orang itu DAN membuka sesi chat 3 menit (sliding).
+ *        Nama sebelum koma = tanda tangan "From:"; tanpa nama pakai pushName.
  *     2. Selama sesi: pengirim bisa kirim pesan POLLOS tanpa ngetik `.menfes`
  *        lagi; penerima membalas dengan reply — tiap pesan cuma bisa dibalas 1x.
  *     3. Pengirim membalas dengan reply ke jawaban yang masuk ke DM-nya, jadi
@@ -74,12 +75,20 @@ function trimObj(obj) {
 // `.menfes` lagi. `.menfes stop` nutup sesi — balasan setelah itu nggak diterus.
 const SESI_MS = 3 * 60 * 1000;
 
-function wrapPesanAnonim(teks) {
-  return `💌 *Pesan Anonim*\n\n${teks}\n\n━━━━━━━━━━━━━━\n📮 Balas pesan ini untuk menjawab secara anonim.`;
+function wrapPesanAnonim(teks, nama) {
+  const from = nama ? `\n👤 *From:* ${nama}` : '';
+  return `💌 *Pesan Anonim*\n\n${teks}\n\n━━━━━━━━━━━━━━${from}\n📮 Balas pesan ini untuk menjawab secara anonim.`;
 }
 
-function wrapJawabanAnonim(teks) {
-  return `💌 *Jawaban Anonim untuk Kamu*\n\n${teks}\n\n_Dari orang yang mengirim pesan anonim ke kamu._`;
+function wrapJawabanAnonim(teks, nama) {
+  const dari = nama ? `_Dari ${nama}._` : '_Dari orang yang mengirim pesan anonim ke kamu._';
+  return `💌 *Jawaban Anonim untuk Kamu*\n\n${teks}\n\n${dari}`;
+}
+
+/** Nama tampilan pengirim: nama kustom dari sesi → pushName → 'Anonim'. */
+function resolveNama(ctx, st, pk, jid) {
+  const kustom = pk && st?.sesi?.[pk]?.nama ? st.sesi[pk].nama[jid] : null;
+  return kustom || ctx.pushName || 'Anonim';
 }
 
 /** Sesi percakapan masih hidup? Entri lawas (tanpa field `sesi`) selalu hidup. */
@@ -107,7 +116,10 @@ async function teruskanBalasanJapri(ctx, st, entry, teksBalas) {
   try { tujuan = await lidToPnAsync(ctx.client, tujuan); } catch { /* biarkan */ }
   const jidPengirim = s ? s.a : (entry.from || '');
   const keArahPengirim = String(tujuan).split('@')[0] === String(jidPengirim).split('@')[0];
-  const teksKirim = keArahPengirim ? wrapJawabanAnonim(teks) : wrapPesanAnonim(teks);
+  let jidNama = ctx.sender;
+  try { jidNama = await lidToPnAsync(ctx.client, jidNama); } catch { /* biarkan */ }
+  const namaN = resolveNama(ctx, st, entry.sesi || null, jidNama);
+  const teksKirim = keArahPengirim ? wrapJawabanAnonim(teks, namaN) : wrapPesanAnonim(teks, namaN);
 
   let sent = null;
   try { sent = await ctx.client.message.send(tujuan, teksKirim); } catch { return 'gagal'; }
@@ -167,7 +179,9 @@ module.exports = async function (ctx) {
 
     // (b) free-send: pesan polos (tanpa reply) saat sesi masih hidup
     const teksPolos = String(ctx.body || '').trim();
-    if (!teksPolos || ci0?.stanzaId) return false;
+    // Reply ke pesan yang TIDAK terlacak ikut diteruskan sebagai free-send (selama
+    // sesi hidup) — dulu hilang diam-diam karena langsung return false.
+    if (!teksPolos) return false;
     let diri0 = ctx.sender;
     try { diri0 = await lidToPnAsync(ctx.client, diri0); } catch { /* biarkan */ }
     const pk0 = stJp.sesiAktif?.[diri0];
@@ -185,7 +199,8 @@ module.exports = async function (ctx) {
     }
     const gs0 = String(diri0).split('@')[0] === String(sesi0.a).split('@')[0]; // gs0 = dia pengirimnya?
     const tujuanFs = gs0 ? sesi0.b : sesi0.a;
-    const teksFs = gs0 ? wrapPesanAnonim(teksPolos) : wrapJawabanAnonim(teksPolos);
+    const namaFs = resolveNama(ctx, stJp, pk0, diri0);
+    const teksFs = gs0 ? wrapPesanAnonim(teksPolos, namaFs) : wrapJawabanAnonim(teksPolos, namaFs);
     let sentFs = null;
     try { sentFs = await ctx.client.message.send(tujuanFs, teksFs); } catch {
       await ctx.reply('❌ Gagal meneruskan pesan ke lawan bicaranya (mungkin diblokir).');
@@ -367,10 +382,11 @@ module.exports = async function (ctx) {
   if (!pesan) {
     await reply('Cara pakai — 2 jenis menfes:\n\n' +
       '1️⃣ *.menfess <pesan>* → curhat anonim ke grup menfes\n' +
-      '2️⃣ *.menfess @orang <pesan>* → kirim pesan anonim ke DM orang itu\n' +
-      '(jenis 2 juga bisa: reply pesan dia, lalu `.mf <pesan>`)\n' +
-      'Sesi chat 3 menit kebuka — kirim pesan biasa buat lanjut chat, *.menfes stop* buat nutup.\n\n' +
-      'Contoh: `.menfess gw suka sama admin 🙈`');
+      '2️⃣ *.menfess <nomor> <nama>, <pesan>* → kirim pesan anonim ke DM orang itu\n' +
+      '   Nama = tanda tangan "From:" (opsional; tanpa nama pakai nama WA kamu).\n' +
+      '   Bisa juga: `.menfess @orang <pesan>` atau reply pesan dia lalu `.mf <pesan>`.\n' +
+      '   Contoh: `.menfes 6281234567890 Budi, halo_sem`\n' +
+      'Sesi chat 3 menit kebuka — kirim pesan biasa buat lanjut chat, *.menfes stop* buat nutup.');
     return true;
   }
   // ── Tentukan jenis: ada target (@mention / reply orang) → MENFES JAPRI ─────────
@@ -428,9 +444,19 @@ module.exports = async function (ctx) {
       }
       pesanJp = pesanJp.trim();
     }
+    // Format jelas: ".menfes <nomor> <nama>, <pesan>" — teks sebelum koma pertama
+    // jadi tanda tangan "From:". Tanpa koma, pakai nama WA pengirim (pushName).
+    let namaKustom = null;
+    const kIdx = pesanJp.indexOf(',');
+    if (kIdx > 0) {
+      const cNama = pesanJp.slice(0, kIdx).trim();
+      const cPesan = pesanJp.slice(kIdx + 1).trim();
+      if (cNama && cPesan && cNama.length <= 40) { namaKustom = cNama; pesanJp = cPesan; }
+    }
     if (!pesanJp) { await reply('Pesan menfes-nya jangan kosong ya 😅'); return true; }
 
-    const teksJp = wrapPesanAnonim(pesanJp);
+    const namaTampil = namaKustom || ctx.pushName || 'Anonim';
+    const teksJp = wrapPesanAnonim(pesanJp, namaTampil);
     let sentJp = null;
     try {
       sentJp = await client.message.send(tujuanJp, teksJp);
@@ -445,6 +471,7 @@ module.exports = async function (ctx) {
     if (!st.sesi) st.sesi = {};
     if (!st.sesiAktif) st.sesiAktif = {};
     st.sesi[pkJp] = { a: diriJp, b: tujuanJp, expires: Date.now() + SESI_MS, tutup: false };
+    if (namaKustom) { st.sesi[pkJp].nama = {}; st.sesi[pkJp].nama[diriJp] = namaKustom; }
     st.sesiAktif[diriJp] = pkJp;   // penunjuk free-send buat pengirim
     st.sesiAktif[tujuanJp] = pkJp; // ...dan penerima — dia juga bisa kirim polos
     trimObj(st.sesi);
