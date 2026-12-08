@@ -120,8 +120,11 @@ async function teruskanBalasanJapri(ctx, st, entry, teksBalas) {
   const keArahPengirim = String(tujuan).split('@')[0] === String(jidPengirim).split('@')[0];
   let jidNama = ctx.sender;
   try { jidNama = await lidToPnAsync(ctx.client, jidNama); } catch { /* biarkan */ }
-  const namaN = resolveNama(ctx, st, entry.sesi || null, jidNama);
-  const teksKirim = keArahPengirim ? wrapJawabanAnonim(teks, namaN) : wrapPesanAnonim(teks, namaN);
+  const nomorN = String(jidNama).split('@')[0]; // identitas jawaban = NOMOR yang bales
+  const kustomN = entry.sesi && st?.sesi?.[entry.sesi]?.nama ? st.sesi[entry.sesi].nama[jidNama] : null;
+  const teksKirim = keArahPengirim
+    ? wrapJawabanAnonim(teks, kustomN || nomorN) // jawaban -> "Dari <nomor>" (atau nama kustom)
+    : wrapPesanAnonim(teks, resolveNama(ctx, st, entry.sesi || null, jidNama));
 
   let sent = null;
   try { sent = await ctx.client.message.send(tujuan, teksKirim); } catch { return 'gagal'; }
