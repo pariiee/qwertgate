@@ -1414,7 +1414,7 @@ module.exports = async function funRpgHandler(ctx) {
         const jumlah = (!isNaN(jumlahArg) && jumlahArg > 0) ? jumlahArg : 10;
         if (jumlah > 200) { await reply('❌ Maksimal 200 limit sekali beli.'); return true; }
 
-        const HARGA_LIM = 250; // Money per 1 limit
+        const HARGA_LIM = 200; // Money per 1 limit
         const harga = HARGA_LIM * jumlah;
 
         const member = await getOrCreateMember(botId, sender, pushName);
