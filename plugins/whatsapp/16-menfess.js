@@ -18,8 +18,9 @@
  *        Nama sebelum koma = tanda tangan "From:"; tanpa nama otomatis "Rahasia"
  *        (nama WA / pushName sengaja TIDAK ditampilkan).
  *     2. Cuma REPLY yang bikin pesan jalan: lawan bicara membalas dengan reply
- *        ke pesan anonim (tiap pesan cuma bisa dibalas 1x). Pesan POLOS / reply
- *        ke pesan lain → senyap, nggak diterusin ke lawan bicaranya.
+ *        ke pesan anonim (tiap pesan cuma bisa dibalas 1x). Balasan MEDIA (foto/
+ *        video/stiker/voice) ikut diteruskan. Pesan POLOS / reply ke pesan lain
+ *        → senyap, nggak diterusin ke lawan bicaranya.
  *     3. Pengirim membalas dengan reply ke jawaban yang masuk ke DM-nya, jadi
  *        kalau ada beberapa percakapan nggak ketukar.
  *     4. `.menfess stop` nutup sesi; balasan setelah itu nggak diterusin (senyap).
@@ -100,18 +101,44 @@ function sesiMasihHidup(st, entry) {
   return !!(s && !s.tutup && Date.now() <= s.expires);
 }
 
+/** Deteksi tipe media dari isi pesan (image/video/sticker/audio). */
+function deteksiMedia(mMsg) {
+  if (mMsg?.imageMessage) return 'image';
+  if (mMsg?.videoMessage) return 'video';
+  if (mMsg?.stickerMessage) return 'sticker';
+  if (mMsg?.audioMessage) return 'audio';
+  return null;
+}
+
+/** Download media pesan lalu kirim ulang ke tujuan. Caption = teks (kalau ada). */
+async function unduhDanKirimMedia(ctx, tujuan, tipe, mMsg, teks) {
+  const { downloadMediaMessage } = require('zapo-js'); // lazy biar gampang di-stub di test
+  const stream = await downloadMediaMessage(ctx.msg);
+  const chunks = [];
+  for await (const c of stream) chunks.push(c);
+  const media = Buffer.concat(chunks);
+  if (!media.length) throw new Error('media kosong');
+  const asal = mMsg.imageMessage || mMsg.videoMessage || mMsg.stickerMessage || mMsg.audioMessage;
+  const mimetype = asal?.mimetype
+    || (tipe === 'image' ? 'image/jpeg' : tipe === 'video' ? 'video/mp4' : tipe === 'sticker' ? 'image/webp' : 'audio/mp4');
+  const konten = { type: tipe, media, mimetype };
+  if (tipe !== 'sticker' && teks) konten.caption = teks;
+  if (tipe === 'audio' && mMsg.audioMessage?.ptt) konten.ptt = true;
+  return ctx.client.message.send(tujuan, konten);
+}
+
 /**
- * Teruskan balasan japri ke pihak lainya:
+ * Teruskan balasan japri ke pihak lainya (teks ATAU media — foto/video/stiker/voice):
  *  - pesan asal CUMA bisa dibalas sekali (setelah ini ditandai `replied`),
  *  - pesan baru yang masuk ke DM lawan dilacak, supaya bisa dibalas balik 1x,
  *  - timer sesi diperpanjang (sliding).
  * Hasil: 'terkirim' | 'udah-dibalas' | 'sesi-mati' | 'gagal'.
  */
-async function teruskanBalasanJapri(ctx, st, entry, teksBalas) {
+async function teruskanBalasanJapri(ctx, st, entry, teksBalas, mediaTipe) {
   if (entry.replied) return 'udah-dibalas';
   if (!sesiMasihHidup(st, entry)) return 'sesi-mati';
   const teks = String(teksBalas || '').trim();
-  if (!teks) return 'gagal';
+  if (!teks && !mediaTipe) return 'gagal';
 
   const s = entry.sesi ? st.sesi?.[entry.sesi] : null;
   let tujuan = entry.balasKe || entry.from; // entri lawas: from = pengirim
@@ -127,7 +154,10 @@ async function teruskanBalasanJapri(ctx, st, entry, teksBalas) {
     : wrapPesanAnonim(teks, resolveNama(ctx, st, entry.sesi || null, jidNama));
 
   let sent = null;
-  try { sent = await ctx.client.message.send(tujuan, teksKirim); } catch { return 'gagal'; }
+  try {
+    if (mediaTipe) sent = await unduhDanKirimMedia(ctx, tujuan, mediaTipe, ctx.msg?.message || {}, teks);
+    else sent = await ctx.client.message.send(tujuan, teksKirim);
+  } catch { return 'gagal'; }
   const idBaru = sent?.key?.id || sent?.id || null;
   if (idBaru) {
     if (!st.japri) st.japri = {};
@@ -166,14 +196,18 @@ module.exports = async function (ctx) {
     const stJp = getState(ctx.botData.id);
     const ci0 = ctx.msg?.message?.extendedTextMessage?.contextInfo
              || ctx.msg?.message?.imageMessage?.contextInfo
-             || ctx.msg?.message?.videoMessage?.contextInfo;
+             || ctx.msg?.message?.videoMessage?.contextInfo
+             || ctx.msg?.message?.stickerMessage?.contextInfo
+             || ctx.msg?.message?.audioMessage?.contextInfo;
 
     // (a) balasan reply ke pesan japri yang dilacak
     const jp0 = ci0?.stanzaId ? stJp.japri?.[ci0.stanzaId] : null;
     if (jp0) {
+      const mMsg0 = ctx.msg?.message || {};
+      const mediaTipe0 = deteksiMedia(mMsg0); // foto/video/stiker/voice ikut diteruskan
       const teksBalas = String(ctx.body || '').trim();
-      if (!teksBalas) return false; // reply tanpa teks (media saja) — bukan urusan plugin ini
-      const hasil0 = await teruskanBalasanJapri(ctx, stJp, jp0, teksBalas);
+      if (!teksBalas && !mediaTipe0) return false; // reply tanpa teks & media (lokasi/dll) — bukan urusan plugin ini
+      const hasil0 = await teruskanBalasanJapri(ctx, stJp, jp0, teksBalas, mediaTipe0);
       if (hasil0 === 'terkirim') {
         await ctx.reply('✅ Jawaban anonimm terkirim. 💌');
       } else if (hasil0 === 'gagal') {
