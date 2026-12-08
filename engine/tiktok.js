@@ -129,7 +129,7 @@ async function lewatAio(url) {
     timeout: 35000,
   });
   if (!data?.success) return null;
-  const r = data.results || {};
+  const r = data.result ?? data.results ?? {};
 
   const videos = (Array.isArray(r.videos) ? r.videos : []).map((v) => normalisasiAio(v?.url)).filter(Boolean);
   // `images` di aio juga terisi untuk post VIDEO (itu cover/thumbnail, cuma 1).

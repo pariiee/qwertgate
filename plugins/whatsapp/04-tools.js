@@ -146,7 +146,7 @@ async function kirimMediaPinterest({ client, jid, url, mess }) {
   const { data } = await axios.get(`${process.env.BASE_API}api/download/pinterest`, {
     params: { url }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
   });
-  const d = data?.results ?? data?.result;
+  const d = (data?.result ?? data?.results) ?? data?.result;
   if (!d) throw new Error('Tidak ada hasil dari API');
   const videos = (Array.isArray(d.videos) ? d.videos : [])
     .map(v => v.url || v)
@@ -257,8 +257,8 @@ module.exports = async function toolsHandler(ctx) {
         timeout: 15000,
         validateStatus: () => true,
       });
-      const items = res.status === 200 && Array.isArray(res.data?.results?.items)
-        ? res.data.results.items
+      const items = res.status === 200 && Array.isArray((res.data?.result ?? res.data?.results)?.items)
+        ? (res.data.result ?? res.data.results).items
         : [];
       const keDetik = (value) => {
         const parts = String(value || '').split(':').map(Number);
@@ -395,7 +395,7 @@ module.exports = async function toolsHandler(ctx) {
         throw error;
       }
 
-      const d = meta.data?.results ?? meta.data?.result;
+      const d = (meta.data?.result ?? meta.data?.results) ?? meta.data?.result;
       const videos = Array.isArray(d?.videos) ? d.videos : [];
       const video = videos.find(v => v.has_audio && /360|480/.test(String(v.quality || '')))
         || videos.find(v => v.has_audio);
@@ -1794,7 +1794,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 15000,
         });
-        const results = res.data?.results;
+        const results = (res.data?.result ?? res.data?.results);
         if (!results || results.length === 0) {
           await react(mess.reactError);
           await reply(`Tidak ditemukan font untuk: *${queryFont}*`);
@@ -1866,7 +1866,7 @@ ${rapikanError(e)}`);
             headers: { 'X-API-Key': process.env.KEY_API },
             timeout: 15000,
           });
-          const searchResults = searchRes.data?.results;
+          const searchResults = (searchRes.data?.result ?? searchRes.data?.results);
           if (!searchResults || searchResults.length === 0) {
             await react(mess.reactError);
             await reply(`Tidak ditemukan font untuk: *${queryDl}*`);
@@ -1881,7 +1881,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 15000,
         });
-        const dlData = dlRes.data?.results;
+        const dlData = (dlRes.data?.result ?? dlRes.data?.results);
         if (!dlData || !dlData.downloadLinks || dlData.downloadLinks.length === 0) {
           await react(mess.reactError);
           await reply(`Link download untuk *${topFont.title}* tidak tersedia.`);
@@ -1934,7 +1934,7 @@ ${rapikanError(e)}`);
         const res = await axios.get(`${process.env.BASE_API}api/search/arti-nama`, {
           params: { nama: namaArti }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Nama tidak ditemukan');
         let text = `👤 *Arti Nama: ${d.nama || namaArti}*\n\n`;
         if (d.arti) text += `📖 ${d.arti}\n`;
@@ -1966,7 +1966,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/banding-hp`, {
           params: { hp1, hp2 }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 20000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Data tidak ditemukan');
         let text = `📱 *Perbandingan HP*\n\n`;
         text += `*${hp1.toUpperCase()}* vs *${hp2.toUpperCase()}*\n\n`;
@@ -1994,7 +1994,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/cari-wilayah`, {
           params: { kodepos: kpWilayah }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Kode pos tidak ditemukan');
         let text = `📮 *Wilayah Kode Pos: ${kpWilayah}*\n\n`;
         if (Array.isArray(d)) {
@@ -2020,7 +2020,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/check-imei`, {
           params: { imei: imeiNum }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('IMEI tidak valid');
         let text = `📱 *Cek IMEI: ${imeiNum}*\n\n`;
         if (typeof d === 'object') {
@@ -2048,7 +2048,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/gempa`, {
           params: { type: typeGempa }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Data gempa tidak tersedia');
         // response: { type, gempa: {...} } atau { type, gempa: [{...}] }
         const gempaData = d.gempa;
@@ -2139,7 +2139,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/accu-weather`, {
           params: { city: kotaAccu }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('Data tidak tersedia');
         const loc = d.location || {};
         const forecasts = d.forecastData?.DailyForecasts || [];
@@ -2194,10 +2194,10 @@ ${rapikanError(e)}`); }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
-        const { data } = await axios.get(`${process.env.BASE_API}api/tools/bypass`, {
+        const { data } = await axios.get(`${process.env.BASE_API}api/bypass/universal`, {
           params: { url: bypassUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d?.result) throw new Error('Gagal bypass link');
         await reply(`🔓 *Bypass Link*\n\n🔗 *Input:* ${d.input}\n✅ *Result:* ${d.result}`);
         await react(mess.reactSuccess);
@@ -2214,10 +2214,10 @@ ${rapikanError(e)}`); }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
-        const { data } = await axios.get(`${process.env.BASE_API}api/tools/bypass-sfl`, {
+        const { data } = await axios.get(`${process.env.BASE_API}api/bypass/sfl`, {
           params: { url: sflUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d?.final_url) throw new Error('Gagal bypass link');
         await reply(`🔓 *Bypass SFL*\n\n✅ *Result:* ${d.final_url}`);
         await react(mess.reactSuccess);
@@ -2246,7 +2246,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/google-translate`, {
           params: { text: trText, to: trLang }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d?.translated) throw new Error('Gagal menerjemahkan');
         let text = `🌐 *Terjemahan*\n\n`;
         text += `📝 *Bahasa Sumber:* ${d.source_lang || 'auto'}\n`;
@@ -2342,7 +2342,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/decode-qr`, {
           params: { url: imgUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const teks = data?.results?.teks;
+        const teks = (data?.result ?? data?.results)?.teks;
         if (!teks) throw new Error('QR Code tidak terbaca');
         await reply(`📷 *Decode QR Code*\n\n📋 *Isi:*\n${teks}`);
         await react(mess.reactSuccess);
@@ -2374,7 +2374,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/ocr`, {
           params: { url: imgUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 30000,
         });
-        const teks = data?.results?.teks;
+        const teks = (data?.result ?? data?.results)?.teks;
         if (!teks) throw new Error('Teks tidak terdeteksi');
         await reply(`📖 *OCR — Hasil*\n\n${teks}`);
         await react(mess.reactSuccess);
@@ -2407,7 +2407,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/upscale`, {
           params: { url: imgUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 60000,
         });
-        const resultUrl = data?.results?.url;
+        const resultUrl = (data?.result ?? data?.results)?.url;
         if (!resultUrl) throw new Error('Gagal upscale gambar');
         const res = await axios.get(resultUrl, { responseType: 'arraybuffer', timeout: 60000 });
         const upBuf = Buffer.from(res.data);
@@ -2433,7 +2433,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/ssweb`, {
           params: { url: ssUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 20000,
         });
-        const imgUrl = data?.results?.screenshot_url;
+        const imgUrl = (data?.result ?? data?.results)?.screenshot_url;
         if (!imgUrl) throw new Error(data?.message || 'Gagal screenshot');
         const res = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 30000 });
         await client.message.send(jid, { type: 'image', media: Buffer.from(res.data), mimetype: 'image/jpeg', caption: `🌐 *Screenshot*\n${ssUrl}` });
@@ -2453,7 +2453,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/fancytext`, {
           params: { text: fancyInput }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d?.styles?.length) throw new Error('Gagal generate');
         let text = `✨ *Fancy Text: ${fancyInput}*\n\n`;
         d.styles.forEach(s => { text += `*${s.style}:* ${s.result}\n`; });
@@ -2491,7 +2491,7 @@ ${rapikanError(e)}`); }
         // `mode=ringkasan` kalau `symbol` kosong — bot nggak nyimpen daftar apa-apa.
         if (!simbol) {
           const { data } = await apiGet('api/tools/harga-saham', { timeout: 30000 });
-          const d = data?.results;
+          const d = (data?.result ?? data?.results);
           if (!d) throw new Error('Data harga nggak tersedia');
           const grup = [
             ['🥇 Logam Mulia', d.logam_mulia],
@@ -2531,7 +2531,7 @@ ${rapikanError(e)}`); }
           if (e.response?.status === 400 && /^[A-Z]{2,5}$/.test(simbol)) res = await ambil(`${simbol}.JK`);
           else throw e;
         }
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error(`Simbol ${simbol} nggak ketemu`);
 
         let text = `${ikon(d.jenis)} *${d.nama || d.symbol}*\n`;
@@ -2566,7 +2566,7 @@ ${rapikanError(e)}`);
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/nik-info`, {
           params: { nik: nikInput }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('NIK tidak valid');
         const lok = d.lokasi || {};
         let text = `🪪 *Info NIK*\n\n`;
@@ -2598,7 +2598,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/ip-lookup`, {
           params: { query: ipInput }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results?.geo || data?.results;
+        const d = (data?.result ?? data?.results)?.geo || (data?.result ?? data?.results);
         if (!d) throw new Error('Gagal lookup IP');
         let text = `🌐 *IP Lookup*\n\n`;
         text += `🔍 *Query:* ${ipInput}\n`;
@@ -2626,7 +2626,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/reverse-ip`, {
           params: { ip: ripInput }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('Gagal reverse IP');
         const domains = d.domains || [];
         let text = `🔄 *Reverse IP*\n\n`;
@@ -2654,7 +2654,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/http-headers`, {
           params: { url: headerUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('Gagal mengecek headers');
         const headers = d.headers || {};
         const sec = d.security || {};
@@ -2683,7 +2683,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/national-day`, {
           params: { sort: 'asc' }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('Data tidak tersedia');
         const holidays = d.holidays || [];
         let text = `🗓️ *National Day — ${d.scraped_date || ''}*\n`;
@@ -2711,7 +2711,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/jadwal-shalat`, {
           params: { kota: kotaShalat }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('Data tidak tersedia');
         const j = d.jadwal || {};
         const tgl = d.tanggal || {};
@@ -2747,7 +2747,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/kalender-shalat`, {
           params: { kota: kotaKS, bulan: bln, tahun: thn }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('Data tidak tersedia');
         const kalender = d.kalender || [];
         let text = `🗓️ *Kalender Shalat — ${d.lokasi}*\n`;
@@ -2777,7 +2777,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/konversi-tanggal`, {
           params: { tanggal: tglInput }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('Gagal konversi tanggal');
         const m = d.masehi || {};
         const h = d.hijriyah || {};
@@ -2804,7 +2804,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/drakor`, {
           params: { action: 'search', query: qDrakor }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const results = res.data?.results;
+        const results = (res.data?.result ?? res.data?.results);
         if (!results || (Array.isArray(results) && !results.length)) throw new Error('Drama tidak ditemukan');
         let text = `🎬 *Hasil Pencarian Drakor: ${qDrakor}*\n\n`;
         const list = Array.isArray(results) ? results : [results];
@@ -2830,10 +2830,10 @@ ${rapikanError(e)}`); }
       try {
         await react(mess.reactLoading);
         const axios = require('axios');
-        const res = await axios.get(`${process.env.BASE_API}api/search/duolingo`, {
+        const res = await axios.get(`${process.env.BASE_API}api/stalker/duolingo`, {
           params: { query: qDuo }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('User tidak ditemukan');
         const users = d.users || (Array.isArray(d) ? d : []);
         if (!users.length) throw new Error('User tidak ditemukan');
@@ -2862,7 +2862,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/npm`, {
           params: { package: pkgNpm }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Package tidak ditemukan');
         let text = `📦 *NPM: ${d.name || pkgNpm}*\n\n`;
         if (d.description) text += `📝 ${d.description}\n`;
@@ -2890,7 +2890,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/resep`, {
           params: { q: qResep }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Resep tidak ditemukan');
         const item = Array.isArray(d) ? d[0] : d;
         let text = `🍳 *${item.judul || item.title || qResep}*\n\n`;
@@ -2924,9 +2924,9 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/steam`, {
           params: { query: qSteam }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Game tidak ditemukan');
-        const item = Array.isArray(d) ? d[0] : d;
+        const item = Array.isArray(d) ? d[0] : (Array.isArray(d?.games) ? d.games[0] : d);
         let text = `🎮 *${item.nama || item.name || item.title || qSteam}*\n\n`;
         if (item.harga || item.price)  text += `💰 Harga: ${item.harga || item.price}\n`;
         if (item.developer)            text += `👨‍💻 Developer: ${item.developer}\n`;
@@ -2976,7 +2976,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/lk21-trending`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Data tidak tersedia');
         const list = Array.isArray(d) ? d : (d.movies || d.films || []);
         let text = `🎬 *Film Trending LK21*\n\n`;
@@ -3005,7 +3005,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/lk21-search`, {
           params: { q: qLk21 }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Film tidak ditemukan');
         const list = Array.isArray(d) ? d : (d.movies || d.results || [d]);
         let text = `🎬 *Hasil Pencarian LK21: ${qLk21}*\n\n`;
@@ -3033,9 +3033,9 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/mcpedl`, {
           params: { query: qMcpe }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Addon tidak ditemukan');
-        const list = Array.isArray(d) ? d : [d];
+        const list = Array.isArray(d) ? d : (d?.results || [d]);
         let text = `⛏️ *Hasil MCPEDL: ${qMcpe}*\n\n`;
         list.slice(0, 5).forEach((a, i) => {
           text += `*${i+1}. ${a.judul || a.title || a.nama || '-'}*\n`;
@@ -3072,7 +3072,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/news`, {
           params: { sumber: sumberKey }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Berita tidak tersedia');
         const list = Array.isArray(d.berita) ? d.berita : (Array.isArray(d) ? d : []);
         if (!list.length) throw new Error('Tidak ada berita');
@@ -3112,7 +3112,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/pinterest`, {
           params: { q: qPin }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Tidak ada hasil');
         const list = Array.isArray(d) ? d : [];
         if (!list.length) throw new Error('Tidak ada hasil');
@@ -3147,17 +3147,17 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/tokopedia`, {
           params: { q: qToped, page: '1', limit: '10' }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Produk tidak ditemukan');
-        const list = Array.isArray(d) ? d : (d.products || d.data || []);
+        const list = Array.isArray(d) ? d : (d.value || d.products || d.data || []);
         let text = `🛒 *Tokopedia: ${qToped}*\n\n`;
         list.slice(0, 5).forEach((p, i) => {
-          text += `*${i+1}. ${p.nama || p.name || p.judul || '-'}*\n`;
-          if (p.harga || p.price)    text += `💰 ${p.harga || p.price}\n`;
+          text += `*${i+1}. ${p.nama || p.name || p.Name || p.judul || '-'}*\n`;
+          if (p.harga || p.price || p.Price)    text += `💰 ${p.harga || p.price || p.Price}\n`;
           if (p.toko || p.shop)      text += `🏪 ${p.toko || p.shop}\n`;
           if (p.rating)              text += `⭐ ${p.rating}\n`;
           if (p.terjual || p.sold)   text += `📦 Terjual: ${p.terjual || p.sold}\n`;
-          if (p.url || p.link)       text += `🔗 ${p.url || p.link}\n`;
+          if (p.url || p.link || p.Url)       text += `🔗 ${p.url || p.link || p.Url}\n`;
           text += '\n';
         });
         if (text.length > 4000) text = text.slice(0, 4000) + '\n_...terpotong_';
@@ -3176,7 +3176,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/nimegami-home`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Data tidak tersedia');
         let text = `🎌 *Nimegami - Anime Terbaru*\n\n`;
         const list = Array.isArray(d) ? d : (d.anime || d.list || []);
@@ -3204,7 +3204,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/nimegami-search`, {
           params: { query: qNime }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Anime tidak ditemukan');
         const list = Array.isArray(d) ? d : [d];
         let text = `🎌 *Hasil Pencarian Anime: ${qNime}*\n\n`;
@@ -3231,9 +3231,9 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/shinigami`, {
           params: { q: qShini, page: '1', limit: '10' }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Manga tidak ditemukan');
-        const list = Array.isArray(d) ? d : (d.data || d.manga || []);
+        const list = Array.isArray(d) ? d : (d.results || d.data || d.manga || []);
         let text = `📚 *Shinigami Manga: ${qShini}*\n\n`;
         list.slice(0, 5).forEach((m, i) => {
           text += `*${i+1}. ${m.judul || m.title || '-'}*\n`;
@@ -3266,7 +3266,7 @@ ${rapikanError(e)}`); }
             const res = await axios.get(`${process.env.BASE_API}api/search/spotify`, {
               params: { query: qSpot }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 25000,
             });
-            const d = res.data?.results;
+            const d = (res.data?.result ?? res.data?.results);
             list = Array.isArray(d) ? d : (d?.tracks || []);
           } catch (e) { errTerakhir = e; }
         }
@@ -3315,7 +3315,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/spotify-lyrics`, {
           params, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Lirik tidak ditemukan');
         let text = `🎵 *${d.judul || d.title || slQuery}*\n`;
         if (d.artis || d.artist) text += `👤 ${d.artis || d.artist}\n`;
@@ -3340,7 +3340,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/tiktok-photo`, {
           params: { q: qTtk, count: '6' }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Tidak ada hasil');
         const list = Array.isArray(d) ? d : [d];
         const item = list[0];
@@ -3392,7 +3392,7 @@ ${rapikanError(e)}`); }
         const res = await axios.get(`${process.env.BASE_API}api/search/searchcode`, {
           params, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Tidak ada hasil');
         const list = Array.isArray(d) ? d : (d.results || [d]);
         let text = `💻 *Hasil Pencarian Kode: ${scArgs}*\n\n`;
@@ -3425,7 +3425,7 @@ ${rapikanError(e)}`); }
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Lirik tidak ditemukan');
         let text = `🎵 *${d.judul}*\n`;
         text += `👤 ${d.artis}\n`;
@@ -3458,7 +3458,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 15000,
         });
-        const sections = res.data?.results?.sections || [];
+        const sections = (res.data?.result ?? res.data?.results)?.sections || [];
         let text = `🔍 *Hasil Pencarian Genius: ${qGenius}*\n\n`;
         let hasResult = false;
         for (const section of sections) {
@@ -3507,7 +3507,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('HP tidak ditemukan');
         const spek = d.spesifikasi || {};
         let text = `📱 *${d.nama}*\n🔗 ${d.url}\n\n`;
@@ -3558,7 +3558,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d) throw new Error('Tidak dapat menghitung jarak');
         let text = `🗺️ *Jarak & Estimasi Perjalanan*\n\n`;
         text += `📍 Dari  : ${d.dari}\n`;
@@ -3594,7 +3594,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d || !d.arti?.length) throw new Error('Kata tidak ditemukan di KBBI');
         let text = `📖 *KBBI: ${d.kata}*\n🔗 ${d.url}\n\n`;
         d.arti.forEach((a, i) => { text += `${i + 1}. ${a}\n`; });
@@ -3627,7 +3627,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 15000,
         });
-        const d = res.data?.results;
+        const d = (res.data?.result ?? res.data?.results);
         if (!d || !d.results?.length) throw new Error('Daerah tidak ditemukan');
         let text = `📮 *Kode Pos: ${d.query}*\n`;
         text += `_Total: ${d.total} hasil_\n\n`;
@@ -4058,8 +4058,8 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const response = data?.results?.response;
-        const newConvId = data?.results?.conversationId;
+        const response = (data?.result ?? data?.results)?.response;
+        const newConvId = (data?.result ?? data?.results)?.conversationId;
         if (!response) throw new Error('Tidak ada hasil dari API');
 
         // Simpan conversationId untuk sesi berikutnya
@@ -4096,15 +4096,15 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
 
-        if (!data?.success || !data?.results) throw new Error('Gagal mengambil data');
+        if (!data?.success || !(data?.result ?? data?.results)) throw new Error('Gagal mengambil data');
 
-        const r        = data.results;
+        const r        = data.result ?? data.results;
         const title    = r.title    || 'Tidak diketahui';
         const platform = r.platform || 'Unknown';
         const duration = r.duration_string || '';
 
         // Cari audio yang bisa di-download (bukan thumbnail/jpg, bukan HLS .m3u8)
-        const audios = (r.audio || []).filter(a =>
+        const audios = (r.audio || r.videos || []).filter(a =>
           a.url && !a.url.includes('.jpg') && !a.url.includes('.m3u8') && a.has_audio
         );
         const audioUrl = audios[0]?.url;
@@ -4255,9 +4255,9 @@ ${rapikanError(e)}`);
           timeout: 15000,
         });
 
-        if (!data?.success || !data?.results) throw new Error('User tidak ditemukan');
+        if (!data?.success || !(data?.result ?? data?.results)) throw new Error('User tidak ditemukan');
 
-        const r       = data.results;
+        const r       = data.result ?? data.results;
         const created = r.created ? new Date(r.created).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : '-';
         const caption = [
           `🎮 *Roblox User Info*`,
@@ -4319,9 +4319,9 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
 
-        if (!data?.success || !data?.results) throw new Error('Gagal mengambil data');
+        if (!data?.success || !(data?.result ?? data?.results)) throw new Error('Gagal mengambil data');
 
-        const r       = data.results;
+        const r       = data.result ?? data.results;
         const title   = r.title || 'Tidak diketahui';
         const caption = `📥 *${title}*\n🌐 Platform: Douyin`;
 
@@ -4373,9 +4373,9 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
 
-        if (!data?.success || !data?.results) throw new Error('Gagal mengambil data');
+        if (!data?.success || !(data?.result ?? data?.results)) throw new Error('Gagal mengambil data');
 
-        const r       = data.results;
+        const r       = data.result ?? data.results;
         const title   = r.title || r.short_title || 'Tidak diketahui';
         const author  = r.author?.name || r.owner || 'Unknown';
         const caption = `📥 *${title}*\n👤 Author: ${author}`;
@@ -4427,9 +4427,9 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
 
-        if (!data?.success || !data?.results) throw new Error('Gagal mengambil data');
+        if (!data?.success || !(data?.result ?? data?.results)) throw new Error('Gagal mengambil data');
 
-        const r        = data.results;
+        const r        = data.result ?? data.results;
         const title    = r.title    || 'Tidak diketahui';
         const platform = r.platform || 'Bilibili';
 
@@ -4487,8 +4487,9 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const text      = data?.results?.message;
-        const newUuid   = data?.results?.sessionUuid;
+        const _aiStd    = data?.result ?? data?.results ?? {};
+        const text      = _aiStd.message ?? _aiStd.response;
+        const newUuid   = _aiStd.sessionUuid ?? _aiStd.sessionId;
         if (!text) throw new Error('Tidak ada hasil dari API');
 
         // Simpan sessionUuid untuk sesi berikutnya
@@ -4568,7 +4569,7 @@ ${rapikanError(e)}`);
             headers: { 'X-API-Key': process.env.KEY_API },
             timeout: 30000,
           });
-          const answer = aiRes.data?.results?.answer;
+          const answer = (aiRes.data?.result ?? aiRes.data?.results)?.answer;
           if (!answer) throw new Error('Tidak ada respon dari AI Vision');
 
           await react(mess.reactSuccess);
@@ -4594,7 +4595,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const responses = data?.results?.responses;
+        const responses = (data?.result ?? data?.results)?.responses;
         if (!responses?.length) throw new Error('Tidak ada hasil dari API');
         const text = responses.map(r => r.response).join('\n');
         await react(mess.reactSuccess);
@@ -4667,7 +4668,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 60000,
         });
-        const resultUrl = aiRes.data?.results?.uploaded_url || aiRes.data?.results?.result_url;
+        const resultUrl = (aiRes.data?.result ?? aiRes.data?.results)?.uploaded_url || (aiRes.data?.result ?? aiRes.data?.results)?.result_url;
         if (!resultUrl) throw new Error('Tidak ada hasil dari API');
 
         // Download hasil gambar Ghibli
@@ -4710,8 +4711,9 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const text = data?.results?.text;
-        const newId = data?.results?.id;
+        const _aiGem    = data?.result ?? data?.results ?? {};
+        const text = _aiGem.text ?? _aiGem.response;
+        const newId = _aiGem.id ?? _aiGem.sessionId;
         if (!text) throw new Error('Tidak ada hasil dari API');
 
         // Simpan id untuk sesi berikutnya
@@ -4766,7 +4768,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const lyrics = data?.results?.lyrics;
+        const lyrics = (data?.result ?? data?.results)?.lyrics;
         if (!lyrics) throw new Error('Tidak ada hasil dari API');
         await react(mess.reactSuccess);
         await reply(`🎵 *AI Lyrics Generator*\n\n${lyrics}`);
@@ -4843,7 +4845,7 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
 
-        const answer = aiRes.data?.results?.answer;
+        const answer = (aiRes.data?.result ?? aiRes.data?.results)?.answer;
         if (!answer) throw new Error('Tidak ada jawaban dari AI');
 
         await react(mess.reactSuccess);
@@ -4871,7 +4873,8 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const dl = data?.results?.downloadUrl;
+        const _mf      = data?.result ?? data?.results ?? {};
+        const dl = _mf.downloadUrl || _mf.url;
         if (!dl) throw new Error('Tidak ada link download dari API');
         const res = await axios.get(dl, { responseType: 'arraybuffer', timeout: 60000 });
         const buf = Buffer.from(res.data);
@@ -4912,7 +4915,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const videos = data?.results?.videos;
+        const videos = (data?.result ?? data?.results)?.videos;
         if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
         await react(mess.reactSuccess);
         for (const v of videos) {
@@ -4945,12 +4948,12 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const results = data?.results?.results;
+        const results = (data?.result ?? data?.results)?.results;
         if (!results || !results.length) throw new Error('Tidak ada hasil dari API');
         await react(mess.reactSuccess);
         let txt = `🤖 *ModDroid Results*\n\n`;
         for (const r of results.slice(0, 5)) {
-          txt += `*${r.title || r.name || 'Unknown'}*\n`;
+          txt += `*${r.nama || r.title || r.name || 'Unknown'}*\n`;
           if (r.version) txt += `Versi: ${r.version}\n`;
           if (r.download_url || r.url) txt += `Link: ${r.download_url || r.url}\n`;
           txt += '\n';
@@ -4980,7 +4983,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const videos = data?.results?.videos;
+        const videos = (data?.result ?? data?.results)?.videos;
         if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
         // Prefer HD, fallback ke SD
         const vid = videos.find(v => v.quality === 'hd') || videos[0];
@@ -5018,7 +5021,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const hasil = data?.results || {};
+        const hasil = (data?.result ?? data?.results) || {};
         const stickers = hasil.stickers;
         if (!stickers || !stickers.length) throw new Error('Tidak ada sticker dari API');
 
@@ -5087,14 +5090,15 @@ ${rapikanError(e)}`);
             headers: { 'X-API-Key': process.env.KEY_API },
             timeout: 60000,
           });
-          const downloads = data?.results?.downloads;
+          const _sp      = data?.result ?? data?.results ?? {};
+          const downloads = _sp.downloads;
           if (!downloads || !downloads.length) throw new Error('Tidak ada hasil dari API');
           const dl = downloads[0];
           const dlUrl = dl.url || dl.download_url;
           if (!dlUrl) throw new Error('URL download tidak ditemukan');
           const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 60000 });
           await kirimAudio(Buffer.from(res.data), 'audio/mpeg',
-                           data?.results?.title, data?.results?.artist);
+                           _sp.title || _sp.name, _sp.artist || _sp.artists?.[0]?.name);
           terkirim = true;
         } catch (eApi) {
           // Sumber spotidown sedang mati → pakai jalur YouTube
@@ -5130,12 +5134,12 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 60000,
         });
-        const dlUrl = data?.results?.best_download?.url;
+        const dlUrl = (data?.result ?? data?.results)?.best_download?.url;
         if (!dlUrl) throw new Error('URL download tidak ditemukan');
         const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 60000 });
         await react(mess.reactSuccess);
-        const title  = data?.results?.title  || 'SoundCloud';
-        const artist = data?.results?.artist || data?.results?.user?.username || '';
+        const title  = (data?.result ?? data?.results)?.title  || 'SoundCloud';
+        const artist = (data?.result ?? data?.results)?.artist || (data?.result ?? data?.results)?.user?.username || '';
         await client.message.send(jid, {
           type: 'audio', media: Buffer.from(res.data), mimetype: 'audio/mpeg',
         });
@@ -5158,18 +5162,18 @@ ${rapikanError(e)}`);
       try {
         const axios = require('axios');
         await react(mess.reactLoading);
-        const { data } = await axios.get(`${process.env.BASE_API}api/download/sfile-mobi`, {
+        const { data } = await axios.get(`${process.env.BASE_API}api/download/sfilemobi`, {
           params: { query },
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const results = data?.results?.results;
+        const results = (data?.result ?? data?.results)?.results;
         if (!results || !results.length) throw new Error('Tidak ada hasil dari API');
         await react(mess.reactSuccess);
         let txt = `📦 *Sfile.mobi Results*\n\n`;
         for (const r of results.slice(0, 5)) {
-          txt += `*${r.title || r.name || 'Unknown'}*\n`;
-          if (r.size) txt += `Ukuran: ${r.size}\n`;
+          txt += `*${r.nama || r.title || r.name || 'Unknown'}*\n`;
+          if (r.ukuran || r.size) txt += `Ukuran: ${r.ukuran || r.size}\n`;
           if (r.url || r.link) txt += `Link: ${r.url || r.link}\n`;
           txt += '\n';
         }
@@ -5191,12 +5195,12 @@ ${rapikanError(e)}`);
       try {
         const axios = require('axios');
         await react(mess.reactLoading);
-        const { data } = await axios.get(`${process.env.BASE_API}api/download/sfileco`, {
+        const { data } = await axios.get(`${process.env.BASE_API}api/download/sfile`, {
           params: { url },
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const dlUrl = data?.results?.download_url;
+        const dlUrl = (data?.result ?? data?.results)?.download_url;
         if (!dlUrl) throw new Error('URL download tidak ditemukan');
         await react(mess.reactSuccess);
         await reply(`📦 *Sfile.co*\n\nLink download:\n${dlUrl}`);
@@ -5224,7 +5228,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const videos = data?.results?.videos;
+        const videos = (data?.result ?? data?.results)?.videos;
         if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
         await react(mess.reactSuccess);
         for (const v of videos) {
@@ -5257,13 +5261,13 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const videos = data?.results?.videos;
+        const videos = (data?.result ?? data?.results)?.videos;
         if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
         await react(mess.reactSuccess);
         const v = videos[0];
         const dlUrl = v.url || v.download_url || v;
         const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 90000 });
-        const title = data?.results?.title || '';
+        const title = (data?.result ?? data?.results)?.title || '';
         const thumb = await genThumbnail(Buffer.from(res.data), 'video/mp4');
         await client.message.send(jid, {
           type: 'video', media: Buffer.from(res.data), mimetype: 'video/mp4',
@@ -5294,7 +5298,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const videos = data?.results?.videos;
+        const videos = (data?.result ?? data?.results)?.videos;
         if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
         await react(mess.reactSuccess);
         // Prefer highest quality
@@ -5374,7 +5378,7 @@ ${rapikanError(e)}`);
         } catch (e) {
           console.warn(`[tt] BE tiktok tidak menjawab wajar (${e.message})`);
         }
-        let   res     = data?.data || data?.results || {};
+        let   res     = data?.data || data?.result || (data?.result ?? data?.results) || {};
         // BE udah ngasih alasan yang manusiawi ("linknya udah nggak ada", "ini post
         // foto, bukan video"). Dulu alasan itu dibuang dan diganti kalimat generik,
         // jadi member nggak pernah tahu kenapa gagalnya.
@@ -5541,7 +5545,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 45000,
         });
-        const list = Array.isArray(data?.results) ? data.results : [];
+        const list = Array.isArray((data?.result ?? data?.results)) ? data.results : [];
         if (!list.length) throw new Error('Tidak ada video yang cocok');
 
         // Hasil API udah urut relevansi, jadi kalau nggak ada satu pun judul
@@ -5639,7 +5643,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const medias = data?.results?.medias;
+        const medias = (data?.result ?? data?.results)?.medias;
         if (!medias || !medias.length) throw new Error('Tidak ada media dari API');
         await react(mess.reactSuccess);
         for (const m of medias) {
@@ -5680,7 +5684,7 @@ ${rapikanError(e)}`);
             headers: { 'X-API-Key': process.env.KEY_API },
             timeout: 90000,
           }));
-          const d = data?.results ?? data?.result;
+          const d = (data?.result ?? data?.results) ?? data?.result;
           const a = (Array.isArray(d?.audios) ? d.audios.find(x => x.format === 'm4a') : null) || d?.audio;
           if (!a?.url) throw new Error('Tidak ada audio dari API');
           const dlUrl = `${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(a.url)}`;
@@ -5732,7 +5736,7 @@ ${rapikanError(e)}`);
             headers: { 'X-API-Key': process.env.KEY_API },
             timeout: 60000,
           }));
-          const d = data?.results ?? data?.result;
+          const d = (data?.result ?? data?.results) ?? data?.result;
           judul = d?.title || 'YouTube';
           {
             const videos = d?.videos;
@@ -5804,7 +5808,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const dlUrl = data?.results?.download_url;
+        const dlUrl = (data?.result ?? data?.results)?.download_url;
         if (!dlUrl) throw new Error('URL download tidak ditemukan');
         await react(mess.reactSuccess);
         await reply(`📂 *Google Drive*\n\nLink download:\n${dlUrl}`);
@@ -5832,7 +5836,7 @@ ${rapikanError(e)}`);
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const r = data?.results;
+        const r = data?.result ?? data?.results;
         const rd = r?.results || r;
         // 3 bentuk: carousel -> slides[]; reel/video -> video.*/video_url; photo -> thumbnails.full
         const pickVid = v => (v && (v.best || v.hd || v.sd)) || (typeof v === 'string' ? v : null);
@@ -5938,7 +5942,7 @@ ${rapikanError(e)}`);
         const { data } = await axios.get(`${process.env.BASE_API}api/stalker/tiktok`, {
           params: { username }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('User tidak ditemukan');
         let text = `🎵 *TikTok Stalker*\n\n`;
         text += `👤 *Username:* @${d.username}\n`;
@@ -5971,7 +5975,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/stalker/roblox`, {
           params: { username }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('User tidak ditemukan');
         let text = `🎮 *Roblox Stalker*\n\n`;
         text += `👤 *Username:* ${d.username}\n`;
@@ -6009,7 +6013,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/stalker/minecraft`, {
           params: { username }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('User tidak ditemukan');
         let text = `⛏️ *Minecraft Stalker*\n\n`;
         text += `👤 *Username:* ${d.username}\n`;
@@ -6041,9 +6045,9 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/stalker/github`, {
           params: { username }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results?.profile;
+        const d = (data?.result ?? data?.results)?.profile;
         if (!d) throw new Error('User tidak ditemukan');
-        const repos = data?.results?.repos || [];
+        const repos = (data?.result ?? data?.results)?.repos || [];
         let text = `🐙 *GitHub Stalker*\n\n`;
         text += `👤 *Username:* ${d.login}\n`;
         if (d.name) text += `📛 *Nama:* ${d.name}\n`;
@@ -6084,7 +6088,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/stalker/genshin`, {
           params: { uid }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 20000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('UID tidak ditemukan');
         const p2 = d.profil || {};
         let text = `🌟 *Genshin Impact Stalker*\n\n`;
@@ -6122,10 +6126,10 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/stalker/freefire`, {
           params: { uid }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 20000,
         });
-        const d = data?.results?.player;
+        const d = (data?.result ?? data?.results)?.player;
         if (!d) throw new Error('UID tidak ditemukan');
-        const ban = data?.results?.ban || {};
-        const pet = data?.results?.pet || {};
+        const ban = (data?.result ?? data?.results)?.ban || {};
+        const pet = (data?.result ?? data?.results)?.pet || {};
         let text = `🔫 *Free Fire Stalker*\n\n`;
         text += `👤 *Nickname:* ${d.nickname || '-'}\n`;
         text += `🆔 *ID:* ${d.accountId}\n`;
@@ -6154,7 +6158,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/stalker/discord`, {
           params: { id: userid }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('User tidak ditemukan');
         let text = `💬 *Discord Stalker*\n\n`;
         text += `🆔 *User ID:* ${d.user_id}\n`;
@@ -6185,7 +6189,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/stalker/chess`, {
           params: { username }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const d = data?.results;
+        const d = (data?.result ?? data?.results);
         if (!d) throw new Error('User tidak ditemukan');
         const r = d.ratings || {};
         let text = `♟️ *Chess.com Stalker*\n\n`;
@@ -6229,13 +6233,13 @@ ${rapikanError(e)}`); }
           headers: { 'X-API-Key': process.env.KEY_API },
           timeout: 30000,
         });
-        const videos = data?.results?.videos;
+        const videos = (data?.result ?? data?.results)?.videos;
         if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
         await react(mess.reactSuccess);
         const v = videos[0];
         const dlUrl = v.url || v.download_url || v;
         const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 90000 });
-        const title = data?.results?.title || '';
+        const title = (data?.result ?? data?.results)?.title || '';
         const thumb = await genThumbnail(Buffer.from(res.data), 'video/mp4');
         await client.message.send(jid, {
           type: 'video', media: Buffer.from(res.data), mimetype: 'video/mp4',
@@ -6262,7 +6266,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/aceh`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`🏝️ *Kata Bijak Aceh*\n\n_"${r?.kata}"_\n\n📖 ${r?.arti}`);
       } catch (e) {
@@ -6281,7 +6285,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/batak`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`⛰️ *Kata Bijak Batak*\n\n_"${r}"_`);
       } catch (e) {
@@ -6300,7 +6304,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/bijak`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`💡 *Kata Bijak*\n\n_"${r?.kata}"_${r?.penulis ? `\n\n— ${r.penulis}` : ''}`);
       } catch (e) {
@@ -6320,7 +6324,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/china`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`🇨🇳 *Peribahasa China*\n\n${r?.china}\n_${r?.latin}_\n\n📖 ${r?.arti}`);
       } catch (e) {
@@ -6339,7 +6343,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/dare`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`🎯 *Dare / Tantangan*\n\n${r}`);
       } catch (e) {
@@ -6358,7 +6362,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/fakta`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`🧠 *Fakta Unik*\n\n${r}`);
       } catch (e) {
@@ -6377,7 +6381,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/fiersa`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`✍️ *Fiersa Besari*\n\n_"${r}"_`);
       } catch (e) {
@@ -6397,7 +6401,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/jawa`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`🏔️ *Pepatah Jawa*${r?.jenis ? ` _(${r.jenis})_` : ''}\n\n_"${r?.kata}"_\n\n📖 ${r?.arti}`);
       } catch (e) {
@@ -6416,7 +6420,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/katabucin`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         const txt = r?.indonesia
           ? `💕 *Kata Bucin*\n\n🇮🇩 ${r.indonesia}${r?.jawa ? `\n\n☕ _${r.jawa}_` : ''}`
@@ -6438,7 +6442,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/katasore`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`🌅 *Kata Sore*\n\n_"${r}"_`);
       } catch (e) {
@@ -6458,7 +6462,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/minangkabau`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`🏡 *Kata Minangkabau*\n\n_"${r?.kata}"_\n\n📖 ${r?.arti}`);
       } catch (e) {
@@ -6477,7 +6481,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/motivasi`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`🔥 *Motivasi*\n\n_"${r}"_`);
       } catch (e) {
@@ -6496,7 +6500,7 @@ ${rapikanError(e)}`); }
         const { data } = await axios.get(`${process.env.BASE_API}api/random/ngeles`, {
           headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
         });
-        const r = data?.results;
+        const r = (data?.result ?? data?.results);
         await react(mess.reactSuccess);
         await reply(`😅 *Kata Ngeles*\n\n_"${r?.kata || r}"_`);
       } catch (e) {
