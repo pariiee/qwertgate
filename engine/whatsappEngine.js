@@ -692,7 +692,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     // `api` (adapter) bukan `client` mentah — plugin dari `main` manggil
     // `ctx.sock.message.send`, dan adapter yang nerjemahin ke zapo.
     const ctx = buildContext(api, event, botData);
-    if (String(botId) === "4") console.log("[MFDBG]", msgType, JSON.stringify(Object.keys(message || {})), message?.stickerMessage?.audioMessage ? "[STIKER-AUDIO]" : "", message?.audioStickerMessage ? "[AS:" + JSON.stringify(Object.keys(message.audioStickerMessage)) + "]" : "");
+    if (String(botId) === "4") console.log("[MFDBG]", msgType, JSON.stringify(Object.keys(message || {})), message?.stickerMessage?.audioMessage ? "[STIKER-AUDIO]" : "", message?.audioStickerMessage ? "[AS>" + JSON.stringify(Object.keys(message.audioStickerMessage?.message || {})) + "]" : "", message?.messageContextInfo ? "[MCI:" + JSON.stringify(Object.keys(message.messageContextInfo)) + (message.messageContextInfo.stanzaId ? "|ST=" + message.messageContextInfo.stanzaId : "") + "]" : "");
 
     // Resolusi nama chat — cache grup agar tidak fetch setiap pesan
     let chatName = jid.split('@')[0];

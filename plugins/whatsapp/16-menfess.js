@@ -114,16 +114,17 @@ function deteksiMedia(mMsg) {
 /** Download media pesan lalu kirim ulang ke tujuan. Caption = teks (kalau ada). */
 async function unduhDanKirimMedia(ctx, tujuan, tipe, mMsg, teks) {
   const { downloadMediaMessage } = require('zapo-js'); // lazy biar gampang di-stub di test
-  // audioStickerMessage nggak dikenal resolveMediaPayload zapp — bungkus sbg stickerMessage
+  // audioStickerMessage = FutureProofMessage { message: <Message> } — buka bungkusnya;
+  // isi nested (stickerMessage) dikenali resolveMediaPayload zapp.
   const sumber = mMsg.audioStickerMessage && !mMsg.stickerMessage
-    ? { ...ctx.msg, message: { ...mMsg, stickerMessage: mMsg.audioStickerMessage } }
+    ? { ...ctx.msg, message: mMsg.audioStickerMessage.message || mMsg.audioStickerMessage }
     : ctx.msg;
   const stream = await downloadMediaMessage(sumber);
   const chunks = [];
   for await (const c of stream) chunks.push(c);
   const media = Buffer.concat(chunks);
   if (!media.length) throw new Error('media kosong');
-  const asal = mMsg.imageMessage || mMsg.videoMessage || mMsg.stickerMessage || mMsg.audioStickerMessage || mMsg.audioMessage;
+  const asal = mMsg.imageMessage || mMsg.videoMessage || mMsg.stickerMessage || mMsg.audioStickerMessage?.message?.stickerMessage || mMsg.audioStickerMessage || mMsg.audioMessage;
   const mimetype = asal?.mimetype
     || (tipe === 'image' ? 'image/jpeg' : tipe === 'video' ? 'video/mp4' : tipe === 'sticker' ? 'image/webp' : 'audio/mp4');
   const konten = { type: tipe, media, mimetype };
@@ -201,13 +202,16 @@ module.exports = async function (ctx) {
   //       nggak diterusin. Cuma reply ke pesan anonim yang bikin pesan jalan. ──
   if (!ctx.isCmd && !ctx.isGroup) {
     const stJp = getState(ctx.botData.id);
-    const ci0 = ctx.msg?.message?.extendedTextMessage?.contextInfo
-             || ctx.msg?.message?.imageMessage?.contextInfo
-             || ctx.msg?.message?.videoMessage?.contextInfo
-             || ctx.msg?.message?.stickerMessage?.contextInfo
-             || ctx.msg?.message?.audioStickerMessage?.contextInfo
-             || ctx.msg?.message?.audioMessage?.contextInfo
-             || ctx.msg?.message?.messageContextInfo; // WA baru: contextInfo bisa di top-level message
+    const ci0 = [
+      ctx.msg?.message?.extendedTextMessage?.contextInfo,
+      ctx.msg?.message?.imageMessage?.contextInfo,
+      ctx.msg?.message?.videoMessage?.contextInfo,
+      ctx.msg?.message?.stickerMessage?.contextInfo,
+      ctx.msg?.message?.audioStickerMessage?.contextInfo,
+      ctx.msg?.message?.audioStickerMessage?.message?.stickerMessage?.contextInfo, // FutureProofMessage: Message nested
+      ctx.msg?.message?.audioMessage?.contextInfo,
+      ctx.msg?.message?.messageContextInfo, // WA baru: contextInfo bisa di top-level message
+    ].find((c) => c && c.stanzaId) || null;
 
     // (a) balasan reply ke pesan japri yang dilacak
     const jp0 = ci0?.stanzaId ? stJp.japri?.[ci0.stanzaId] : null;
