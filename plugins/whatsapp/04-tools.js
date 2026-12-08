@@ -14,6 +14,24 @@ const { normalVideo } = require('../../engine/normalVideo');
 const sekaliLihat = require('../../engine/sekaliLihat');
 const { ambilTikTokCadangan, adaMediaTikTok } = require('../../engine/tiktok');
 
+// ─── Helper: retry buat endpoint API yang sering 5xx sesaat ──────────────────
+// yt-dlp di server API kadang kena limit/batasan usia dari YouTube, jadi request
+// yang sama bisa sukses dicoba ulang. Hanya 5xx yang di-retry; 4xx (link salah)
+// dan error jaringan dilempar langsung biar pesan errornya tetap jelas.
+async function getDgnRetry(getter, attempts = 3) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try { return await getter(); }
+    catch (e) {
+      const st = e?.response?.status;
+      if (!(st >= 500 && st <= 599)) throw e;
+      lastErr = e;
+      if (i < attempts - 1) await new Promise(r => setTimeout(r, 1000 * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 // ─── Helper: mime type → ekstensi file ───────────────────────────────────────
 function mimeToExt(mime) {
   const map = {
@@ -377,7 +395,7 @@ module.exports = async function toolsHandler(ctx) {
         throw error;
       }
 
-      const d = meta.data?.results;
+      const d = meta.data?.results ?? meta.data?.result;
       const videos = Array.isArray(d?.videos) ? d.videos : [];
       const video = videos.find(v => v.has_audio && /360|480/.test(String(v.quality || '')))
         || videos.find(v => v.has_audio);
@@ -5655,19 +5673,39 @@ ${rapikanError(e)}`);
       try {
         const axios = require('axios');
         await react(mess.reactLoading);
-        const { data } = await axios.get(`${process.env.BASE_API}api/download/ytmp3`, {
-          params: { url },
-          headers: { 'X-API-Key': process.env.KEY_API },
-          timeout: 90000,
-        });
-        const d = data?.results;
-        const a = (Array.isArray(d?.audios) ? d.audios.find(x => x.format === 'm4a') : null) || d?.audio;
-        if (!a?.url) throw new Error('Tidak ada audio dari API');
-        const dlUrl = `${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(a.url)}`;
-        const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 120000, headers: { 'X-API-Key': process.env.KEY_API } });
+        let judul = 'YouTube', durasi = '';
+        try {
+          const { data } = await getDgnRetry(() => axios.get(`${process.env.BASE_API}api/download/ytmp3`, {
+            params: { url },
+            headers: { 'X-API-Key': process.env.KEY_API },
+            timeout: 90000,
+          }));
+          const d = data?.results ?? data?.result;
+          const a = (Array.isArray(d?.audios) ? d.audios.find(x => x.format === 'm4a') : null) || d?.audio;
+          if (!a?.url) throw new Error('Tidak ada audio dari API');
+          const dlUrl = `${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(a.url)}`;
+          const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 120000, headers: { 'X-API-Key': process.env.KEY_API } });
+          judul = d?.title || 'YouTube';
+          durasi = d?.duration_str || '';
+          await client.message.send(jid, { type: 'audio', media: Buffer.from(res.data), mimetype: a.format === 'm4a' ? 'audio/mp4' : 'audio/ogg; codecs=opus' });
+        } catch (eApi) {
+          // API rewel (5xx/302 sesaat dari yt-dlp upstream) → unduh langsung pakai yt-dlp lokal.
+          console.error(`[YT] ytmp3 API gagal: ${eApi.message} → fallback yt-dlp lokal`);
+          const fs = require('fs'), os = require('os'), path = require('path');
+          const tmpl = path.join(os.tmpdir(), `ytmp3_${Date.now()}.%(ext)s`);
+          const dl = await runYtDlp(['-f', 'bestaudio[ext=m4a]/bestaudio', '--no-playlist', '--no-warnings',
+                                     '--print', 'title', '--print', 'after_move:filepath',
+                                     '-o', tmpl, url], 240000);
+          const lines = (dl.out || '').trim().split('\n').filter(Boolean);
+          const filePath = (lines.pop() || '').trim();
+          if (!dl.ok || !filePath || !fs.existsSync(filePath)) throw eApi;
+          judul = lines[0] || judul;
+          const mime = filePath.endsWith('.m4a') ? 'audio/mp4' : (filePath.endsWith('.webm') ? 'audio/webm' : 'audio/mp4');
+          await client.message.send(jid, { type: 'audio', media: fs.readFileSync(filePath), mimetype: mime });
+          try { fs.unlinkSync(filePath); } catch {}
+        }
         await react(mess.reactSuccess);
-        await client.message.send(jid, { type: 'audio', media: Buffer.from(res.data), mimetype: a.format === 'm4a' ? 'audio/mp4' : 'audio/ogg; codecs=opus' });
-        await reply(`🎵 *${d.title || 'YouTube'}*${d.duration_str ? ` (${d.duration_str})` : ''}`);
+        await reply(`🎵 *${judul}*${durasi ? ` (${durasi})` : ''}`);
       } catch (e) {
         await react(mess.reactError);
         await reply(`❌ Gagal download audio YouTube: ${rapikanError(e)}`);
@@ -5687,34 +5725,62 @@ ${rapikanError(e)}`);
       try {
         const axios = require('axios');
         await react(mess.reactLoading);
-        const { data } = await axios.get(`${process.env.BASE_API}api/download/youtube`, {
-          params: { url },
-          headers: { 'X-API-Key': process.env.KEY_API },
-          timeout: 60000,
-        });
-        const title = data?.results?.title || 'YouTube';
-        {
-          const videos = data?.results?.videos;
-          if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
-          // Format video-only (DASH) nggak bisa ditempel di sini tanpa ffmpeg —
-          // dan yang dipilih `videos[0]` dulu malah HLS (isinya manifest .m3u8,
-          // bukan video). Wajib yang `has_audio`: satu file video+suara.
-          const ringan = q => q && (q.includes('360') || q.includes('480'));
-          const v = videos.find(x => x.has_audio && ringan(x.quality))
-                 || videos.find(x => x.has_audio)
-                 || videos.find(x => ringan(x.quality))
-                 || videos[0];
-          const rawUrl = v.url || v.download_url;
-          const dlUrl = `${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(rawUrl)}`;
-          const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 120000, headers: { 'X-API-Key': process.env.KEY_API } });
-          await react(mess.reactSuccess);
-          const thumb = await genThumbnail(Buffer.from(res.data), 'video/mp4');
+        let judul = 'YouTube', kualitas = '';
+        try {
+          const { data } = await getDgnRetry(() => axios.get(`${process.env.BASE_API}api/download/youtube`, {
+            params: { url },
+            headers: { 'X-API-Key': process.env.KEY_API },
+            timeout: 60000,
+          }));
+          const d = data?.results ?? data?.result;
+          judul = d?.title || 'YouTube';
+          {
+            const videos = d?.videos;
+            if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
+            // Format video-only (DASH) nggak bisa ditempel di sini tanpa ffmpeg —
+            // dan yang dipilih `videos[0]` dulu malah HLS (isinya manifest .m3u8,
+            // bukan video). Wajib yang `has_audio`: satu file video+suara.
+            const ringan = q => q && (q.includes('360') || q.includes('480'));
+            const v = videos.find(x => x.has_audio && ringan(x.quality))
+                   || videos.find(x => x.has_audio)
+                   || videos.find(x => ringan(x.quality))
+                   || videos[0];
+            kualitas = v.quality || '';
+            const rawUrl = v.url || v.download_url;
+            const dlUrl = `${process.env.BASE_API}api/download/ytfile?url=${encodeURIComponent(rawUrl)}`;
+            const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 120000, headers: { 'X-API-Key': process.env.KEY_API } });
+            const buf = Buffer.from(res.data);
+            if (buf.length < 1000) throw new Error('File video dari server kosong');
+            const thumb = await genThumbnail(buf, 'video/mp4');
+            await client.message.send(jid, {
+              type: 'video', media: buf, mimetype: 'video/mp4',
+              caption: `▶️ *${judul}*${kualitas ? ` [${kualitas}]` : ''}`,
+              ...(thumb ? { jpegThumbnail: thumb } : {}),
+            });
+          }
+        } catch (eApi) {
+          // API rewel (5xx/302 sesaat) → unduh langsung pakai yt-dlp lokal.
+          console.error(`[YT] API gagal: ${eApi.message} → fallback yt-dlp lokal`);
+          const fs = require('fs'), os = require('os'), path = require('path');
+          const tmpl = path.join(os.tmpdir(), `yt_${Date.now()}.%(ext)s`);
+          const dl = await runYtDlp(['-f', 'bv*[height<=480][ext=mp4]+ba[ext=m4a]/bv*[height<=480]+ba/b',
+                                     '--no-playlist', '--no-warnings', '--merge-output-format', 'mp4',
+                                     '--print', 'title', '--print', 'after_move:filepath',
+                                     '-o', tmpl, url], 300000);
+          const lines = (dl.out || '').trim().split('\n').filter(Boolean);
+          const filePath = (lines.pop() || '').trim();
+          if (!dl.ok || !filePath || !fs.existsSync(filePath)) throw eApi;
+          judul = lines[0] || judul;
+          const buf = fs.readFileSync(filePath);
+          try { fs.unlinkSync(filePath); } catch {}
+          const thumb = await genThumbnail(buf, 'video/mp4');
           await client.message.send(jid, {
-            type: 'video', media: Buffer.from(res.data), mimetype: 'video/mp4',
-            caption: `▶️ *${title}*${v.quality ? ` [${v.quality}]` : ''}`,
+            type: 'video', media: buf, mimetype: 'video/mp4',
+            caption: `▶️ *${judul}*`,
             ...(thumb ? { jpegThumbnail: thumb } : {}),
           });
         }
+        await react(mess.reactSuccess);
       } catch (e) {
         await react(mess.reactError);
         await reply(`❌ Gagal download YouTube: ${rapikanError(e)}`);
