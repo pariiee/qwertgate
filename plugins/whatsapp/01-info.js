@@ -207,6 +207,8 @@ const ALL_COMMANDS = [...new Set([
   // Group admin
   'banmember','unbanmember','setppgc','sider','listtotalpesan',
   'setopen','setclose','catatan',
+  // Menfes
+  'menfess','mf','menfes','fess','balasmenfess','balesmenfess','setmenfesgc','unsetmenfesgc','listmenfes',
 ])];
 
 // ── Menu kategori — menu <kategori> / menu all ──────────────────────────────
@@ -230,13 +232,16 @@ const CATS = {
   // Murni pindah: `setwelcome`/`setleft`/`setbye` juga sudah TIDAK ada lagi di `grup`
   // — jangan diduplikat, nanti kelihatan dobel di `.menu all`.
   // (`.set*` nggak boleh ada di kategori lain; dites di test/menu-buttons.js.)
-  satset: ['setbio','setbye','setclose','setdesc','setleft','setlimitgc','setname','setnamegc','setopen','setpp','setppgc','setqris','setsewa','setwarnlimit','setwelcome'],
+  satset: ['setbio','setbye','setclose','setdesc','setleft','setlimitgc','setmenfesgc','setname','setnamegc','setopen','setpp','setppgc','setqris','setsewa','setwarnlimit','setwelcome','unsetmenfesgc'],
   rpg:    ['unreg','profile','me','claim','hourly','weekly','dailymisi','kerja','mancing','berburu','hunt','bertarung','fight','dungeon','adventure','koboy','airdrop','maling','lamarkerja','job','gajian','transfer','tf','tflimit','tfl','bagilimit','bank','atm','money','topkoin','lb','leaderboard','store','beli','inventory','pakai','repair','gacha','slot','jodoh','suitpvp','coinflip','cf','tictactoe','ttt','tambang','kebon','tebang','bahan','craft','skill','penjara','bebaskan','copet','rampok'],
   maker:  ['sticker','s','wm','brat','bratvid','attp','fakech','fakecall','fakecallip','fakedana','fakeovo','fakegcios','fakepptele','rvo','readviewonce','readvo'],
   tools:  ['poll','readmore','encode','decode','kalkulator','pick','tourl','tourl2','upload2','upload','pay','tomp4','topng','tovn','2vo','tomp3','todoc','artinama','igqc','igstoryimg','iqc','ttqc','dafont','dafontdl','lirik','genius','gsmarena','spek','jarak','kbbi','kodepos','bandinghp','comparehp','wilayah','cariwilayah','imei','cekimei','gempa','cuaca','weather','accuweather','prakiraan','market','saham','crypto','koin','forex','kurs','emas','gold','xau','silver','checkwa','cekwa','translate','terjemah','tr','qrcode','qr','decodeqr','readqr','ocr','upscale','hd','enhance','removebg','rbg','ssweb','ss','screenshot','fancytext','fancy','nik','nikinfo','iplookup','ipcek','reverseip','httpheaders','headers','nationalday','hariini','shalat','jadwalshalat','kalendershalat','kshalat','konversitanggal','tanggal','bypass','bypasssfl','bpsfl','drakor','duolingo','npm','resep','steam','play','lk21','lk21trending','lk21search','filmsearch','mcpedl','berita','pinterest','pin','tokopedia','toped','stalktiktok','stalktt','tiktokstalk','roblox','stalkroblox','cekroblox','minecraft','mc','stalkmc','stalkgithub','ghstalk','genshin','stalkgenshin','freefire','ff','stalkff','discord','stalkdiscord','chess','stalkchess','ml','stalkml','mlstalk','nimegami','nimegamis','animesearch','shinigami','spotify','spotifylyrics','slyrics','tiktokphoto','ttkphoto','ttsearch','searchcode'],
   downloader: ['aio','mediafire','mfdl','likee','likeedl','moddroid','moddroiddl','facebook','fbdl','fb','tgsticker','telesticker','stele','spotifydl','soundcloud','scdl','sfilemobi','sfile','sfileco','rednote','xiaohongshu','xhs','reddit','redditdl','twitter','twit','xdl','tiktok','tiktokdl','ttdl','tt','pindl','threads','threadsdl','youtube','ytdl','yt','ytmp4','ytmp3','gdrive','gdrivedl','instagram','igdl','ig','kuaishou','kwai','kuaishoudl'],
   random: ['aceh','kataaceh','batak','katabatak','bijak','china','katachina','dare','tantangan','fakta','faktaunik','fiersa','fiersabesari','jawa','pepatahjawa','katajawa','katabucin','bucin','katasore','sore','minangkabau','minang','kataminang','motivasi','katamotivasi','ngeles','alasan'],
   game:   ['asahotak','clue','nyerah','tebakbendera','tebakchara','tebakgambar','tebakanime'],
+  // Menfes: curhat anonim ke grup tujuan (plugin 16-menfess.js).
+  // `.setmenfesgc`/`.unsetmenfesgc` numpuk di `satset` sesuai konvensi `.set*`.
+  menfess:['menfess','mf','menfes','fess','balasmenfess','balesmenfess','listmenfes'],
   // Fitur global (per-bot, bukan per-grup): `nyimak`/`autoread`/`didyoumean`
   // saklarnya di config/globalSettings.js dan gate-nya OWNER BOT — jadi
   // nongkrongnya di sini, bukan di `grup`. `.on <nama>` tetap dijalanin dari
@@ -261,6 +266,7 @@ const CAT_ALIAS = {
   tools: 'tools', tool: 'tools', utilitas: 'tools',
   rpg: 'rpg', game: 'game', games: 'game', asahotak: 'game',
   random: 'random', kata: 'random',
+  menfess: 'menfess', mf: 'menfess', fess: 'menfess', curhat: 'menfess',
   info: 'info', menu: 'info',
   // `admin` & `proteksi` nggak punya kategori sendiri lagi — dua-duanya
   // diarahkan ke `grup` biar `.menu admin` / `.menu proteksi` lama tetap jalan.
