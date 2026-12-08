@@ -655,6 +655,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       const nomorDiri = new Set([
         String(botData?.bot_number || '').replace(/\D/g, ''),
         String(liveNumber || '').replace(/\D/g, ''),
+        String(kred.meLid || '').split(':')[0].split('@')[0].replace(/\D/g, ''),
       ].filter(Boolean));
       const keDiriSendiri = !tujuan.endsWith('@g.us') && (
         tujuan === String(kred.meLid || '') ||
