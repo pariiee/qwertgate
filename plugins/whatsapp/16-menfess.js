@@ -255,8 +255,9 @@ module.exports = async function (ctx) {
   let target = (Array.isArray(ctx.mentioned) && ctx.mentioned[0]) ? ctx.mentioned[0] : null;
   if (!target && ciMf?.participant && ciMf.participant !== sender) target = ciMf.participant;
 
-  // Fallback: "@<nomor>" yang diketik sebagai teks polos (bukan entity mention WA)
-  // tetap diangkat jadi target japri, biar `.menfes @62xxx halo` jalan tanpa tap kontak.
+  // Fallback nomor polos (bukan entity mention WA) jadi target japri:
+  //  (a) "@<nomor>" di mana saja  -> `.menfes @62xxx halo`
+  //  (b) "<nomor>" di AWAL pesan   -> `.menfes 62xxx halo` (tanpa @)
   let rawMention = null;
   if (!target) {
     const mRaw = pesan.match(/@(\+?\d[\d\s\-().]{7,19}\d)/);
@@ -264,6 +265,16 @@ module.exports = async function (ctx) {
       const digits = mRaw[1].replace(/\D/g, '');
       if (digits.length >= 9 && digits.length <= 15) {
         rawMention = mRaw[0];
+        target = `${digits}@s.whatsapp.net`;
+      }
+    }
+  }
+  if (!target) {
+    const mBare = pesan.match(/^(\+?\d[\d\s\-().]{7,19}\d)(?=\s|$)/);
+    if (mBare) {
+      const digits = mBare[1].replace(/\D/g, '');
+      if (digits.length >= 9 && digits.length <= 15) {
+        rawMention = mBare[0];
         target = `${digits}@s.whatsapp.net`;
       }
     }
