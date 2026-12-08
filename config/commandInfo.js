@@ -48,6 +48,8 @@ const DESKRIPSI = {
   "bcgcht": "Broadcast ke semua chat pribadi",
   "bebaskan": "Bebaskan diri dari penjara",
   "beli": "Beli item dari toko",
+  "buylimit": "Beli limit pakai Money",
+  "buyprem": "Beli premium pakai Money",
   "berburu": "Berburu buat dapat bahan",
   "berita": "Berita terbaru",
   "bertarung": "Tarung lawan member lain",

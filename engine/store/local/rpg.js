@@ -282,6 +282,35 @@ const rpg = {
   },
 
   /**
+   * beliPaket(botId, jid, { harga = 0, tambah = {}, absolut = {} })
+   * — Satu UPDATE bersyarat: potong uang HANYA JIKA saldo cukup, sekaligus
+   *   menambah (`tambah`) / menimpa (`absolut`) kolom lain. Guard `money >= harga`
+   *   ada di WHERE, jadi dua request paralel tidak bisa menghabiskan uang sama.
+   * return true = berhasil; false = uang kurang / baris tidak ada.
+   */
+  async beliPaket(botId, jid, { harga = 0, tambah = {}, absolut = {} }) {
+    const h = Number(harga) || 0;
+    cekKolom({ ...tambah, ...absolut });
+    const setBag = ['`money` = `money` - ?'];
+    const nilai = [h];
+    for (const k of Object.keys(tambah)) {
+      if (k === 'money') continue;
+      setBag.push(`\`${k}\` = COALESCE(\`${k}\`, 0) + ?`);
+      nilai.push(Number(tambah[k]) || 0);
+    }
+    for (const k of Object.keys(absolut)) {
+      if (k === 'money') continue;
+      setBag.push(`\`${k}\` = ?`);
+      nilai.push(absolut[k]);
+    }
+    const [res] = await pool.execute(
+      `UPDATE rpg_members SET ${setBag.join(', ')} WHERE bot_id = ? AND jid = ? AND money >= ?`,
+      [...nilai, botId, jid, h]
+    );
+    return res.affectedRows === 1;
+  },
+
+  /**
    * Pindah uang antara dua akun dalam satu transaksi (kunci urut JID).
    * `potong` = yang didebit pengirim; `nominal` = yang diterima penerima.
    */

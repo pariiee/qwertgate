@@ -1364,6 +1364,83 @@ module.exports = async function funRpgHandler(ctx) {
       return true;
     }
 
+    // ── buyprem — beli premium pakai Money ────────────────────────────────
+    case 'buyprem': {
+      try {
+        const botId = botData.id;
+        const hariArg = parseInt((args[0] || '').trim(), 10);
+        const hari = (!isNaN(hariArg) && hariArg > 0) ? hariArg : 1;
+        if (hari > 365) { await reply('❌ Maksimal 365 hari sekali beli.'); return true; }
+
+        const HARGA_PREM = 500000; // Money per hari premium
+        const harga = HARGA_PREM * hari;
+
+        const member = await getOrCreateMember(botId, sender, pushName);
+        if (!member) { await reply('❌ User tidak valid.'); return true; }
+
+        // Perpanjang dari expired lama kalau premium masih aktif, bukan dari
+        // sekarang — biar hari yang dibayar nggak kebuang.
+        const expLama = member.premium_expired ? new Date(member.premium_expired) : null;
+        const masihPrem = member.premium === 1 && expLama && expLama > new Date();
+        const base = masihPrem ? expLama.getTime() : Date.now();
+        const baru = new Date(base + hari * 86400000);
+
+        const ok = await db.rpg.beliPaket(botId, sender, { harga, absolut: { premium: 1, premium_expired: baru } });
+        if (!ok) {
+          const m2 = await findMember(botId, sender);
+          await reply(
+            `❌ Money tidak cukup!\n\n` +
+            `Harga: *${formatNum(harga)}* 🪙 (${hari} hari)\n` +
+            `Money kamu: *${formatNum(m2?.money || 0)}* 🪙\n\n` +
+            `Cari Money pakai ${p}kerja, ${p}mancing, atau ${p}daily.`
+          );
+          return true;
+        }
+        const sesudah = await findMember(botId, sender);
+        await reply(
+          `⭐ *Premium aktif — dibayar pakai Money!*\n\n` +
+          `+${hari} hari premium\nExpired: *${baru.toLocaleDateString('id-ID')}*\n\n` +
+          `💰 Money: *${formatNum(sesudah?.money ?? 0)}* 🪙`
+        );
+      } catch (e) { await reply(`Gagal: ${rapikanError(e)}`); }
+      return true;
+    }
+
+    // ── buylimit — beli limit pakai Money ─────────────────────────────────
+    case 'buylimit': {
+      try {
+        const botId = botData.id;
+        const jumlahArg = parseInt((args[0] || '').trim(), 10);
+        const jumlah = (!isNaN(jumlahArg) && jumlahArg > 0) ? jumlahArg : 10;
+        if (jumlah > 200) { await reply('❌ Maksimal 200 limit sekali beli.'); return true; }
+
+        const HARGA_LIM = 250; // Money per 1 limit
+        const harga = HARGA_LIM * jumlah;
+
+        const member = await getOrCreateMember(botId, sender, pushName);
+        if (!member) { await reply('❌ User tidak valid.'); return true; }
+
+        const ok = await db.rpg.beliPaket(botId, sender, { harga, tambah: { lim: jumlah } });
+        if (!ok) {
+          const m2 = await findMember(botId, sender);
+          await reply(
+            `❌ Money tidak cukup!\n\n` +
+            `Harga: *${formatNum(harga)}* 🪙 (${jumlah} limit)\n` +
+            `Money kamu: *${formatNum(m2?.money || 0)}* 🪙\n\n` +
+            `Cari Money pakai ${p}kerja, ${p}mancing, atau ${p}daily.`
+          );
+          return true;
+        }
+        const sesudah = await findMember(botId, sender);
+        await reply(
+          `🔋 *Limit ditambahkan!*\n\n` +
+          `+${jumlah} limit\nLimit sekarang: *${sesudah?.lim ?? jumlah}*\n\n` +
+          `💰 Money: *${formatNum(sesudah?.money ?? 0)}* 🪙`
+        );
+      } catch (e) { await reply(`Gagal: ${rapikanError(e)}`); }
+      return true;
+    }
+
     case 'inventory': {
       try {
         const m    = await getOrCreateMember(botData.id, sender, pushName);
