@@ -15,7 +15,8 @@
  *   JENIS 2 — MENFES JAPRI (mode chat, sesi 3 menit):
  *     1. `.menfes <nomor> <nama>, <pesan>` (atau @orang / reply + `.mf`) → bot
  *        mengirim DM anonim ke orang itu DAN membuka sesi chat 3 menit (sliding).
- *        Nama sebelum koma = tanda tangan "From:"; tanpa nama pakai pushName.
+ *        Nama sebelum koma = tanda tangan "From:"; tanpa nama otomatis "Rahasia"
+ *        (nama WA / pushName sengaja TIDAK ditampilkan).
  *     2. Selama sesi: pengirim bisa kirim pesan POLLOS tanpa ngetik `.menfes`
  *        lagi; penerima membalas dengan reply — tiap pesan cuma bisa dibalas 1x.
  *     3. Pengirim membalas dengan reply ke jawaban yang masuk ke DM-nya, jadi
@@ -85,10 +86,10 @@ function wrapJawabanAnonim(teks, nama) {
   return `💌 *Jawaban Anonim untuk Kamu*\n\n${teks}\n\n${dari}`;
 }
 
-/** Nama tampilan pengirim: nama kustom dari sesi → pushName → 'Anonim'. */
+/** Nama tampilan pengirim: nama kustom dari sesi, kalau tidak ada → 'Rahasia'. */
 function resolveNama(ctx, st, pk, jid) {
   const kustom = pk && st?.sesi?.[pk]?.nama ? st.sesi[pk].nama[jid] : null;
-  return kustom || ctx.pushName || 'Anonim';
+  return kustom || 'Rahasia';
 }
 
 /** Sesi percakapan masih hidup? Entri lawas (tanpa field `sesi`) selalu hidup. */
@@ -383,7 +384,7 @@ module.exports = async function (ctx) {
     await reply('Cara pakai — 2 jenis menfes:\n\n' +
       '1️⃣ *.menfess <pesan>* → curhat anonim ke grup menfes\n' +
       '2️⃣ *.menfess <nomor> <nama>, <pesan>* → kirim pesan anonim ke DM orang itu\n' +
-      '   Nama = tanda tangan "From:" (opsional; tanpa nama pakai nama WA kamu).\n' +
+      '   Nama = tanda tangan "From:" (opsional; tanpa nama otomatis "Rahasia").\n' +
       '   Bisa juga: `.menfess @orang <pesan>` atau reply pesan dia lalu `.mf <pesan>`.\n' +
       '   Contoh: `.menfes 6281234567890 Budi, halo_sem`\n' +
       'Sesi chat 3 menit kebuka — kirim pesan biasa buat lanjut chat, *.menfes stop* buat nutup.');
@@ -455,7 +456,7 @@ module.exports = async function (ctx) {
     }
     if (!pesanJp) { await reply('Pesan menfes-nya jangan kosong ya 😅'); return true; }
 
-    const namaTampil = namaKustom || ctx.pushName || 'Anonim';
+    const namaTampil = namaKustom || 'Rahasia';
     const teksJp = wrapPesanAnonim(pesanJp, namaTampil);
     let sentJp = null;
     try {
