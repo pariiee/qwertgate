@@ -1058,7 +1058,7 @@ ${rapikanError(e)}`);
           headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
-        const imageUrl = uploadRes.data?.results?.file_url;
+        const imageUrl = await urlGambar(uploadRes);
         if (!imageUrl) throw new Error('Upload foto gagal');
 
         const res = await axios.get(`${process.env.BASE_API}api/maker/fake-channel-ios`, {
@@ -1361,7 +1361,7 @@ ${rapikanError(e)}`);
           headers: { ...formGc.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
-        const imageUrlGc = uploadResGc.data?.results?.file_url;
+        const imageUrlGc = await urlGambar(uploadResGc);
         if (!imageUrlGc) throw new Error('Upload foto gagal');
 
         const resGc = await axios.get(`${process.env.BASE_API}api/maker/fakegcios`, {
@@ -1446,7 +1446,7 @@ ${rapikanError(e)}`);
           headers: { ...formTele.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
-        const imageUrlTele = uploadResTele.data?.results?.file_url;
+        const imageUrlTele = await urlGambar(uploadResTele);
         if (!imageUrlTele) throw new Error('Upload foto gagal');
 
         const resTele = await axios.get(`${process.env.BASE_API}api/maker/fakepptele`, {
@@ -1513,7 +1513,7 @@ ${rapikanError(e)}`);
             headers: { ...formIg.getHeaders(), 'X-API-Key': process.env.KEY_API },
             timeout: 20000,
           });
-          imageUrlIg = uploadResIg.data?.results?.file_url || null;
+          imageUrlIg = await urlGambar(uploadResIg);
         }
 
         const paramsIg = { text, time: timeIg };
@@ -1595,7 +1595,7 @@ ${rapikanError(e)}`);
           headers: { ...formIs.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
-        const imageUrlIs = uploadResIs.data?.results?.file_url;
+        const imageUrlIs = await urlGambar(uploadResIs);
         if (!imageUrlIs) throw new Error('Upload foto gagal');
 
         // pp: coba ambil dari WhatsApp, fallback ke foto yang di-reply
@@ -2319,7 +2319,7 @@ ${rapikanError(e)}`); }
         const upload = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
           headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API }, timeout: 30000,
         });
-        const imgUrl = upload.data?.results?.file_url;
+        const imgUrl = await urlGambar(upload);
         if (!imgUrl) throw new Error('Gagal upload gambar');
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/decode-qr`, {
           params: { url: imgUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
@@ -2350,7 +2350,7 @@ ${rapikanError(e)}`); }
           const upload = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
             headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API }, timeout: 30000,
           });
-          imgUrl = upload.data?.results?.file_url;
+          imgUrl = await urlGambar(upload);
           if (!imgUrl) throw new Error('Gagal upload gambar');
         }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/ocr`, {
@@ -2383,7 +2383,7 @@ ${rapikanError(e)}`); }
           const upload = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
             headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API }, timeout: 30000,
           });
-          imgUrl = upload.data?.results?.file_url;
+          imgUrl = await urlGambar(upload);
           if (!imgUrl) throw new Error('Gagal upload gambar');
         }
         const { data } = await axios.get(`${process.env.BASE_API}api/tools/upscale`, {
@@ -4542,7 +4542,7 @@ ${rapikanError(e)}`);
             headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API },
             timeout: 20000,
           });
-          const imageUrl = uploadRes.data?.results?.file_url || uploadRes.data?.results?.url || uploadRes.data?.url;
+          const imageUrl = await urlGambar(uploadRes);
           if (!imageUrl) throw new Error('Gagal upload gambar');
 
           const aiRes = await axios.get(`${process.env.BASE_API}api/ai/ai-image-read`, {
@@ -4640,7 +4640,7 @@ ${rapikanError(e)}`);
           headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
-        const imageUrl = uploadRes.data?.results?.file_url || uploadRes.data?.results?.url || uploadRes.data?.url;
+        const imageUrl = await urlGambar(uploadRes);
         if (!imageUrl) throw new Error('Gagal upload gambar');
 
         // Kirim ke Ghibli Style API (bisa lama ~30-40 detik)
@@ -4815,7 +4815,7 @@ ${rapikanError(e)}`);
           headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API },
           timeout: 20000,
         });
-        const imageUrl = uploadRes.data?.results?.file_url || uploadRes.data?.results?.url || uploadRes.data?.url;
+        const imageUrl = await urlGambar(uploadRes);
         if (!imageUrl) throw new Error('Gagal upload gambar, URL tidak ditemukan');
 
         // Kirim ke AI Image Reader
