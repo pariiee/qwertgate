@@ -2794,35 +2794,6 @@ ${rapikanError(e)}`); }
       return true;
     }
 
-    // ── drakor — Search Drama Korea ───────────────────────────────────────
-    case 'drakor': {
-      const qDrakor = args.join(' ').trim();
-      if (!qDrakor) { await reply(`Penggunaan: ${p}drakor <judul>\nContoh: ${p}drakor queen of tears`); return true; }
-      try {
-        await react(mess.reactLoading);
-        const axios = require('axios');
-        const res = await axios.get(`${process.env.BASE_API}api/search/drakor`, {
-          params: { action: 'search', query: qDrakor }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 15000,
-        });
-        const results = (res.data?.result ?? res.data?.results);
-        if (!results || (Array.isArray(results) && !results.length)) throw new Error('Drama tidak ditemukan');
-        let text = `🎬 *Hasil Pencarian Drakor: ${qDrakor}*\n\n`;
-        const list = Array.isArray(results) ? results : [results];
-        list.slice(0, 5).forEach((d, i) => {
-          text += `*${i+1}. ${d.judul || d.title || d.nama || '-'}*\n`;
-          if (d.tahun || d.year) text += `📅 ${d.tahun || d.year}\n`;
-          if (d.genre) text += `🏷️ ${d.genre}\n`;
-          if (d.rating) text += `⭐ ${d.rating}\n`;
-          if (d.url || d.link) text += `🔗 ${d.url || d.link}\n`;
-          text += '\n';
-        });
-        await reply(text.trim());
-        await react(mess.reactSuccess);
-      } catch (e) { await react(mess.reactError); await reply(`${mess.error}
-${rapikanError(e)}`); }
-      return true;
-    }
-
     // ── duolingo — Cari User Duolingo ─────────────────────────────────────
     case 'duolingo': {
       const qDuo = args.join(' ').trim();
@@ -4752,33 +4723,6 @@ ${rapikanError(e)}`);
       return true;
     }
 
-    // ── ailyrics — AI Song Lyrics Generator ──────────────────────────────────
-    case 'ailyrics':
-    case 'buatlirik': {
-      const prompt = args.join(' ').trim();
-      if (!prompt) {
-        await reply(`Penggunaan: *${p}ailyrics* <deskripsi lagu>\n\nContoh:\n• ${p}ailyrics lagu tentang hujan dan kerinduan, genre pop Indonesia\n• ${p}ailyrics sad love song in English`);
-        return true;
-      }
-      try {
-        const axios = require('axios');
-        await react(mess.reactLoading);
-        const { data } = await axios.get(`${process.env.BASE_API}api/ai/ai-lyrics`, {
-          params: { prompt },
-          headers: { 'X-API-Key': process.env.KEY_API },
-          timeout: 30000,
-        });
-        const lyrics = (data?.result ?? data?.results)?.lyrics;
-        if (!lyrics) throw new Error('Tidak ada hasil dari API');
-        await react(mess.reactSuccess);
-        await reply(`🎵 *AI Lyrics Generator*\n\n${lyrics}`);
-      } catch (e) {
-        await react(mess.reactError);
-        await reply(`❌ Gagal generate lirik: ${rapikanError(e)}`);
-      }
-      return true;
-    }
-
     // ── tanyaimg — AI Image Reader ───────────────────────────────────────────
     case 'tanyaimg': {
       try {
@@ -5207,40 +5151,6 @@ ${rapikanError(e)}`);
       } catch (e) {
         await react(mess.reactError);
         await reply(`❌ Gagal download Sfile.co: ${rapikanError(e)}`);
-      }
-      return true;
-    }
-
-    // ── rednote — RedNote/Xiaohongshu Downloader ────────────────────────────
-    case 'rednote':
-    case 'xiaohongshu':
-    case 'xhs': {
-      const url = args[0];
-      if (!url) {
-        await reply(`Masukkan link RedNote/Xiaohongshu.\nContoh: *${p}rednote https://www.xiaohongshu.com/...*`);
-        return true;
-      }
-      try {
-        const axios = require('axios');
-        await react(mess.reactLoading);
-        const { data } = await axios.get(`${process.env.BASE_API}api/download/rednote`, {
-          params: { url },
-          headers: { 'X-API-Key': process.env.KEY_API },
-          timeout: 30000,
-        });
-        const videos = (data?.result ?? data?.results)?.videos;
-        if (!videos || !videos.length) throw new Error('Tidak ada video dari API');
-        await react(mess.reactSuccess);
-        for (const v of videos) {
-          const dlUrl = v.url || v.download_url || v;
-          if (!dlUrl) continue;
-          const res = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 60000 });
-          const thumb = await genThumbnail(Buffer.from(res.data), 'video/mp4');
-          await client.message.send(jid, { type: 'video', media: Buffer.from(res.data), mimetype: 'video/mp4', caption: `📕 *RedNote*`, ...(thumb ? { jpegThumbnail: thumb } : {}) });
-        }
-      } catch (e) {
-        await react(mess.reactError);
-        await reply(`❌ Gagal download RedNote: ${rapikanError(e)}`);
       }
       return true;
     }
@@ -6525,7 +6435,7 @@ module.exports.limitedCmds = new Set([
   'market','saham','crypto','koin','forex','kurs','emas','gold','xau','silver',
   'pick','tourl','upload','pay','rvo','readviewonce','readvo',
   'tovn','2vo','tomp3','todoc',
-  'tanyaimg','ailyrics','buatlirik','chatgpt','gpt','resetgpt','gemini','resetgemini','toghibli','ghibli','ai','deepai','resetdeepai',
+  'tanyaimg','chatgpt','gpt','resetgpt','gemini','resetgemini','toghibli','ghibli','ai','deepai','resetdeepai',
   // downloader commands
   'mediafire','mfdl',
   'likee','likeedl',
@@ -6536,7 +6446,6 @@ module.exports.limitedCmds = new Set([
   'soundcloud','scdl',
   'sfilemobi','sfile',
   'sfileco',
-  'rednote','xiaohongshu','xhs',
   'reddit','redditdl',
   'twitter','twit','xdl',
   'tiktok','tiktokdl','ttdl','tt',

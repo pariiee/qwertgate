@@ -48,11 +48,10 @@ const TABEL = {
       'douyin','douyindl','bilibili','bilibildl','sfile','sfilemobi','sfileco',
       'lk21','lk21trending','lk21search','filmsearch','xnxx',
       'likee','likeedl','moddroid','moddroiddl','tiktokphoto','ttkphoto',
-      'rednote','xiaohongshu','xhs','reddit','redditdl',
+      'reddit','redditdl',
       'kuaishou','kwai','kuaishoudl','threads','threadsdl',
       'pindl','spotifydl','genshin','stalkgenshin','minecraft','mc','stalkmc',
       'stalkgithub','ghstalk','stalkroblox','cekroblox','roblox',
-      'ml','stalkml','mlstalk',
       'stalktiktok','stalktt','tiktokstalk','stalkff','ff','freefire',
       'stalkdiscord','discord','stalkchess','chess',
       // Sticker maker juga ffmpeg

@@ -98,7 +98,7 @@ const COMMANDS = {
 
     const cats = {
       ...baseCats,
-      ai: ['ai', 'chatgpt', 'gemini', 'notrack', 'tanyaimg', 'toghibli', 'ailyrics'],
+      ai: ['ai', 'chatgpt', 'gemini', 'notrack', 'tanyaimg', 'toghibli'],
     };
 
     const sub = text.split(/\s+/)[1] || '';

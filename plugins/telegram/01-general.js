@@ -40,7 +40,7 @@ module.exports = async function telegramGeneral(ctx) {
       const baseCats = infoMod.CATS;
       const cats = {
         ...baseCats,
-        ai: ['ai', 'chatgpt', 'gemini', 'notrack', 'tanyaimg', 'toghibli', 'ailyrics'],
+        ai: ['ai', 'chatgpt', 'gemini', 'notrack', 'tanyaimg', 'toghibli'],
       };
 
       if (sub === 'all') {
