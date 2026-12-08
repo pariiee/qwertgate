@@ -83,7 +83,6 @@ module.exports = async function (ctx) {
     const stJp = getState(ctx.botData.id);
     const jp0 = ci0?.stanzaId ? stJp.japri?.[ci0.stanzaId] : null;
     if (jp0) {
-      if (!ctx.isOwner && !ctx.isPremium) { await ctx.reply(mess.onlyPremium); return true; }
       const teksBalas = String(ctx.body || '').trim();
       if (!teksBalas) return false; // reply tanpa teks (media saja) — bukan urusan plugin ini
       let tujuan0 = jp0.from;
@@ -109,7 +108,6 @@ module.exports = async function (ctx) {
     const stG = getState(ctx.botData.id);
     const nomorG = ciG?.stanzaId ? stG.ids?.[ciG.stanzaId] : null;
     if (nomorG) {
-      if (!ctx.isOwner && !ctx.isPremium) { await ctx.reply(mess.onlyPremium); return true; }
       const teksBalasG = String(ctx.body || '').trim();
       if (!teksBalasG) return false; // reply tanpa teks (media saja) — bukan urusan plugin ini
       const entriG = stG.kirim?.[String(nomorG)];
@@ -133,9 +131,9 @@ module.exports = async function (ctx) {
   const st = getState(botData.id);
   const cmd = ctx.command;
 
-  // ── Fitur PREMIUM: aksi menfes (kirim & balas) khusus member premium.
-  //    Owner dibebaskan — dia yang menyetel grup tujuan & butuh uji coba. ────────
-  const AKSI_PREMIUM = new Set(['menfess', 'mf', 'menfes', 'fess', 'balasmenfess', 'balesmenfess']);
+  // ── Fitur PREMIUM: aksi KIRIM menfes (bikin pesan anonim baru) khusus premium.
+  //    Balasan dari penerima GRATIS. Owner dibebaskan untuk uji coba. ─────────────
+  const AKSI_PREMIUM = new Set(['menfess', 'mf', 'menfes', 'fess']);
   if (!ctx.isOwner && !ctx.isPremium && AKSI_PREMIUM.has(cmd)) {
     await reply(mess.onlyPremium);
     return true;
