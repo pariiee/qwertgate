@@ -124,6 +124,8 @@ async function unduhDanKirimMedia(ctx, tujuan, tipe, mMsg, teks) {
   const konten = { type: tipe, media, mimetype };
   if (tipe !== 'sticker' && teks) konten.caption = teks;
   if (tipe === 'audio' && mMsg.audioMessage?.ptt) konten.ptt = true;
+  // label native WA "Diteruskan" — biar kelihatan ini pesan terusan menfes
+  konten.contextInfo = { forwardingScore: 1, isForwarded: true };
   return ctx.client.message.send(tujuan, konten);
 }
 
