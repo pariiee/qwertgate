@@ -5,12 +5,18 @@
  * Command: menfess (mf/menfes/fess), balasmenfess (balesmenfess), setmenfesgc,
  *          unsetmenfesgc, listmenfes
  *
- * Menfes = sistem curhat anonim:
- *   1. Owner menetapkan grup tujuan: `.setmenfesgc` (dijalankan DI dalam grup itu).
- *   2. User mana pun kirim `.menfess <pesan>` → bot mempostingnya ke grup tujuan
- *      secara ANONIM dengan nomor antrean (#N).
- *   3. Member membalas secara anonim — reply langsung ke pesan menfes, atau
- *      `.balasmenfess <nomor> <pesan>` → jawaban masuk DM pengirim aslinya.
+ * Menfes = sistem curhat anonim, DUA JENIS:
+ *   JENIS 1 — MENFES GRUP:
+ *     1. Owner menetapkan grup tujuan: `.setmenfesgc` (dijalankan DI dalam grup itu).
+ *     2. User mana pun kirim `.menfess <pesan>` → bot mempostingnya ke grup tujuan
+ *        secara ANONIM dengan nomor antrean (#N).
+ *     3. Member membalas secara anonim — reply langsung ke pesan menfes, atau
+ *        `.balasmenfess <nomor> <pesan>` → jawaban masuk DM pengirim aslinya.
+ *   JENIS 2 — MENFES JAPRI:
+ *     1. `.menfess @orang <pesan>` (atau reply pesan dia + `.mf <pesan>`) → bot
+ *        mengirim DM anonim ke orang itu.
+ *     2. Penerima membalas pesan DM bot itu (teks polos, atau `.balasmenfess`) →
+ *        jawaban diteruskan anonim ke DM pengirim aslinya.
  *
  * State per-bot di data/menfess.json: grup tujuan, counter, peta nomor→pengirim
  * (untuk balasan), dan peta ID pesan WA→nomor (dukungan reply-to).
@@ -44,7 +50,8 @@ function save() {
 
 function getState(botId) {
   const k = String(botId);
-  if (!_state[k]) _state[k] = { group: null, counter: 0, kirim: {}, ids: {} };
+  if (!_state[k]) _state[k] = { group: null, counter: 0, kirim: {}, ids: {}, japri: {} };
+  if (!_state[k].japri) _state[k].japri = {};
   return _state[k];
 }
 
@@ -65,6 +72,31 @@ async function namaGrup(client, jid, activeGroups) {
 }
 
 module.exports = async function (ctx) {
+  // ── Menfes Japri: balasan POLOS di DM (tanpa perintah) yang me-reply pesan
+  //    japri kiriman bot → teruskan sebagai jawaban anonim ke pengirim asli.
+  //   Harus jalan SEBELUM gate command, karena balasan polos bukan perintah. ──
+  if (!ctx.isCmd && !ctx.isGroup) {
+    const ci0 = ctx.msg?.message?.extendedTextMessage?.contextInfo
+             || ctx.msg?.message?.imageMessage?.contextInfo
+             || ctx.msg?.message?.videoMessage?.contextInfo;
+    const stJp = getState(ctx.botData.id);
+    const jp0 = ci0?.stanzaId ? stJp.japri?.[ci0.stanzaId] : null;
+    if (jp0) {
+      const teksBalas = String(ctx.body || '').trim();
+      if (!teksBalas) return false; // reply tanpa teks (media saja) — bukan urusan plugin ini
+      let tujuan0 = jp0.from;
+      try { tujuan0 = await lidToPnAsync(ctx.client, tujuan0); } catch { /* biarkan */ }
+      const teks0 = `💌 *Jawaban Anonim untuk Kamu*\n\n${teksBalas}\n\n_Dari orang yang mengirim pesan anonim ke kamu._`;
+      try {
+        await ctx.client.message.send(tujuan0, teks0);
+        await ctx.reply('✅ Jawaban anonimm terkirim. Dia akan membalas ke kamu secara anonim juga. 💌');
+      } catch {
+        await ctx.reply('❌ Gagal meneruskan jawaban ke pengirim aslinya.');
+      }
+      return true;
+    }
+  }
+
   if (!ctx.isCmd || !COMMANDS.has(ctx.command)) return false;
 
   const { client, botData, jid, isGroup, sender, args, reply } = ctx;
@@ -101,6 +133,8 @@ module.exports = async function (ctx) {
     } else {
       baris += 'Grup tujuan: _belum diset_ — owner jalankan `.setmenfesgc` di grup yang diinginkan\n';
     }
+    baris += `Menfes japri aktif: *${Object.keys(st.japri || {}).length}*
+`;
     baris += `Total menfes terkirim: *${st.counter || 0}*`;
     await reply(baris);
     return true;
@@ -115,6 +149,23 @@ module.exports = async function (ctx) {
     const ci = ctx.msg?.message?.extendedTextMessage?.contextInfo
             || ctx.msg?.message?.imageMessage?.contextInfo
             || ctx.msg?.message?.videoMessage?.contextInfo;
+    // Jalur 1b: reply ke pesan DM japri yang dikirim bot → jawaban ke pengirimnya.
+    const jpEntry = ci?.stanzaId ? st.japri?.[ci.stanzaId] : null;
+    if (jpEntry) {
+      const pesanJp = args.join(' ').trim();
+      if (!pesanJp) { await reply('Tulis pesan balasannya ya.'); return true; }
+      let tujuanJp = jpEntry.from;
+      try { tujuanJp = await lidToPnAsync(client, tujuanJp); } catch { /* biarkan */ }
+      const teksJpBalas = `💌 *Jawaban Anonim untuk Kamu*\n\n${pesanJp}\n\n_Dari orang yang mengirim pesan anonim ke kamu._`;
+      try {
+        await client.message.send(tujuanJp, teksJpBalas);
+        await reply('✅ Jawaban anonimm terkirim. 💌');
+      } catch {
+        await reply('❌ Gagal meneruskan jawaban ke pengirim aslinya.');
+      }
+      return true;
+    }
+
     if (ci?.stanzaId && st.ids?.[ci.stanzaId]) {
       nomor = Number(st.ids[ci.stanzaId]); // semua argumen = isi pesan
     } else {
@@ -152,9 +203,60 @@ module.exports = async function (ctx) {
   // ── .menfess — kirim curhatan anonim ─────────────────────────────────────────────
   const pesan = args.join(' ').trim();
   if (!pesan) {
-    await reply('Cara pakai: *.menfess <pesan>*\nContoh: `.menfess gw suka sama admin 🙈`\n\nPesanmu akan diposting *tanpa nama* ke grup menfes.');
+    await reply('Cara pakai — 2 jenis menfes:\n\n' +
+      '1️⃣ *.menfess <pesan>* → curhat anonim ke grup menfes\n' +
+      '2️⃣ *.menfess @orang <pesan>* → kirim pesan anonim ke DM orang itu\n' +
+      '(jenis 2 juga bisa: reply pesan dia, lalu `.mf <pesan>`)\n\n' +
+      'Contoh: `.menfess gw suka sama admin 🙈`');
     return true;
   }
+  // ── Tentukan jenis: ada target (@mention / reply orang) → MENFES JAPRI ─────────
+  const ciMf = ctx.msg?.message?.extendedTextMessage?.contextInfo
+            || ctx.msg?.message?.imageMessage?.contextInfo
+            || ctx.msg?.message?.videoMessage?.contextInfo;
+  let target = (Array.isArray(ctx.mentioned) && ctx.mentioned[0]) ? ctx.mentioned[0] : null;
+  if (!target && ciMf?.participant && ciMf.participant !== sender) target = ciMf.participant;
+
+  if (target) {
+    let tujuanJp;
+    try { tujuanJp = await lidToPnAsync(client, target); } catch { tujuanJp = target; }
+    let diriJp;
+    try { diriJp = await lidToPnAsync(client, sender); } catch { diriJp = sender; }
+    const samaDiri = String(tujuanJp).split('@')[0] === String(diriJp).split('@')[0];
+    if (samaDiri) {
+      await reply('❌ Tidak bisa menfess diri sendiri 😅 Tag atau reply orang lain ya.');
+      return true;
+    }
+    // Buang token mention (@62xxx) dari isi pesan supaya bersih.
+    let pesanJp = pesan;
+    if (Array.isArray(ctx.mentioned)) {
+      for (const m of ctx.mentioned) {
+        const nomorM = String(m).split('@')[0];
+        pesanJp = pesanJp.split(/\s+/)
+          .filter(tok => tok && tok.replace(/^@/, '').split('@')[0] !== nomorM)
+          .join(' ');
+      }
+      pesanJp = pesanJp.trim();
+    }
+    if (!pesanJp) { await reply('Pesan menfes-nya jangan kosong ya 😅'); return true; }
+
+    const teksJp = `💌 *Pesan Anonim*\n\n${pesanJp}\n\n━━━━━━━━━━━━━━\n📮 Balas pesan ini untuk menjawab secara anonim.`;
+    let sentJp = null;
+    try {
+      sentJp = await client.message.send(tujuanJp, teksJp);
+    } catch {
+      await reply('❌ Gagal mengirim DM ke orang itu (nomornya mungkin salah, atau bot-nya diblokir).');
+      return true;
+    }
+    const idJp = sentJp?.key?.id || sentJp?.id || null;
+    if (!st.japri) st.japri = {};
+    if (idJp) { st.japri[idJp] = { from: sender, to: tujuanJp, waktu: Date.now() }; trimObj(st.japri); }
+    save();
+    await reply('✅ Pesan anonimm terkirim ke DM-nya. Tunggu balasannya ya — jawaban dia akan masuk ke kamu secara anonim. 💌');
+    return true;
+  }
+
+  // ── Jenis 1: menfes grup — butuh grup tujuan ───────────────────────────────────
   if (!st.group) {
     await reply('😶 Fitur menfes belum aktif — belum ada grup tujuan.\n\nOwner: jalankan `.setmenfesgc` di grup yang diinginkan dulu ya.');
     return true;
