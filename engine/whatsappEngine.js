@@ -583,6 +583,45 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
   });
 
   // ── message ───────────────────────────────────────────────────────────────
+  // Diagnosa: node mentah <message> dari socket, sebelum zapo mendekripsi.
+  // Dipakai buat membuktikan apakah stanza pesan sekali-lihat benar-benar sampai,
+  // bukan hilang di jalur dekripsi/penyaringan zapo.
+  if (process.env.RVO_NODE_DUMP === '1') {
+    client.on('debug_transport_node_in', ({ node }) => {
+      try {
+        const tag = node?.tag ?? node?.[0];
+        if (tag !== 'message') return;
+        const a = node?.attrs ?? node?.[1] ?? {};
+        const anak = (node?.content ?? node?.[2] ?? []);
+        const tagAnak = Array.isArray(anak)
+          ? anak.map((c) => (c && (c.tag || c[0])) || '?').join(',')
+          : typeof anak;
+        console.log(`[rvo:node] id=${a.id} type=${a.type} t=${a.t} from=${a.from || ''} peserta=${a.participant || ''} anak=${tagAnak}`);
+      } catch (e) { /* jangan pernah ganggu jalur pesan */ }
+    });
+  }
+
+  // Jalur cadangan pesan sekali-lihat: sebagian kiriman tidak pernah dipancarkan
+  // zapo sebagai event `message` (hanya lewat di level dekripsi), jadi media
+  // diselamatkan langsung dari plaintext yang baru didekripsi.
+  if (process.env.RVO_NODE_DUMP === '1') {
+    client.on('debug_decrypted_payload', (p) => {
+      try {
+        const { proto } = require('zapo-js');
+        const isi = proto.Message.decode(p.plaintext);
+        const dalam = sekaliLihat.buka(isi) || {};
+        const adaMedia = sekaliLihat.TIPE_MEDIA.some((t) => dalam?.[t]);
+        console.log(`[rvo:plain] id=${p.stanzaId} enc=${p.encType} keys=${Object.keys(isi || {}).join(',')} media=${adaMedia}`);
+        if (adaMedia) sekaliLihat.tangkapMentah(api, isi, p.stanzaId).catch(() => {});
+      } catch (e) {
+        console.log(`[rvo:plain] id=${p?.stanzaId} gagal-decode ${e?.message || e}`);
+      }
+    });
+    client.on('message_unavailable', (e) => {
+      console.log(`[rvo:unavail] id=${e?.stanzaId} type=${e?.stanzaType || ''} alasan=${e?.reason || ''}`);
+    });
+  }
+
   client.on('message', async (event) => {
     try {
       const { key, message } = event;

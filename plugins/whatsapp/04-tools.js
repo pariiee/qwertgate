@@ -70,6 +70,21 @@ const deepaiSessions  = new Map();
 // ─── Helper: ambil media (direct/caption ATAU reply) → { msgType, buffer, mime } ──
 // Kirim gambar/video dengan caption ".cmd" → msg.message = media (direct).
 // Reply media → media ada di extendedTextMessage.contextInfo.quotedMessage.
+/** Naikkan resolusi lokal (2x lanczos + sharpen). Cadangan saat API upscale mati. */
+async function upscaleLokal(buf) {
+  const sharp = require('sharp');
+  const meta = await sharp(buf, { failOn: 'none' }).metadata();
+  const w = Math.max(1, Math.round((meta.width || 1) * 2));
+  const h = Math.max(1, Math.round((meta.height || 1) * 2));
+  const batas = 4096;
+  const skala = Math.min(1, batas / Math.max(w, h));
+  return sharp(buf, { failOn: 'none' })
+    .resize({ width: Math.round(w * skala), height: Math.round(h * skala), kernel: 'lanczos3', fit: 'fill' })
+    .sharpen({ sigma: 1 })
+    .jpeg({ quality: 92 })
+    .toBuffer();
+}
+
 async function extractMedia(ctx, allowed = ['imageMessage', 'videoMessage', 'stickerMessage', 'audioMessage', 'documentMessage']) {
   const { client, msg } = ctx;
   const rawMsg  = msg.message || {};
@@ -2401,16 +2416,43 @@ ${rapikanError(e)}`); }
           const upload = await axios.post(`${process.env.BASE_API}api/upload/uguu`, form, {
             headers: { ...form.getHeaders(), 'X-API-Key': process.env.KEY_API }, timeout: 30000,
           });
-          imgUrl = await urlGambar(upload);
+          // Upstream enhance (Ihancer) cuma bisa mengambil host direct_url.
+          const hasilUpload = upload?.data?.result || upload?.data?.results || {};
+          imgUrl = hasilUpload.direct_url || (await urlGambar(upload));
           if (!imgUrl) throw new Error('Gagal upload gambar');
         }
-        const { data } = await axios.get(`${process.env.BASE_API}api/tools/upscale`, {
-          params: { url: imgUrl }, headers: { 'X-API-Key': process.env.KEY_API }, timeout: 60000,
-        });
-        const resultUrl = (data?.result ?? data?.results)?.url;
-        if (!resultUrl) throw new Error('Gagal upscale gambar');
-        const res = await axios.get(resultUrl, { responseType: 'arraybuffer', timeout: 60000 });
-        const upBuf = Buffer.from(res.data);
+        let upBuf = null;
+        try {
+          const r = await axios.get(`${process.env.BASE_API}api/tools/image/enhance`, {
+            params: { url: imgUrl, method: 4 }, // 4 = Upscale
+            headers: { 'X-API-Key': process.env.KEY_API },
+            responseType: 'arraybuffer',
+            timeout: 150000,
+            validateStatus: () => true,
+          });
+          const ct = String(r.headers?.['content-type'] || '');
+          if (r.status === 200 && /^image\//i.test(ct)) {
+            upBuf = Buffer.from(r.data);
+          } else {
+            let pesan = '';
+            try { pesan = JSON.parse(Buffer.from(r.data).toString('utf8'))?.message || ''; } catch { pesan = ''; }
+            console.log('[hd] enhance gagal:', r.status, ct || '-', pesan || '-');
+          }
+        } catch (e) {
+          console.log('[hd] enhance error:', e?.message || e);
+          upBuf = null;
+        }
+        // API upscale kerap balas 500 dari provider. Kalau begitu, naikkan
+        // resolusi lokal pakai sharp supaya perintahnya tetap berguna.
+        if (!upBuf) {
+          let dasar = media?.buffer || null;
+          if (!dasar && imgUrl) {
+            const r0 = await axios.get(imgUrl, { responseType: 'arraybuffer', timeout: 30000 });
+            dasar = Buffer.from(r0.data);
+          }
+          if (!dasar) throw new Error('Gagal upscale gambar');
+          upBuf = await upscaleLokal(dasar);
+        }
         const thumb = await genThumbnail(upBuf, 'image/jpeg');
         await client.message.send(jid, { type: 'image', media: upBuf, mimetype: 'image/jpeg', caption: '✨ *Upscale Berhasil*', ...(thumb ? { jpegThumbnail: thumb } : {}) });
         await react(mess.reactSuccess);
@@ -3888,6 +3930,10 @@ ${rapikanError(e)}`);
         });
         return true;
       }
+
+      // Cache meleset: catat id yang tersimpan biar bedanya kelihatan
+      // (paling sering stanzaId di quote tidak sama dengan key.id pesan aslinya).
+      console.warn(`[rvo] cache meleset | stanzaId=${ci?.stanzaId || '-'} | tersimpan=${sekaliLihat.daftarId().slice(-5).join('|') || 'kosong'}`);
 
       // Buka bungkus view-once/ephemeral dulu: salinan di quote sering masih
       // terbungkus, jadi media-nya tidak ketemu.
