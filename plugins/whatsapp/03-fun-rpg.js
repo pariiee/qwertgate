@@ -1594,8 +1594,8 @@ module.exports = async function funRpgHandler(ctx) {
     }
 
     // ── suitpvp ───────────────────────────────────────────────────────────────
-    case 'suitpvp':
-    case 'suit': {
+    // `.suit` sekarang milik plugins/17-arena.js (pilih lewat DM).
+    case 'suitpvp': {
       if (!isGroup) { await reply(mess.OnlyGroup); return true; }
 
       const SUIT_TIMEOUT = 90000;

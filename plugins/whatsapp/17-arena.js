@@ -19,7 +19,7 @@ const SUIT_TUNGGU = new Map(); // `${botId}:${jidPemain}` -> { sesi, giliran }
 
 const WAKTU = {
   LOBI: 30_000,
-  GILIRAN: 20_000,
+  GILIRAN: 25_000,
   SOAL: 20_000,
   SUIT: 45_000,
 };
@@ -77,23 +77,53 @@ function bubar(kunci, sesi) {
 }
 
 // ─── 1. SAMBUNG KATA ─────────────────────────────────────────────────────────
+// Aturan: sambung per SUKU KATA (2 huruf terakhir), bukan per huruf, dan kata
+// harus ada di kamus KBBI. Tanpa kamus, orang bebas nyambung pakai kata asal.
 const KATA_AWAL = [
-  'apel', 'buku', 'cinta', 'dunia', 'emas', 'fajar', 'gula', 'hujan', 'ilmu',
-  'jalan', 'kapal', 'lampu', 'malam', 'nasi', 'obat', 'padi', 'rumah', 'sepatu',
-  'tangan', 'uang', 'waktu', 'yakin', 'zebra', 'bulan', 'gajah', 'harimau',
+  'bunga', 'cinta', 'dunia', 'fajar', 'gajah', 'hujan', 'ilmu', 'jalan', 'kapal',
+  'lampu', 'malam', 'nasi', 'obat', 'padi', 'rumah', 'sepatu', 'tangan', 'udang',
+  'waktu', 'yakin', 'bulan', 'harimau', 'sekolah', 'kucing',
 ];
 
-/** Kata sah: huruf kecil semua, minimal 3 huruf, dan nyambung dari huruf terakhir. */
-function kataSah(kata, hurufAwal) {
-  return /^[a-z]{3,}$/.test(kata) && kata[0] === hurufAwal;
+const fs = require('fs');
+const path = require('path');
+let KAMUS = null;
+
+/** Kamus kata baku (assets/kata-id.txt). Dimuat sekali, lalu dipakai terus. */
+function kamus() {
+  if (KAMUS) return KAMUS;
+  KAMUS = new Set();
+  try {
+    const berkas = path.join(__dirname, '../../assets/kata-id.txt');
+    for (const baris of fs.readFileSync(berkas, 'utf8').split('\n')) {
+      const k = baris.trim();
+      if (k) KAMUS.add(k);
+    }
+  } catch (e) {
+    console.log('[arena] kamus tidak terbaca:', e.message);
+  }
+  return KAMUS;
 }
 
-function hurufTerakhir(kata) {
-  return String(kata || '').slice(-1);
+/** Ekor kata 2 huruf — inilah awalan yang wajib dipakai kata berikutnya. */
+const sambunganKata = (kata) => String(kata || '').slice(-2).toLowerCase();
+
+/**
+ * Kenapa aturannya begini: sambung per huruf terlalu gampang (asalkan diawali
+ * huruf yang sama), jadi orang bisa ngarang. Sekarang sambungannya 2 huruf dan
+ * katanya harus ada di kamus.
+ * @returns {string|null} null kalau sah, atau alasan penolakan.
+ */
+function kataSah(kata, sambung) {
+  if (!/^[a-z]{4,}$/.test(kata)) return 'minimal 4 huruf, tanpa spasi atau tanda';
+  if (!kata.startsWith(sambung)) return `harus diawali *${sambung.toUpperCase()}*`;
+  const K = kamus();
+  if (K.size && !K.has(kata)) return 'bukan kata baku (nggak ada di kamus)';
+  return null;
 }
 
 function daftarPemainSambung(sesi) {
-  return sesi.pemain.map((p, i) => `${i + 1}. ${nomor(p)}`).join('\n');
+  return sesi.pemain.map((p, i) => `${i + 1}. @${nomor(p)}`).join('\n');
 }
 
 function mulaiSambung(ctx, kunci, sesi) {
@@ -110,12 +140,13 @@ function mulaiSambung(ctx, kunci, sesi) {
   sesi.giliran = 0;
 
   const sekarang = sesi.pemain[sesi.giliran];
-  const huruf = hurufTerakhir(sesi.kata);
+  const sambung = sambunganKata(sesi.kata);
   kirim(
     ctx,
     `🔤 *SAMBUNG KATA — MULAI!*\n\nKata pembuka: *${sesi.kata}*\n\n` +
-    `Giliran @${nomor(sekarang)}: kirim kata yang diawali huruf *${huruf.toUpperCase()}* ` +
-    `(min. 3 huruf, nggak boleh kata yang sudah dipakai).\n⏱ ${WAKTU.GILIRAN / 1000} detik.`,
+    `Giliran @${nomor(sekarang)}: kirim kata yang diawali *${sambung.toUpperCase()}* ` +
+    `(min. 4 huruf, harus kata baku, nggak boleh yang sudah dipakai).\n` +
+    `⏱ ${WAKTU.GILIRAN / 1000} detik.`,
     [sekarang],
   );
   pasangTimerSambung(ctx, kunci, sesi);
@@ -149,11 +180,11 @@ function pasangTimerSambung(ctx, kunci, sesi) {
     }
 
     const berikut = sesi.pemain[sesi.giliran];
-    const huruf = hurufTerakhir(sesi.kata);
+    const sambung = sambunganKata(sesi.kata);
     kirim(
       ctx,
       `⏱ @${nomor(gugur)} kehabisan waktu — gugur.\n\n` +
-      `Giliran @${nomor(berikut)}: kata berawalan *${huruf.toUpperCase()}*. ` +
+      `Giliran @${nomor(berikut)}: kata berawalan *${sambung.toUpperCase()}*. ` +
       `Sisa pemain: ${sesi.pemain.length}.`,
       [gugur, berikut],
     );
@@ -162,24 +193,24 @@ function pasangTimerSambung(ctx, kunci, sesi) {
 }
 
 async function jawabSambung(ctx, kunci, sesi) {
-  const teks = String(ctx.body || '').trim().toLowerCase().replace(/[^a-z]/g, '');
-  const huruf = hurufTerakhir(sesi.kata);
+  const teks = String(ctx.body || '').trim().toLowerCase();
+  const sambung = sambunganKata(sesi.kata);
   const siapa = sesi.pemain[sesi.giliran];
 
-  if (!teks) return false;
-  if (teks.length > 1 && teks[0] !== huruf) {
-    await ctx.react('❌');
-    await ctx.reply(`❌ Kata harus diawali huruf *${huruf.toUpperCase()}*. Coba lagi (waktu masih jalan).`);
-    return true;
-  }
-  if (teks.length < 3) {
-    await ctx.react('❌');
-    await ctx.reply('❌ Minimal 3 huruf.');
-    return true;
-  }
+  // Obrolan yang jelas bukan kata ("wkwk", angka, emoji) diabaikan: giliran
+  // tetap jalan, timer tetap menghitung.
+  if (!/^[a-z]+$/.test(teks)) return false;
+
   if (sesi.dipakai.has(teks)) {
     await ctx.react('❌');
-    await ctx.reply(`❌ *${teks}* sudah dipakai. Cari yang lain.`);
+    await ctx.reply(`❌ *${teks}* sudah dipakai. Cari kata lain yang diawali *${sambung.toUpperCase()}*.`);
+    return true;
+  }
+
+  const salah = kataSah(teks, sambung);
+  if (salah) {
+    await ctx.react('❌');
+    await ctx.reply(`❌ *${teks}* ditolak — ${salah}.\nWajib diawali *${sambung.toUpperCase()}*.`);
     return true;
   }
 
@@ -189,14 +220,18 @@ async function jawabSambung(ctx, kunci, sesi) {
   await ctx.react('✅');
 
   const berikut = sesi.pemain[sesi.giliran];
-  const hurufBaru = hurufTerakhir(teks);
+  const sambungBaru = sambunganKata(teks);
   if (berikut === siapa) {
-    kirim(ctx, `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\nGiliran masih kamu — awali *${hurufBaru.toUpperCase()}*.`, [siapa]);
+    kirim(
+      ctx,
+      `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\nGiliran masih kamu — awali *${sambungBaru.toUpperCase()}*.`,
+      [siapa],
+    );
   } else {
     kirim(
       ctx,
       `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\n\n` +
-      `Giliran @${nomor(berikut)}: awali huruf *${hurufBaru.toUpperCase()}*. ⏱ ${WAKTU.GILIRAN / 1000} detik.`,
+      `Giliran @${nomor(berikut)}: awali *${sambungBaru.toUpperCase()}*. ⏱ ${WAKTU.GILIRAN / 1000} detik.`,
       [berikut],
     );
   }
@@ -326,7 +361,7 @@ async function jawabKuis(ctx, kunci, sesi) {
   if (pilih !== s.a) {
     sesi.jawabSalah.add(idx);
     await ctx.react('❌');
-    await ctx.reply(`❌ @${nomor(ctx.sender)} salah di soal ini. Lawan masih bisa jawab.`);
+    await kirim(ctx, `❌ @${nomor(ctx.sender)} salah di soal ini. Lawan masih bisa jawab.`, [ctx.sender]);
     if (sesi.jawabSalah.size >= sesi.pemain.length) {
       if (sesi.timer) clearTimeout(sesi.timer);
       sesi.timer = null;
@@ -491,7 +526,7 @@ module.exports = async function arenaHandler(ctx) {
         ctx,
         `✅ @${nomor(sender)} gabung (${sesi.pemain.length} pemain).\n\n${daftarPemainSambung(sesi)}\n\n` +
         `Host ketik *${ctx.prefix}sambung mulai* buat memulai.`,
-        [sender],
+        [...sesi.pemain],
       );
       return true;
     }
@@ -520,6 +555,7 @@ module.exports = async function arenaHandler(ctx) {
       `Host: @${nomor(sender)}\n` +
       `Peserta lain: ketik *${ctx.prefix}sambung* buat gabung (boleh banyak, minimal 2).\n` +
       `Host: *${ctx.prefix}sambung mulai* buat gas, *${ctx.prefix}sambung stop* buat batalin.\n\n` +
+      `Aturan: sambung 2 huruf terakhir jadi awalan kata berikutnya, wajib kata baku, nggak boleh ngulang.\n\n` +
       `⏱ Mulai otomatis dalam ${WAKTU.LOBI / 1000} detik.`,
       [sender],
     );
