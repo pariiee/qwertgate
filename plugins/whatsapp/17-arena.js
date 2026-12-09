@@ -5,8 +5,9 @@
  * Tiga permainan ringan buat rame-rame di grup.
  *
  *   .sambung [.sk]           — sambung kata, min 2 orang, tanpa batas atas
- *   .kuis @lawan             — kuis 1v1, 5 soal, cepat-cepatan
- *   .suit [taruhan] @lawan   — suit; pilih diam-diam di DM, menang bawa taruhan
+ *   .kuis @lawan             — kuis 1v1, 5 soal
+ *   .suit [taruhan] @lawan   — suit; pilih diam-diam di DM
+ *   .ttt                     — tic tac toe, .ttt buka lobi, .ttt lagi masuk lawan (1 menit)
  *
  * Aturan rumah: satu grup cuma boleh punya satu sesi dari file ini.
  * Sesi hidup di RAM (hilang saat restart) — sama seperti game lain di repo ini.

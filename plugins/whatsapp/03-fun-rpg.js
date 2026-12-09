@@ -2868,8 +2868,8 @@ module.exports = async function funRpgHandler(ctx) {
     }
 
     // ── tictactoe ─────────────────────────────────────────────────────────────
-    case 'tictactoe':
-    case 'ttt': {
+    case 'tictactoe_old':
+    case 'ttt_old': {
       if (!isGroup) { await reply('Tictactoe hanya bisa dimainkan di grup!'); return true; }
       const mentioned = getMentioned(ctx);
       const target    = mentioned[0];
