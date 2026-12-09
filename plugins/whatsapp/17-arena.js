@@ -26,6 +26,7 @@ const WAKTU = {
 
 const TARUHAN_DEFAULT = 50;
 const HADIAH_SAMBUNG = 300;
+const MAKS_KATA = 30;        // target kata: begitu tercapai, game selesai
 const HADIAH_KUIS = 250;
 const HADIAH_KUIS_SERI = 100;
 
@@ -148,6 +149,14 @@ function bentukWajar(kata) {
   if (/(.)\1\1/.test(kata)) return false;
   if (/[bcdfghjklmnpqrstvwxyz]{4}/.test(kata)) return false;
   if (/[xqz]/.test(kata)) return false;
+  // Huruf dobel ditolak: anjayy, alamm, gganteng, gantteng. Pengecualian cuma
+  // "ngg" karena itu ejaan wajar (nggak, nggak).
+  for (let i = 1; i < kata.length; i++) {
+    if (kata[i] !== kata[i - 1]) continue;
+    const sebelum = kata[i - 2];
+    if (kata[i] === 'g' && sebelum === 'n') continue;
+    return false;
+  }
   return true;
 }
 
@@ -169,7 +178,7 @@ function daftarPemainSambung(sesi) {
   return sesi.pemain.map((p, i) => `${i + 1}. @${nomor(p)}`).join('\n');
 }
 
-function mulaiSambung(ctx, kunci, sesi) {
+function mulaiSambung(ctx, kunci, sesi, maks) {
   if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
   if (sesi.pemain.length < 2) {
     bubar(kunci, sesi);
@@ -177,6 +186,9 @@ function mulaiSambung(ctx, kunci, sesi) {
     return;
   }
 
+  const target = Number(maks);
+  sesi.maks = Number.isFinite(target) && target >= 5 && target <= 200 ? Math.round(target) : MAKS_KATA;
+  sesi.hitung = new Map(sesi.pemain.map((p) => [p, 0]));
   sesi.mulai = true;
   sesi.kata = KATA_AWAL[Math.floor(Math.random() * KATA_AWAL.length)];
   sesi.dipakai = new Set([sesi.kata]);
@@ -189,6 +201,7 @@ function mulaiSambung(ctx, kunci, sesi) {
     `🔤 *SAMBUNG KATA — MULAI!*\n\nKata pembuka: *${sesi.kata}*\n\n` +
     `Giliran @${nomor(sekarang)}: kirim kata yang diawali *${sambung.toUpperCase()}* ` +
     `(min. 4 huruf, kata baku atau bahasa sehari-hari, nggak boleh yang sudah dipakai).\n` +
+    `🎯 Target: *${sesi.maks} kata* — siapa paling banyak nyumbang kata, dia juaranya.\n` +
     `⏱ ${WAKTU.GILIRAN / 1000} detik.`,
     [sekarang],
   );
@@ -235,6 +248,40 @@ function pasangTimerSambung(ctx, kunci, sesi) {
   }, WAKTU.GILIRAN);
 }
 
+async function selesaiSambung(ctx, kunci, sesi) {
+  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+  const hitung = sesi.hitung instanceof Map ? sesi.hitung : new Map();
+  const urut = [...sesi.pemain].sort((a, b) => (hitung.get(b) || 0) - (hitung.get(a) || 0));
+  const [juara, runner] = urut;
+  const skorA = hitung.get(juara) || 0;
+  const skorB = hitung.get(runner) || 0;
+  const total = [...hitung.values()].reduce((a, b) => a + b, 0);
+  const rincian = sesi.pemain.map((p) => `@${nomor(p)}: ${hitung.get(p) || 0} kata`).join('\n');
+
+  bubar(kunci, sesi);
+
+  if (!runner || skorA === skorB) {
+    // Seri: hadiah dibagi rata supaya nggak ada yang rugi.
+    const bagian = Math.round(HADIAH_SAMBUNG / (sesi.pemain.length || 1));
+    for (const p of sesi.pemain) await ubahSaldo(ctx.botData.id, p, bagian);
+    kirim(
+      ctx,
+      `🏁 *SAMBUNG KATA SELESAI* — target ${total}/${sesi.maks} kata tercapai.\n\n${rincian}\n\n` +
+      `Seri! Masing-masing dapat ${rupiah(bagian)} money.`,
+      [...sesi.pemain],
+    );
+    return;
+  }
+
+  await ubahSaldo(ctx.botData.id, juara, HADIAH_SAMBUNG);
+  kirim(
+    ctx,
+    `🏆 *SAMBUNG KATA SELESAI* — target ${total}/${sesi.maks} kata tercapai.\n\n${rincian}\n\n` +
+    `Juara: @${nomor(juara)} (+${rupiah(HADIAH_SAMBUNG)} money).`,
+    [...sesi.pemain],
+  );
+}
+
 async function jawabSambung(ctx, kunci, sesi) {
   const teks = String(ctx.body || '').trim().toLowerCase();
   const sambung = sambunganKata(sesi.kata);
@@ -259,21 +306,31 @@ async function jawabSambung(ctx, kunci, sesi) {
 
   sesi.dipakai.add(teks);
   sesi.kata = teks;
+  if (!(sesi.hitung instanceof Map)) sesi.hitung = new Map(sesi.pemain.map((p) => [p, 0]));
+  sesi.hitung.set(siapa, (sesi.hitung.get(siapa) || 0) + 1);
   sesi.giliran = (sesi.giliran + 1) % sesi.pemain.length;
   await ctx.react('✅');
+
+  // Target kata tercapai → selesai. Tanpa batas ini, permainan cuma berakhir
+  // kalau ada yang kehabisan waktu.
+  const totalKata = [...sesi.hitung.values()].reduce((a, b) => a + b, 0);
+  if (totalKata >= (sesi.maks || MAKS_KATA)) {
+    await selesaiSambung(ctx, kunci, sesi);
+    return true;
+  }
 
   const berikut = sesi.pemain[sesi.giliran];
   const sambungBaru = sambunganKata(teks);
   if (berikut === siapa) {
     kirim(
       ctx,
-      `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\nGiliran masih kamu — awali *${sambungBaru.toUpperCase()}*.`,
+      `✅ *${teks}* diterima (${sesi.dipakai.size}/${sesi.maks || MAKS_KATA} kata).\nGiliran masih kamu — awali *${sambungBaru.toUpperCase()}*.`,
       [siapa],
     );
   } else {
     kirim(
       ctx,
-      `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\n\n` +
+      `✅ *${teks}* diterima (${sesi.dipakai.size}/${sesi.maks || MAKS_KATA} kata).\n\n` +
       `Giliran @${nomor(berikut)}: awali *${sambungBaru.toUpperCase()}*. ⏱ ${WAKTU.GILIRAN / 1000} detik.`,
       [berikut],
     );
@@ -568,7 +625,8 @@ module.exports = async function arenaHandler(ctx) {
       if (sub === 'mulai') {
         if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa mulai cuma host.'); return true; }
         if (sesi.mulai) { await ctx.reply('Game-nya sudah jalan kok.'); return true; }
-        mulaiSambung(ctx, kunci, sesi);
+        const angka = Number(String(ctx.args[1] || '').replace(/[^\d]/g, ''));
+        mulaiSambung(ctx, kunci, sesi, angka);
         return true;
       }
 
@@ -608,7 +666,8 @@ module.exports = async function arenaHandler(ctx) {
       `🔤 *SAMBUNG KATA* — lobi dibuka!\n\n` +
       `Host: @${nomor(sender)}\n` +
       `Peserta lain: ketik *${ctx.prefix}sambung* buat gabung (boleh banyak, minimal 2).\n` +
-      `Host: *${ctx.prefix}sambung mulai* buat gas, *${ctx.prefix}sambung stop* buat batalin.\n\n` +
+      `Host: *${ctx.prefix}sambung mulai* buat gas (bisa *${ctx.prefix}sambung mulai 50* buat atur target kata), *${ctx.prefix}sambung stop* buat batalin.\n` +
+      `Target default: ${MAKS_KATA} kata.\n\n` +
       `Aturan: sambung 2 huruf terakhir jadi awalan kata berikutnya, kata baku / bahasa sehari-hari, nggak boleh ngulang.\n\n` +
       `⏱ Mulai otomatis dalam ${WAKTU.LOBI / 1000} detik.`,
       [sender],
