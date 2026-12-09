@@ -1,0 +1,651 @@
+'use strict';
+
+/**
+ * plugins/whatsapp/17-arena.js
+ * Tiga permainan ringan buat rame-rame di grup.
+ *
+ *   .sambung [.sk]           — sambung kata, min 2 orang, tanpa batas atas
+ *   .kuis @lawan             — kuis 1v1, 5 soal, cepat-cepatan
+ *   .suit [taruhan] @lawan   — suit; pilih diam-diam di DM, menang bawa taruhan
+ *
+ * Aturan rumah: satu grup cuma boleh punya satu sesi dari file ini.
+ * Sesi hidup di RAM (hilang saat restart) — sama seperti game lain di repo ini.
+ */
+
+const { db } = require('../../engine/store');
+
+const SESI = new Map();        // `${botId}:${jid}` -> sesi grup (sambung/kuis/suit)
+const SUIT_TUNGGU = new Map(); // `${botId}:${jidPemain}` -> { sesi, giliran }
+
+const WAKTU = {
+  LOBI: 30_000,
+  GILIRAN: 20_000,
+  SOAL: 20_000,
+  SUIT: 45_000,
+};
+
+const TARUHAN_DEFAULT = 50;
+const HADIAH_SAMBUNG = 300;
+const HADIAH_KUIS = 250;
+const HADIAH_KUIS_SERI = 100;
+
+const CMD_SAMBUNG = new Set(['sambung', 'sk', 'sambungkata']);
+const CMD_KUIS = new Set(['kuis', 'kuis1v1']);
+const CMD_SUIT = new Set(['suit', 'suten', 'sut']);
+
+// ─── Helper umum ──────────────────────────────────────────────────────────────
+const kunciGrup = (ctx) => `${ctx.botData.id}:${ctx.jid}`;
+const nomor = (jid) => String(jid || '').split('@')[0];
+const rupiah = (n) => Number(n || 0).toLocaleString('id-ID');
+
+/** Balas di chat asal; kalau ada `mentions`, pakai jalur yang bisa nge-tag. */
+async function kirim(ctx, teks, mentions = []) {
+  const footer = ctx.botData?.footer_text || '';
+  const isi = footer ? `${teks}\n\n${footer}` : teks;
+  try {
+    if (mentions.length) return await ctx.client.message.send(ctx.jid, { text: isi, mentions });
+    return await ctx.client.message.send(ctx.jid, isi);
+  } catch {
+    try { return await ctx.reply(teks); } catch { return null; }
+  }
+}
+
+/** Kirim DM (dipakai suit — pilihan harus rahasia). */
+async function dm(ctx, jid, teks) {
+  try { return await ctx.client.message.send(jid, { text: teks }); } catch { return null; }
+}
+
+async function saldo(botId, jid) {
+  try {
+    const r = await db.rpg.find(botId, jid);
+    return Number(r?.money || 0);
+  } catch { return 0; }
+}
+
+async function ubahSaldo(botId, jid, delta) {
+  if (!delta) return { ok: true };
+  try { return await db.rpg.ubahMoney(botId, jid, delta); } catch { return { ok: false }; }
+}
+
+/** Hentikan satu sesi dengan rapi (timer + peta tunggu ikut dibersihkan). */
+function bubar(kunci, sesi) {
+  if (sesi?.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+  if (sesi?.game === 'suit') {
+    for (const p of sesi.pemain || []) SUIT_TUNGGU.delete(`${sesi.botId}:${p}`);
+  }
+  SESI.delete(kunci);
+}
+
+// ─── 1. SAMBUNG KATA ─────────────────────────────────────────────────────────
+const KATA_AWAL = [
+  'apel', 'buku', 'cinta', 'dunia', 'emas', 'fajar', 'gula', 'hujan', 'ilmu',
+  'jalan', 'kapal', 'lampu', 'malam', 'nasi', 'obat', 'padi', 'rumah', 'sepatu',
+  'tangan', 'uang', 'waktu', 'yakin', 'zebra', 'bulan', 'gajah', 'harimau',
+];
+
+/** Kata sah: huruf kecil semua, minimal 3 huruf, dan nyambung dari huruf terakhir. */
+function kataSah(kata, hurufAwal) {
+  return /^[a-z]{3,}$/.test(kata) && kata[0] === hurufAwal;
+}
+
+function hurufTerakhir(kata) {
+  return String(kata || '').slice(-1);
+}
+
+function daftarPemainSambung(sesi) {
+  return sesi.pemain.map((p, i) => `${i + 1}. ${nomor(p)}`).join('\n');
+}
+
+function mulaiSambung(ctx, kunci, sesi) {
+  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+  if (sesi.pemain.length < 2) {
+    bubar(kunci, sesi);
+    kirim(ctx, '❌ Sambung kata dibatalkan — butuh minimal 2 pemain.');
+    return;
+  }
+
+  sesi.mulai = true;
+  sesi.kata = KATA_AWAL[Math.floor(Math.random() * KATA_AWAL.length)];
+  sesi.dipakai = new Set([sesi.kata]);
+  sesi.giliran = 0;
+
+  const sekarang = sesi.pemain[sesi.giliran];
+  const huruf = hurufTerakhir(sesi.kata);
+  kirim(
+    ctx,
+    `🔤 *SAMBUNG KATA — MULAI!*\n\nKata pembuka: *${sesi.kata}*\n\n` +
+    `Giliran @${nomor(sekarang)}: kirim kata yang diawali huruf *${huruf.toUpperCase()}* ` +
+    `(min. 3 huruf, nggak boleh kata yang sudah dipakai).\n⏱ ${WAKTU.GILIRAN / 1000} detik.`,
+    [sekarang],
+  );
+  pasangTimerSambung(ctx, kunci, sesi);
+}
+
+function pasangTimerSambung(ctx, kunci, sesi) {
+  if (sesi.timer) clearTimeout(sesi.timer);
+  sesi.deadline = Date.now() + WAKTU.GILIRAN;
+  sesi.timer = setTimeout(() => {
+    sesi.timer = null;
+    if (!SESI.has(kunci) || !sesi.mulai) return;
+    const gugur = sesi.pemain[sesi.giliran];
+    sesi.pemain = sesi.pemain.filter((p) => p !== gugur);
+    if (sesi.giliran >= sesi.pemain.length) sesi.giliran = 0;
+
+    if (sesi.pemain.length <= 1) {
+      const juara = sesi.pemain[0];
+      bubar(kunci, sesi);
+      if (juara) {
+        ubahSaldo(ctx.botData.id, juara, HADIAH_SAMBUNG).catch(() => {});
+        kirim(
+          ctx,
+          `🏆 *SAMBUNG KATA SELESAI*\n\n@${nomor(gugur)} kehabisan waktu dan gugur.\n` +
+          `Juara: @${nomor(juara)} — hadiah *${rupiah(HADIAH_SAMBUNG)} money*.`,
+          [gugur, juara],
+        );
+      } else {
+        kirim(ctx, '🏁 Sambung kata selesai tanpa juara.');
+      }
+      return;
+    }
+
+    const berikut = sesi.pemain[sesi.giliran];
+    const huruf = hurufTerakhir(sesi.kata);
+    kirim(
+      ctx,
+      `⏱ @${nomor(gugur)} kehabisan waktu — gugur.\n\n` +
+      `Giliran @${nomor(berikut)}: kata berawalan *${huruf.toUpperCase()}*. ` +
+      `Sisa pemain: ${sesi.pemain.length}.`,
+      [gugur, berikut],
+    );
+    pasangTimerSambung(ctx, kunci, sesi);
+  }, WAKTU.GILIRAN);
+}
+
+async function jawabSambung(ctx, kunci, sesi) {
+  const teks = String(ctx.body || '').trim().toLowerCase().replace(/[^a-z]/g, '');
+  const huruf = hurufTerakhir(sesi.kata);
+  const siapa = sesi.pemain[sesi.giliran];
+
+  if (!teks) return false;
+  if (teks.length > 1 && teks[0] !== huruf) {
+    await ctx.react('❌');
+    await ctx.reply(`❌ Kata harus diawali huruf *${huruf.toUpperCase()}*. Coba lagi (waktu masih jalan).`);
+    return true;
+  }
+  if (teks.length < 3) {
+    await ctx.react('❌');
+    await ctx.reply('❌ Minimal 3 huruf.');
+    return true;
+  }
+  if (sesi.dipakai.has(teks)) {
+    await ctx.react('❌');
+    await ctx.reply(`❌ *${teks}* sudah dipakai. Cari yang lain.`);
+    return true;
+  }
+
+  sesi.dipakai.add(teks);
+  sesi.kata = teks;
+  sesi.giliran = (sesi.giliran + 1) % sesi.pemain.length;
+  await ctx.react('✅');
+
+  const berikut = sesi.pemain[sesi.giliran];
+  const hurufBaru = hurufTerakhir(teks);
+  if (berikut === siapa) {
+    kirim(ctx, `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\nGiliran masih kamu — awali *${hurufBaru.toUpperCase()}*.`, [siapa]);
+  } else {
+    kirim(
+      ctx,
+      `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\n\n` +
+      `Giliran @${nomor(berikut)}: awali huruf *${hurufBaru.toUpperCase()}*. ⏱ ${WAKTU.GILIRAN / 1000} detik.`,
+      [berikut],
+    );
+  }
+  pasangTimerSambung(ctx, kunci, sesi);
+  return true;
+}
+
+// ─── 2. KUIS 1v1 ─────────────────────────────────────────────────────────────
+const BANK_KUIS = [
+  { q: 'Ibu kota Australia?', o: ['Sydney', 'Canberra', 'Melbourne', 'Perth'], a: 1 },
+  { q: 'Planet terdekat dari Matahari?', o: ['Venus', 'Bumi', 'Merkurius', 'Mars'], a: 2 },
+  { q: 'Lambang kimia emas?', o: ['Ag', 'Au', 'Fe', 'Cu'], a: 1 },
+  { q: 'Berapa jumlah pemain inti sepak bola satu tim?', o: ['9', '10', '11', '12'], a: 2 },
+  { q: 'Danau terluas di dunia?', o: ['Danau Victoria', 'Laut Kaspia', 'Danau Superior', 'Danau Baikal'], a: 1 },
+  { q: 'Siapa penemu lampu pijar komersial?', o: ['Nikola Tesla', 'Thomas Edison', 'Alexander Bell', 'James Watt'], a: 1 },
+  { q: 'Hasil 12 x 12?', o: ['124', '132', '144', '154'], a: 2 },
+  { q: 'Hewan tercepat di darat?', o: ['Cheetah', 'Kuda', 'Antelop', 'Kanguru'], a: 0 },
+  { q: 'Bahasa pemrograman buatan Guido van Rossum?', o: ['Ruby', 'Python', 'Perl', 'PHP'], a: 1 },
+  { q: 'Ibu kota Jepang?', o: ['Osaka', 'Kyoto', 'Tokyo', 'Nagoya'], a: 2 },
+  { q: 'Gunung tertinggi di dunia?', o: ['K2', 'Everest', 'Kilimanjaro', 'Mont Blanc'], a: 1 },
+  { q: 'Satuan arus listrik?', o: ['Volt', 'Watt', 'Ampere', 'Ohm'], a: 2 },
+  { q: 'Berapa jumlah sisi segi enam?', o: ['5', '6', '7', '8'], a: 1 },
+  { q: 'Negara dengan penduduk terbanyak?', o: ['India', 'Cina', 'Amerika Serikat', 'Indonesia'], a: 0 },
+  { q: 'Alat musik dengan 88 tuts?', o: ['Organ', 'Piano', 'Akordeon', 'Harpa'], a: 1 },
+  { q: 'Laut terluas di dunia?', o: ['Laut Hindia', 'Laut Pasifik', 'Laut Atlantik', 'Laut Arktik'], a: 1 },
+  { q: 'Siapa presiden pertama Indonesia?', o: ['Mohammad Hatta', 'Soekarno', 'Soeharto', 'B.J. Habibie'], a: 1 },
+  { q: 'Bahan utama kertas?', o: ['Kapas', 'Kayu', 'Bambu', 'Jerami'], a: 1 },
+  { q: 'Berapa hasil 7 x 8?', o: ['54', '56', '58', '64'], a: 1 },
+  { q: 'Hewan yang bisa hidup tanpa kepala berhari-hari?', o: ['Ular', 'Kecoa', 'Cicak', 'Katak'], a: 1 },
+  { q: 'Benua terkecil?', o: ['Eropa', 'Australia', 'Antartika', 'Afrika'], a: 1 },
+  { q: 'Nama proses tumbuhan memasak makanan?', o: ['Respirasi', 'Fotosintesis', 'Transpirasi', 'Fermentasi'], a: 1 },
+  { q: 'Berapa lama bumi berputar sekali pada porosnya?', o: ['12 jam', '24 jam', '36 jam', '48 jam'], a: 1 },
+  { q: 'Ibu kota Prancis?', o: ['Lyon', 'Paris', 'Marseille', 'Nice'], a: 1 },
+  { q: 'Organ tubuh pemompa darah?', o: ['Paru-paru', 'Hati', 'Jantung', 'Ginjal'], a: 2 },
+  { q: 'Mata uang Jepang?', o: ['Won', 'Yuan', 'Yen', 'Baht'], a: 2 },
+  { q: 'Bintang terdekat dari Bumi?', o: ['Sirius', 'Matahari', 'Alpha Centauri', 'Polaris'], a: 1 },
+  { q: 'Berapa jumlah warna pelangi?', o: ['5', '6', '7', '8'], a: 2 },
+  { q: 'Siapa penulis "Laskar Pelangi"?', o: ['Andrea Hirata', 'Tere Liye', 'Habiburrahman', 'Dee Lestari'], a: 0 },
+  { q: 'Zat yang membuat daun hijau?', o: ['Karoten', 'Klorofil', 'Xantofil', 'Antosianin'], a: 1 },
+];
+
+function ambilSoal(jumlah) {
+  const bank = [...BANK_KUIS];
+  const hasil = [];
+  while (hasil.length < jumlah && bank.length) {
+    hasil.push(bank.splice(Math.floor(Math.random() * bank.length), 1)[0]);
+  }
+  return hasil;
+}
+
+function teksSoal(sesi) {
+  const s = sesi.soal[sesi.nomor];
+  const opsi = s.o.map((t, i) => `${'ABCD'[i]}. ${t}`).join('\n');
+  return (
+    `🎯 *KUIS 1v1* — soal ${sesi.nomor + 1}/${sesi.soal.length}\n` +
+    `@${nomor(sesi.pemain[0])} skor ${sesi.skor[0]} • @${nomor(sesi.pemain[1])} skor ${sesi.skor[1]}\n\n` +
+    `*${s.q}*\n\n${opsi}\n\n` +
+    `Jawab *A/B/C/D* (tanpa titik). ⏱ ${WAKTU.SOAL / 1000} detik.`
+  );
+}
+
+function kirimSoal(ctx, kunci, sesi) {
+  if (sesi.timer) clearTimeout(sesi.timer);
+  sesi.jawabSalah = new Set();
+  sesi.timer = setTimeout(() => {
+    sesi.timer = null;
+    if (!SESI.has(kunci)) return;
+    const benar = sesi.soal[sesi.nomor].o[sesi.soal[sesi.nomor].a];
+    kirim(ctx, `⏱ Waktu habis — jawabannya *${benar}*. Lanjut soal berikutnya...`);
+    lanjutSoal(ctx, kunci, sesi);
+  }, WAKTU.SOAL);
+
+  kirim(ctx, teksSoal(sesi), [...sesi.pemain]);
+}
+
+function lanjutSoal(ctx, kunci, sesi) {
+  sesi.nomor += 1;
+  if (sesi.nomor >= sesi.soal.length) {
+    selesaiKuis(ctx, kunci, sesi);
+    return;
+  }
+  setTimeout(() => {
+    if (SESI.has(kunci)) kirimSoal(ctx, kunci, sesi);
+  }, 1200);
+}
+
+async function selesaiKuis(ctx, kunci, sesi) {
+  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+  const [a, b] = sesi.pemain;
+  const [sa, sb] = sesi.skor;
+  bubar(kunci, sesi);
+
+  if (sa === sb) {
+    await ubahSaldo(ctx.botData.id, a, HADIAH_KUIS_SERI);
+    await ubahSaldo(ctx.botData.id, b, HADIAH_KUIS_SERI);
+    kirim(
+      ctx,
+      `🏁 *KUIS SELESAI* — seri *${sa} : ${sb}*!\n` +
+      `Dua-duanya dapat ${rupiah(HADIAH_KUIS_SERI)} money.`,
+      [a, b],
+    );
+    return;
+  }
+
+  const juara = sa > sb ? a : b;
+  const kalah = sa > sb ? b : a;
+  await ubahSaldo(ctx.botData.id, juara, HADIAH_KUIS);
+  kirim(
+    ctx,
+    `🏆 *KUIS SELESAI* — ${sa} : ${sb}\n` +
+    `Juara: @${nomor(juara)} (+${rupiah(HADIAH_KUIS)} money).\n` +
+    `@${nomor(kalah)}, main lagi kapan-kapan.`,
+    [juara, kalah],
+  );
+}
+
+async function jawabKuis(ctx, kunci, sesi) {
+  const teks = String(ctx.body || '').trim().toUpperCase();
+  const pilih = 'ABCD'.indexOf(teks[0]);
+  if (pilih < 0) return false;
+
+  const idx = sesi.pemain.indexOf(ctx.sender);
+  if (idx < 0) return false;
+  if (sesi.jawabSalah.has(idx)) return true; // sudah salah di soal ini
+
+  const s = sesi.soal[sesi.nomor];
+  if (pilih !== s.a) {
+    sesi.jawabSalah.add(idx);
+    await ctx.react('❌');
+    await ctx.reply(`❌ @${nomor(ctx.sender)} salah di soal ini. Lawan masih bisa jawab.`);
+    if (sesi.jawabSalah.size >= sesi.pemain.length) {
+      if (sesi.timer) clearTimeout(sesi.timer);
+      sesi.timer = null;
+      kirim(ctx, `Dua-duanya salah — jawabannya *${s.o[s.a]}*. Lanjut...`);
+      lanjutSoal(ctx, kunci, sesi);
+    }
+    return true;
+  }
+
+  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+  sesi.skor[idx] += 1;
+  await ctx.react('🎯');
+  kirim(
+    ctx,
+    `🎯 @${nomor(ctx.sender)} benar! *${s.o[s.a]}*\n` +
+    `Skor: ${sesi.skor[0]} : ${sesi.skor[1]}`,
+    [sesi.pemain[idx]],
+  );
+  lanjutSoal(ctx, kunci, sesi);
+  return true;
+}
+
+// ─── 3. SUIT TARUHAN ─────────────────────────────────────────────────────────
+const PILIHAN = { batu: '🪨', gunting: '✂️', kertas: '📄' };
+
+function bacaPilihan(teks) {
+  const t = String(teks || '').toLowerCase().trim();
+  if (t === 'batu' || t === 'b' || t === 'rock' || t === 'r') return 'batu';
+  if (t === 'gunting' || t === 'g' || t === 'scissors' || t === 's') return 'gunting';
+  if (t === 'kertas' || t === 'k' || t === 'paper' || t === 'p') return 'kertas';
+  return null;
+}
+
+/** Menang (1) / kalah (-1) / seri (0) untuk pilihan pertama. */
+function hasilSuit(a, b) {
+  if (a === b) return 0;
+  if ((a === 'batu' && b === 'gunting') || (a === 'gunting' && b === 'kertas') || (a === 'kertas' && b === 'batu')) return 1;
+  return -1;
+}
+
+async function selesaikanSuit(ctx, kunci, sesi, alasan) {
+  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+  const [a, b] = sesi.pemain;
+  const pa = sesi.pilih[a] || null;
+  const pb = sesi.pilih[b] || null;
+
+  const tutup = () => bubar(kunci, sesi);
+
+  if (!pa && !pb) { tutup(); kirim(ctx, `⌛ ${alasan}\nSuit dibatalkan, nggak ada yang memilih.`); return; }
+
+  let juara = null;
+  let kalah = null;
+  if (pa && !pb) { juara = a; kalah = b; }
+  else if (pb && !pa) { juara = b; kalah = a; }
+  else {
+    const hasil = hasilSuit(pa, pb);
+    if (hasil === 0) {
+      tutup();
+      kirim(
+        ctx,
+        `⚔️ *SUIT* — @${nomor(a)} ${PILIHAN[pa]} ${pa}  vs  ${PILIHAN[pb]} ${pb} @${nomor(b)}\n\n` +
+        `Seri! Taruhan dikembalikan, nggak ada yang hilang.`,
+        [a, b],
+      );
+      return;
+    }
+    juara = hasil > 0 ? a : b;
+    kalah = hasil > 0 ? b : a;
+  }
+
+  // Kalau lawan nggak memilih, taruhan tetap jalan (yang memilih menang).
+  let catatan = '';
+  if (sesi.taruhan > 0) {
+    const potong = await ubahSaldo(ctx.botData.id, kalah, -sesi.taruhan);
+    if (potong?.ok) {
+      await ubahSaldo(ctx.botData.id, juara, sesi.taruhan);
+      catatan = `\n💰 @${nomor(juara)} +${rupiah(sesi.taruhan)} • @${nomor(kalah)} −${rupiah(sesi.taruhan)}`;
+    } else {
+      catatan = `\n⚠️ Saldo @${nomor(kalah)} nggak cukup, taruhan dilewati (menang tanpa hadiah).`;
+    }
+  }
+
+  const barisPilihan =
+    `@${nomor(a)}: ${pa ? `${PILIHAN[pa]} ${pa}` : '— nggak memilih'}\n` +
+    `@${nomor(b)}: ${pb ? `${PILIHAN[pb]} ${pb}` : '— nggak memilih'}`;
+
+  tutup();
+  kirim(
+    ctx,
+    `⚔️ *SUIT*${alasan ? ` (${alasan})` : ''}\n\n${barisPilihan}\n\n` +
+    `🏆 Pemenang: @${nomor(juara)}${catatan}`,
+    [a, b, juara],
+  );
+}
+
+// ─── Handler utama ───────────────────────────────────────────────────────────
+module.exports = async function arenaHandler(ctx) {
+  const { isGroup, isCmd, command, sender } = ctx;
+  const kunci = kunciGrup(ctx);
+  const sesi = SESI.get(kunci);
+
+  // ── Balasan suit di DM (pilihan harus rahasia) ─────────────────────────────
+  if (!isGroup && !isCmd) {
+    const tunggu = SUIT_TUNGGU.get(`${ctx.botData.id}:${sender}`);
+    if (!tunggu) return false;
+    const pilihan = bacaPilihan(ctx.body);
+    if (!pilihan) {
+      await dm(ctx, sender, 'Pilih salah satu: *batu*, *gunting*, atau *kertas*.');
+      return true;
+    }
+    const { sesi: sesiSuit } = tunggu;
+    sesiSuit.pilih[sender] = pilihan;
+    SUIT_TUNGGU.delete(`${ctx.botData.id}:${sender}`);
+    await dm(ctx, sender, `✅ Pilihan kamu tersimpan: ${PILIHAN[pilihan]} ${pilihan}. Tunggu lawan ya.`);
+
+    if (sesiSuit.pemain.every((p) => sesiSuit.pilih[p])) {
+      await selesaikanSuit(ctx, `${ctx.botData.id}:${sesiSuit.jid}`, sesiSuit, null);
+    }
+    return true;
+  }
+
+  // ── Jawaban sambung kata / kuis (teks polos, bukan perintah) ───────────────
+  if (isGroup && !isCmd && sesi) {
+    if (sesi.game === 'sambung' && sesi.mulai && sesi.pemain[sesi.giliran] === sender) {
+      return jawabSambung(ctx, kunci, sesi);
+    }
+    if (sesi.game === 'kuis' && sesi.pemain.includes(sender)) {
+      return jawabKuis(ctx, kunci, sesi);
+    }
+  }
+
+  if (!isCmd) return false;
+
+  // ── .sambung — buka lobi, gabung, mulai, stop (semua lewat satu perintah) ──
+  if (CMD_SAMBUNG.has(command)) {
+    if (!isGroup) { await ctx.reply('❌ Sambung kata dimainkan di grup, bukan japri.'); return true; }
+
+    const sub = String(ctx.args[0] || '').toLowerCase();
+
+    if (sesi) {
+      if (sesi.game !== 'sambung') { await ctx.reply(`⚠️ Masih ada game *${sesi.game}* jalan di grup ini.`); return true; }
+
+      if (sub === 'stop') {
+        if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa menghentikan cuma host.'); return true; }
+        bubar(kunci, sesi);
+        await ctx.reply('✅ Sambung kata dihentikan.');
+        return true;
+      }
+
+      if (sub === 'mulai') {
+        if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa mulai cuma host.'); return true; }
+        if (sesi.mulai) { await ctx.reply('Game-nya sudah jalan kok.'); return true; }
+        mulaiSambung(ctx, kunci, sesi);
+        return true;
+      }
+
+      if (sesi.mulai) { await ctx.reply('⚠️ Game sudah jalan. Tunggu ronde berikutnya ya.'); return true; }
+      if (sesi.pemain.includes(sender)) { await ctx.reply('Kamu sudah terdaftar.'); return true; }
+
+      sesi.pemain.push(sender);
+      await kirim(
+        ctx,
+        `✅ @${nomor(sender)} gabung (${sesi.pemain.length} pemain).\n\n${daftarPemainSambung(sesi)}\n\n` +
+        `Host ketik *${ctx.prefix}sambung mulai* buat memulai.`,
+        [sender],
+      );
+      return true;
+    }
+
+    const baru = {
+      game: 'sambung',
+      botId: ctx.botData.id,
+      jid: ctx.jid,
+      host: sender,
+      pemain: [sender],
+      mulai: false,
+      kata: null,
+      dipakai: new Set(),
+      giliran: 0,
+      timer: null,
+    };
+    SESI.set(kunci, baru);
+    baru.timer = setTimeout(() => {
+      baru.timer = null;
+      if (SESI.get(kunci) === baru && !baru.mulai) mulaiSambung(ctx, kunci, baru);
+    }, WAKTU.LOBI);
+
+    await kirim(
+      ctx,
+      `🔤 *SAMBUNG KATA* — lobi dibuka!\n\n` +
+      `Host: @${nomor(sender)}\n` +
+      `Peserta lain: ketik *${ctx.prefix}sambung* buat gabung (boleh banyak, minimal 2).\n` +
+      `Host: *${ctx.prefix}sambung mulai* buat gas, *${ctx.prefix}sambung stop* buat batalin.\n\n` +
+      `⏱ Mulai otomatis dalam ${WAKTU.LOBI / 1000} detik.`,
+      [sender],
+    );
+    return true;
+  }
+
+  // ── .kuis @lawan ──────────────────────────────────────────────────────────
+  if (CMD_KUIS.has(command)) {
+    if (!isGroup) { await ctx.reply('❌ Kuis 1v1 dimainkan di grup.'); return true; }
+    if (sesi && String(ctx.args[0] || '').toLowerCase() === 'stop') {
+      if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa menghentikan cuma host.'); return true; }
+      bubar(kunci, sesi);
+      await ctx.reply(`✅ Game *${sesi.game}* dihentikan.`);
+      return true;
+    }
+    if (sesi) { await ctx.reply(`⚠️ Masih ada game *${sesi.game}* jalan di grup ini.`); return true; }
+
+    const lawan = ctx.mentioned[0];
+    if (!lawan) {
+      await ctx.reply(`Cara pakai: *${ctx.prefix}kuis @lawan*\nContoh: ${ctx.prefix}kuis @budi`);
+      return true;
+    }
+    if (lawan === sender) { await ctx.reply('❌ Nggak bisa lawan diri sendiri.'); return true; }
+
+    const baru = {
+      game: 'kuis',
+      botId: ctx.botData.id,
+      jid: ctx.jid,
+      host: sender,
+      pemain: [sender, lawan],
+      skor: [0, 0],
+      soal: ambilSoal(5),
+      nomor: 0,
+      jawabSalah: new Set(),
+      timer: null,
+    };
+    SESI.set(kunci, baru);
+    await kirim(
+      ctx,
+      `🎯 *KUIS 1v1*\n@${nomor(sender)} vs @${nomor(lawan)}\n\n` +
+      `5 soal, siapa cepat dia dapat poin. Yang menang bawa ${rupiah(HADIAH_KUIS)} money.\n` +
+      `Jawab dengan huruf *A/B/C/D* langsung di grup.`,
+      [sender, lawan],
+    );
+    setTimeout(() => {
+      if (SESI.get(kunci) === baru) kirimSoal(ctx, kunci, baru);
+    }, 1500);
+    return true;
+  }
+
+  // ── .suit [taruhan] @lawan ────────────────────────────────────────────────
+  if (CMD_SUIT.has(command)) {
+    if (!isGroup) { await ctx.reply('❌ Suit dimainkan di grup (pilihannya lewat DM bot).'); return true; }
+    if (sesi && String(ctx.args[0] || '').toLowerCase() === 'stop') {
+      if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa menghentikan cuma host.'); return true; }
+      bubar(kunci, sesi);
+      await ctx.reply(`✅ Game *${sesi.game}* dihentikan.`);
+      return true;
+    }
+    if (sesi) { await ctx.reply(`⚠️ Masih ada game *${sesi.game}* jalan di grup ini.`); return true; }
+
+    const lawan = ctx.mentioned[0];
+    if (!lawan) {
+      await ctx.reply(
+        `Cara pakai: *${ctx.prefix}suit @lawan* atau *${ctx.prefix}suit 100 @lawan*\n` +
+        `Taruhan default ${TARUHAN_DEFAULT} money. Pilihan diambil lewat DM bot biar rahasia.`,
+      );
+      return true;
+    }
+    if (lawan === sender) { await ctx.reply('❌ Nggak bisa lawan diri sendiri.'); return true; }
+
+    const angka = ctx.args.map((a) => Number(String(a).replace(/[^\d]/g, ''))).find((n) => Number.isFinite(n) && n > 0);
+    const taruhan = angka !== undefined ? angka : TARUHAN_DEFAULT;
+
+    if (taruhan > 0) {
+      const [sa, sb] = await Promise.all([saldo(ctx.botData.id, sender), saldo(ctx.botData.id, lawan)]);
+      if (sa < taruhan || sb < taruhan) {
+        await kirim(
+          ctx,
+          `❌ Taruhan *${rupiah(taruhan)} money* — saldo kurang.\n` +
+          `@${nomor(sender)}: ${rupiah(sa)} • @${nomor(lawan)}: ${rupiah(sb)}\n` +
+          `Turunkan taruhannya atau main tanpa taruhan (${ctx.prefix}suit 1 @lawan tetap dihitung).`,
+          [sender, lawan],
+        );
+        return true;
+      }
+    }
+
+    const baru = {
+      game: 'suit',
+      botId: ctx.botData.id,
+      jid: ctx.jid,
+      host: sender,
+      pemain: [sender, lawan],
+      pilih: {},
+      taruhan,
+      timer: null,
+    };
+    SESI.set(kunci, baru);
+    SUIT_TUNGGU.set(`${ctx.botData.id}:${sender}`, { sesi: baru });
+    SUIT_TUNGGU.set(`${ctx.botData.id}:${lawan}`, { sesi: baru });
+
+    const instruksi =
+      `⚔️ *SUIT — pilih diam-diam*\n\n` +
+      `Pilih salah satu, balas di chat ini:\n` +
+      `• batu 🪨\n• gunting ✂️\n• kertas 📄\n\n` +
+      `⏱ ${WAKTU.SUIT / 1000} detik. Pilihan kamu nggak akan dikirim ke grup.`;
+
+    await dm(ctx, sender, instruksi);
+    await dm(ctx, lawan, `Kamu ditantang suit oleh @${nomor(sender)}.\n\n${instruksi}`);
+
+    baru.timer = setTimeout(() => {
+      baru.timer = null;
+      if (SESI.get(kunci) === baru) selesaikanSuit(ctx, kunci, baru, 'waktu habis');
+    }, WAKTU.SUIT);
+
+    await kirim(
+      ctx,
+      `⚔️ *SUIT* — @${nomor(sender)} menantang @${nomor(lawan)}\n` +
+      `Taruhan: *${taruhan > 0 ? `${rupiah(taruhan)} money` : 'tanpa taruhan'}*\n\n` +
+      `Cek DM bot ya, pilih *batu / gunting / kertas* di sana (rahasia).\n` +
+      `⏱ ${WAKTU.SUIT / 1000} detik.`,
+      [sender, lawan],
+    );
+    return true;
+  }
+
+  return false;
+};
