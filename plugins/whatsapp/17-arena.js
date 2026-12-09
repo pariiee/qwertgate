@@ -32,6 +32,7 @@ const HADIAH_KUIS_SERI = 100;
 const CMD_SAMBUNG = new Set(['sambung', 'sk', 'sambungkata']);
 const CMD_KUIS = new Set(['kuis', 'kuis1v1']);
 const CMD_SUIT = new Set(['suit', 'suten', 'sut']);
+const CMD_PILIH = new Set(['pilih', 'suitpilih']);
 
 // ─── Helper umum ──────────────────────────────────────────────────────────────
 const kunciGrup = (ctx) => `${ctx.botData.id}:${ctx.jid}`;
@@ -48,6 +49,16 @@ async function kirim(ctx, teks, mentions = []) {
   } catch {
     try { return await ctx.reply(teks); } catch { return null; }
   }
+}
+
+/** Kirim ke jid tertentu. Dipakai hasil suit: pemicunya DM, tujuannya grup. */
+async function kirimJid(ctx, jid, teks, mentions = []) {
+  const footer = ctx.botData?.footer_text || '';
+  const isi = footer ? `${teks}\n\n${footer}` : teks;
+  try {
+    if (mentions.length) return await ctx.client.message.send(jid, { text: isi, mentions });
+    return await ctx.client.message.send(jid, isi);
+  } catch { return null; }
 }
 
 /** Kirim DM (dipakai suit — pilihan harus rahasia). */
@@ -404,13 +415,17 @@ function hasilSuit(a, b) {
 
 async function selesaikanSuit(ctx, kunci, sesi, alasan) {
   if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+  const tujuan = sesi.jid || ctx.jid;   // hasil selalu di grup asal tantangan
   const [a, b] = sesi.pemain;
   const pa = sesi.pilih[a] || null;
   const pb = sesi.pilih[b] || null;
-
   const tutup = () => bubar(kunci, sesi);
 
-  if (!pa && !pb) { tutup(); kirim(ctx, `⌛ ${alasan}\nSuit dibatalkan, nggak ada yang memilih.`); return; }
+  if (!pa && !pb) {
+    tutup();
+    kirimJid(ctx, tujuan, `⌛ ${alasan}\nSuit dibatalkan, nggak ada yang memilih.`);
+    return;
+  }
 
   let juara = null;
   let kalah = null;
@@ -420,8 +435,9 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
     const hasil = hasilSuit(pa, pb);
     if (hasil === 0) {
       tutup();
-      kirim(
+      kirimJid(
         ctx,
+        tujuan,
         `⚔️ *SUIT* — @${nomor(a)} ${PILIHAN[pa]} ${pa}  vs  ${PILIHAN[pb]} ${pb} @${nomor(b)}\n\n` +
         `Seri! Taruhan dikembalikan, nggak ada yang hilang.`,
         [a, b],
@@ -432,7 +448,6 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
     kalah = hasil > 0 ? b : a;
   }
 
-  // Kalau lawan nggak memilih, taruhan tetap jalan (yang memilih menang).
   let catatan = '';
   if (sesi.taruhan > 0) {
     const potong = await ubahSaldo(ctx.botData.id, kalah, -sesi.taruhan);
@@ -449,8 +464,9 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
     `@${nomor(b)}: ${pb ? `${PILIHAN[pb]} ${pb}` : '— nggak memilih'}`;
 
   tutup();
-  kirim(
+  kirimJid(
     ctx,
+    tujuan,
     `⚔️ *SUIT*${alasan ? ` (${alasan})` : ''}\n\n${barisPilihan}\n\n` +
     `🏆 Pemenang: @${nomor(juara)}${catatan}`,
     [a, b, juara],
@@ -464,10 +480,13 @@ module.exports = async function arenaHandler(ctx) {
   const sesi = SESI.get(kunci);
 
   // ── Balasan suit di DM (pilihan harus rahasia) ─────────────────────────────
-  if (!isGroup && !isCmd) {
+  // Dua bentuk: teks polos ("batu") atau perintah ".pilih batu" — yang kedua
+  // dipakai kalau teks polos kebetulan ditelan plugin lain.
+  if (!isGroup) {
     const tunggu = SUIT_TUNGGU.get(`${ctx.botData.id}:${sender}`);
     if (!tunggu) return false;
-    const pilihan = bacaPilihan(ctx.body);
+    if (isCmd && !CMD_PILIH.has(command)) return false;
+    const pilihan = bacaPilihan(isCmd ? ctx.args[0] : ctx.body);
     if (!pilihan) {
       await dm(ctx, sender, 'Pilih salah satu: *batu*, *gunting*, atau *kertas*.');
       return true;
@@ -660,7 +679,7 @@ module.exports = async function arenaHandler(ctx) {
 
     const instruksi =
       `⚔️ *SUIT — pilih diam-diam*\n\n` +
-      `Pilih salah satu, balas di chat ini:\n` +
+      `Pilih salah satu, balas di chat ini (boleh juga .pilih batu):\n` +
       `• batu 🪨\n• gunting ✂️\n• kertas 📄\n\n` +
       `⏱ ${WAKTU.SUIT / 1000} detik. Pilihan kamu nggak akan dikirim ke grup.`;
 

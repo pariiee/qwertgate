@@ -240,10 +240,19 @@ module.exports = async function (ctx) {
     const pk0 = stJp.sesiAktif?.[diri0];
     const sesi0 = pk0 ? stJp.sesi?.[pk0] : null;
     if (!sesi0 || sesi0.tutup) return false; // nggak ada sesi → biarkan plugin lain
+    // Teks yang jelas milik game lain (suit: batu/gunting/kertas) jangan ditelan.
+    const PILIH_GAME = new Set(['batu', 'gunting', 'kertas']);
+    if (PILIH_GAME.has(teksPolos.toLowerCase())) return false;
+
     if (Date.now() > sesi0.expires) {
-      // kedaluwarsa: bersihin penunjuk sekali, kasih tahu, jangan tahan plugin lain lagi
+      // kedaluwarsa: bersihin penunjuk sekali. Kabari HANYA kalau pesannya reply
+      // ke pesan menfes — teks bebas di DM biarkan ditangani plugin lain.
       delete stJp.sesiAktif[diri0];
       save();
+      const ci0 = ctx.msg?.message?.extendedTextMessage?.contextInfo
+               || ctx.msg?.message?.imageMessage?.contextInfo
+               || ctx.msg?.message?.videoMessage?.contextInfo;
+      if (!ci0?.quotedMessage) return false;
       const gs0 = String(diri0).split('@')[0] === String(sesi0.a).split('@')[0];
       await ctx.reply(gs0
         ? '⏳ Sesi chat menfes-nya udah habis. Ketik `.menfes <nomor> <pesan>` lagi buat buka sesi baru.'
