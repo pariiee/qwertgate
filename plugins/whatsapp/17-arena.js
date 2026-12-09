@@ -22,12 +22,10 @@ const WAKTU = {
   GILIRAN: 25_000,
   SOAL: 20_000,
   SUIT: 45_000,
-  TERIMA: 60_000,   // batas lawan menyetujui taruhan
 };
 
 const TARUHAN_DEFAULT = 50;
 const HADIAH_SAMBUNG = 300;
-const MAKS_KATA = 30;        // target kata: begitu tercapai, game selesai
 const HADIAH_KUIS = 250;
 const HADIAH_KUIS_SERI = 100;
 
@@ -35,6 +33,7 @@ const CMD_SAMBUNG = new Set(['sambung', 'sk', 'sambungkata']);
 const CMD_KUIS = new Set(['kuis', 'kuis1v1']);
 const CMD_SUIT = new Set(['suit', 'suten', 'sut']);
 const CMD_PILIH = new Set(['pilih', 'suitpilih']);
+const CMD_TTT = new Set(['ttt', 'tictactoe', 'tictactoc', 'tik-tak-tuk']);
 
 // ─── Helper umum ──────────────────────────────────────────────────────────────
 const kunciGrup = (ctx) => ctx.jid;  // satu sesi per grup, lintas bot
@@ -150,14 +149,6 @@ function bentukWajar(kata) {
   if (/(.)\1\1/.test(kata)) return false;
   if (/[bcdfghjklmnpqrstvwxyz]{4}/.test(kata)) return false;
   if (/[xqz]/.test(kata)) return false;
-  // Huruf dobel ditolak: anjayy, alamm, gganteng, gantteng. Pengecualian cuma
-  // "ngg" karena itu ejaan wajar (nggak, nggak).
-  for (let i = 1; i < kata.length; i++) {
-    if (kata[i] !== kata[i - 1]) continue;
-    const sebelum = kata[i - 2];
-    if (kata[i] === 'g' && sebelum === 'n') continue;
-    return false;
-  }
   return true;
 }
 
@@ -179,7 +170,7 @@ function daftarPemainSambung(sesi) {
   return sesi.pemain.map((p, i) => `${i + 1}. @${nomor(p)}`).join('\n');
 }
 
-function mulaiSambung(ctx, kunci, sesi, maks) {
+function mulaiSambung(ctx, kunci, sesi) {
   if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
   if (sesi.pemain.length < 2) {
     bubar(kunci, sesi);
@@ -187,9 +178,6 @@ function mulaiSambung(ctx, kunci, sesi, maks) {
     return;
   }
 
-  const target = Number(maks);
-  sesi.maks = Number.isFinite(target) && target >= 5 && target <= 200 ? Math.round(target) : MAKS_KATA;
-  sesi.hitung = new Map(sesi.pemain.map((p) => [p, 0]));
   sesi.mulai = true;
   sesi.kata = KATA_AWAL[Math.floor(Math.random() * KATA_AWAL.length)];
   sesi.dipakai = new Set([sesi.kata]);
@@ -202,7 +190,6 @@ function mulaiSambung(ctx, kunci, sesi, maks) {
     `🔤 *SAMBUNG KATA — MULAI!*\n\nKata pembuka: *${sesi.kata}*\n\n` +
     `Giliran @${nomor(sekarang)}: kirim kata yang diawali *${sambung.toUpperCase()}* ` +
     `(min. 4 huruf, kata baku atau bahasa sehari-hari, nggak boleh yang sudah dipakai).\n` +
-    `🎯 Target: *${sesi.maks} kata* — siapa paling banyak nyumbang kata, dia juaranya.\n` +
     `⏱ ${WAKTU.GILIRAN / 1000} detik.`,
     [sekarang],
   );
@@ -249,40 +236,6 @@ function pasangTimerSambung(ctx, kunci, sesi) {
   }, WAKTU.GILIRAN);
 }
 
-async function selesaiSambung(ctx, kunci, sesi) {
-  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
-  const hitung = sesi.hitung instanceof Map ? sesi.hitung : new Map();
-  const urut = [...sesi.pemain].sort((a, b) => (hitung.get(b) || 0) - (hitung.get(a) || 0));
-  const [juara, runner] = urut;
-  const skorA = hitung.get(juara) || 0;
-  const skorB = hitung.get(runner) || 0;
-  const total = [...hitung.values()].reduce((a, b) => a + b, 0);
-  const rincian = sesi.pemain.map((p) => `@${nomor(p)}: ${hitung.get(p) || 0} kata`).join('\n');
-
-  bubar(kunci, sesi);
-
-  if (!runner || skorA === skorB) {
-    // Seri: hadiah dibagi rata supaya nggak ada yang rugi.
-    const bagian = Math.round(HADIAH_SAMBUNG / (sesi.pemain.length || 1));
-    for (const p of sesi.pemain) await ubahSaldo(ctx.botData.id, p, bagian);
-    kirim(
-      ctx,
-      `🏁 *SAMBUNG KATA SELESAI* — target ${total}/${sesi.maks} kata tercapai.\n\n${rincian}\n\n` +
-      `Seri! Masing-masing dapat ${rupiah(bagian)} money.`,
-      [...sesi.pemain],
-    );
-    return;
-  }
-
-  await ubahSaldo(ctx.botData.id, juara, HADIAH_SAMBUNG);
-  kirim(
-    ctx,
-    `🏆 *SAMBUNG KATA SELESAI* — target ${total}/${sesi.maks} kata tercapai.\n\n${rincian}\n\n` +
-    `Juara: @${nomor(juara)} (+${rupiah(HADIAH_SAMBUNG)} money).`,
-    [...sesi.pemain],
-  );
-}
-
 async function jawabSambung(ctx, kunci, sesi) {
   const teks = String(ctx.body || '').trim().toLowerCase();
   const sambung = sambunganKata(sesi.kata);
@@ -307,31 +260,21 @@ async function jawabSambung(ctx, kunci, sesi) {
 
   sesi.dipakai.add(teks);
   sesi.kata = teks;
-  if (!(sesi.hitung instanceof Map)) sesi.hitung = new Map(sesi.pemain.map((p) => [p, 0]));
-  sesi.hitung.set(siapa, (sesi.hitung.get(siapa) || 0) + 1);
   sesi.giliran = (sesi.giliran + 1) % sesi.pemain.length;
   await ctx.react('✅');
-
-  // Target kata tercapai → selesai. Tanpa batas ini, permainan cuma berakhir
-  // kalau ada yang kehabisan waktu.
-  const totalKata = [...sesi.hitung.values()].reduce((a, b) => a + b, 0);
-  if (totalKata >= (sesi.maks || MAKS_KATA)) {
-    await selesaiSambung(ctx, kunci, sesi);
-    return true;
-  }
 
   const berikut = sesi.pemain[sesi.giliran];
   const sambungBaru = sambunganKata(teks);
   if (berikut === siapa) {
     kirim(
       ctx,
-      `✅ *${teks}* diterima (${sesi.dipakai.size}/${sesi.maks || MAKS_KATA} kata).\nGiliran masih kamu — awali *${sambungBaru.toUpperCase()}*.`,
+      `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\nGiliran masih kamu — awali *${sambungBaru.toUpperCase()}*.`,
       [siapa],
     );
   } else {
     kirim(
       ctx,
-      `✅ *${teks}* diterima (${sesi.dipakai.size}/${sesi.maks || MAKS_KATA} kata).\n\n` +
+      `✅ *${teks}* diterima (${sesi.dipakai.size} kata).\n\n` +
       `Giliran @${nomor(berikut)}: awali *${sambungBaru.toUpperCase()}*. ⏱ ${WAKTU.GILIRAN / 1000} detik.`,
       [berikut],
     );
@@ -505,45 +448,38 @@ function hasilSuit(a, b) {
 
 async function selesaikanSuit(ctx, kunci, sesi, alasan) {
   if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
-  const tujuan = sesi.jid || ctx.jid;
+  const tujuan = sesi.jid || ctx.jid;   // hasil selalu di grup asal tantangan
   const [a, b] = sesi.pemain;
   const pa = sesi.pilih[a] || null;
   const pb = sesi.pilih[b] || null;
   const tutup = () => bubar(kunci, sesi);
 
-  // Wajib dua-duanya memilih. Kalau cuma satu, taruhan batal — ini yang
-  // mencegah kantong orang lain dikuras tanpa dia main.
-  if (!pa || !pb) {
+  if (!pa && !pb) {
     tutup();
-    kirimJid(
-      ctx,
-      tujuan,
-      `⌛ Suit dibatalkan — ${alasan || 'salah satu pihak nggak memilih'}.\n` +
-      `Nggak ada money yang dipotong.`,
-      [a, b],
-    );
+    kirimJid(ctx, tujuan, `⌛ ${alasan}\nSuit dibatalkan, nggak ada yang memilih.`);
     return;
   }
 
-  const hasil = hasilSuit(pa, pb);
-  const barisPilihan =
-    `@${nomor(a)}: ${PILIHAN[pa]} ${pa}\n` +
-    `@${nomor(b)}: ${PILIHAN[pb]} ${pb}`;
-
-  if (hasil === 0) {
-    tutup();
-    kirimJid(
-      ctx,
-      tujuan,
-      `⚔️ *SUIT* — @${nomor(a)} ${PILIHAN[pa]} ${pa}  vs  ${PILIHAN[pb]} ${pb} @${nomor(b)}\n\n` +
-      `Seri! Taruhan dikembalikan, nggak ada yang hilang.`,
-      [a, b],
-    );
-    return;
+  let juara = null;
+  let kalah = null;
+  if (pa && !pb) { juara = a; kalah = b; }
+  else if (pb && !pa) { juara = b; kalah = a; }
+  else {
+    const hasil = hasilSuit(pa, pb);
+    if (hasil === 0) {
+      tutup();
+      kirimJid(
+        ctx,
+        tujuan,
+        `⚔️ *SUIT* — @${nomor(a)} ${PILIHAN[pa]} ${pa}  vs  ${PILIHAN[pb]} ${pb} @${nomor(b)}\n\n` +
+        `Seri! Taruhan dikembalikan, nggak ada yang hilang.`,
+        [a, b],
+      );
+      return;
+    }
+    juara = hasil > 0 ? a : b;
+    kalah = hasil > 0 ? b : a;
   }
-
-  const juara = hasil > 0 ? a : b;
-  const kalah = hasil > 0 ? b : a;
 
   let catatan = '';
   if (sesi.taruhan > 0) {
@@ -556,62 +492,163 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
     }
   }
 
+  const barisPilihan =
+    `@${nomor(a)}: ${pa ? `${PILIHAN[pa]} ${pa}` : '— nggak memilih'}\n` +
+    `@${nomor(b)}: ${pb ? `${PILIHAN[pb]} ${pb}` : '— nggak memilih'}`;
+
   tutup();
   kirimJid(
     ctx,
     tujuan,
-    `⚔️ *SUIT*\n\n${barisPilihan}\n\n🏆 Pemenang: @${nomor(juara)}${catatan}`,
+    `⚔️ *SUIT*${alasan ? ` (${alasan})` : ''}\n\n${barisPilihan}\n\n` +
+    `🏆 Pemenang: @${nomor(juara)}${catatan}`,
     [a, b, juara],
   );
 }
 
-/** Lawan menekan "terima": buka tahap pilih untuk dua-duanya. */
-async function setujuSuit(ctx, sesi) {
-  if (!sesi || sesi.fase !== 'terima') return;
-  sesi.fase = 'pilih';
-  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+// ─── 4. TIC TAC TOE ─────────────────────────────────────────────────────────
+// Papan 3x3, langkah pakai nomor 1-9. Nggak ada taruhan uang, jadi yang
+// ditantang cukup setuju lewat grup; kalau nggak jawab, tantangan batal sendiri.
+const GARIS_MENANG = [
+  [0, 1, 2], [3, 4, 5], [6, 7, 8],
+  [0, 3, 6], [1, 4, 7], [2, 5, 8],
+  [0, 4, 8], [2, 4, 6],
+];
 
-  const instruksi =
-    `⚔️ *SUIT — pilih diam-diam*\n\n` +
-    `Balas di chat ini, jangan di grup:\n` +
-    `• batu 🪨\n• gunting ✂️\n• kertas 📄\n\n` +
-    `⏱ ${WAKTU.SUIT / 1000} detik.`;
+function papanTtt(papan) {
+  const isi = (i) => papan[i] || String(i + 1);
+  return (
+    `\n ${isi(0)} │ ${isi(1)} │ ${isi(2)} \n` +
+    '───┼───┼───\n' +
+    ` ${isi(3)} │ ${isi(4)} │ ${isi(5)} \n` +
+    '───┼───┼───\n' +
+    ` ${isi(6)} │ ${isi(7)} │ ${isi(8)} `
+  );
+}
 
-  for (const p of sesi.pemain) {
-    SUIT_TUNGGU.set(`${sesi.botId}:${p}`, { sesi, peran: 'pilih' });
-    await dm(ctx, p, instruksi);
+/** @returns {'X'|'O'|null} pemenangnya, atau null kalau belum ada. */
+function juaraTtt(papan) {
+  for (const [a, b, c] of GARIS_MENANG) {
+    if (papan[a] && papan[a] === papan[b] && papan[a] === papan[c]) return papan[a];
+  }
+  return null;
+}
+
+const penuhTtt = (papan) => papan.every((v) => v);
+
+function teksTtt(sesi, catatan) {
+  const [a, b] = sesi.pemain;
+  const simbol = ['X', 'O'];
+  const giliran = sesi.giliran;
+  return (
+    `🎮 *TIC TAC TOE*\n` +
+    `${simbol[0]} @${nomor(a)}   ${simbol[1]} @${nomor(b)}\n` +
+    papanTtt(sesi.papan) + '\n\n' +
+    (catatan ? `${catatan}\n` : '') +
+    `Giliran: @${nomor(sesi.pemain[giliran])} (${simbol[giliran]}) — ketik nomor *1-9*.`
+  );
+}
+
+function pasangTimerTtt(ctx, kunci, sesi) {
+  if (sesi.timer) clearTimeout(sesi.timer);
+  sesi.timer = setTimeout(() => {
+    sesi.timer = null;
+    if (SESI.get(kunci) !== sesi) return;
+    const siapa = sesi.pemain[sesi.giliran];
+    sesi.lewat = sesi.lewat || {};
+    sesi.lewat[siapa] = (sesi.lewat[siapa] || 0) + 1;
+
+    if (sesi.lewat[siapa] >= 2) {
+      const lawan = sesi.pemain[1 - sesi.giliran];
+      bubar(kunci, sesi);
+      kirimJid(
+        ctx,
+        sesi.jid,
+        `⌛ @${nomor(siapa)} dua kali kehabisan waktu — dianggap kalah.\n` +
+        `🏆 Pemenang: @${nomor(lawan)}`,
+        [siapa, lawan],
+      );
+      return;
+    }
+
+    sesi.giliran = 1 - sesi.giliran;
+    kirimJid(
+      ctx,
+      sesi.jid,
+      teksTtt(sesi, `⌛ @${nomor(siapa)} kehabisan waktu, giliran dilewati.`),
+      [...sesi.pemain],
+    );
+    pasangTimerTtt(ctx, kunci, sesi);
+  }, WAKTU.TTT);
+}
+
+async function langkahTtt(ctx, kunci, sesi, nomorSel) {
+  const siapa = sesi.pemain[sesi.giliran];
+  const simbol = sesi.giliran === 0 ? 'X' : 'O';
+  const idx = Number(nomorSel) - 1;
+
+  if (!Number.isInteger(idx) || idx < 0 || idx > 8) {
+    await ctx.reply('Nomornya 1 sampai 9 ya.');
+    return true;
+  }
+  if (sesi.papan[idx]) {
+    await ctx.react('❌');
+    await ctx.reply(`Kotak ${idx + 1} sudah diisi. Pilih yang kosong.`);
+    return true;
   }
 
-  const penantang = sesi.pemain[0];
-  const lawan = sesi.pemain[1];
+  sesi.papan[idx] = simbol;
+  const juara = juaraTtt(sesi.papan);
+  const seri = !juara && penuhTtt(sesi.papan);
+
+  if (juara) {
+    if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+    const menang = siapa;
+    const kalah = sesi.pemain[1 - sesi.giliran];
+    const papanAkhir = papanTtt(sesi.papan);
+    bubar(kunci, sesi);
+    kirimJid(
+      ctx,
+      sesi.jid,
+      `🎮 *TIC TAC TOE*\n${papanAkhir}\n\n🏆 @${nomor(menang)} menang (${simbol})!`,
+      [menang, kalah],
+    );
+    return true;
+  }
+
+  if (seri) {
+    if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+    const papanAkhir = papanTtt(sesi.papan);
+    bubar(kunci, sesi);
+    kirimJid(
+      ctx,
+      sesi.jid,
+      `🎮 *TIC TAC TOE*\n${papanAkhir}\n\n🤝 Seri! Papan penuh.`,
+      [...sesi.pemain],
+    );
+    return true;
+  }
+
+  sesi.giliran = 1 - sesi.giliran;
+  await ctx.react('✅');
+  kirimJid(ctx, sesi.jid, teksTtt(sesi), [...sesi.pemain]);
+  pasangTimerTtt(ctx, kunci, sesi);
+  return true;
+}
+
+async function mulaiTtt(ctx, kunci, sesi) {
+  sesi.fase = 'main';
+  sesi.papan = Array(9).fill(null);
+  sesi.giliran = 0;
+  sesi.lewat = {};
+  if (sesi.timer) clearTimeout(sesi.timer);
   await kirimJid(
     ctx,
     sesi.jid,
-    `✅ @${nomor(lawan)} setuju ikut taruhan.\n` +
-    `Sekarang dua-duanya pilih batu/gunting/kertas di DM bot (${WAKTU.SUIT / 1000} detik).\n` +
-    `Uang baru berpindah setelah dua-duanya memilih.`,
-    [penantang, lawan],
+    `🎮 *TIC TAC TOE* — mulai!\n${teksTtt(sesi)}`,
+    [...sesi.pemain],
   );
-
-  sesi.timer = setTimeout(() => {
-    sesi.timer = null;
-    if (SESI.get(sesi.jid) === sesi) selesaikanSuit(ctx, sesi.jid, sesi, 'waktu pilih habis');
-  }, WAKTU.SUIT);
-}
-
-/** Batal karena ditolak / nggak dijawab. Nggak ada uang yang bergerak. */
-async function batalSuit(ctx, sesi, alasan) {
-  if (!sesi) return;
-  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
-  const kunci = sesi.jid;
-  const [a, b] = sesi.pemain;
-  bubar(kunci, sesi);
-  kirimJid(
-    ctx,
-    kunci,
-    `⌛ Suit dibatalkan — ${alasan}.\nNggak ada money yang dipotong.`,
-    [a, b],
-  );
+  pasangTimerTtt(ctx, kunci, sesi);
 }
 
 // ─── Handler utama ───────────────────────────────────────────────────────────
@@ -623,37 +660,21 @@ module.exports = async function arenaHandler(ctx) {
   // pemiliknya; bot lain diam supaya nggak ada dua game/dua balasan.
   if (sesi && sesi.botId !== ctx.botData.id) return false;
 
-  // ── Balasan suit di DM: tahap setuju, lalu tahap pilih ─────────────────────
-  // Taruhan nggak boleh jalan tanpa persetujuan orang yang ditantang. Semua
-  // uang baru bergerak setelah dua-duanya setuju DAN dua-duanya sudah pilih.
+  // ── Balasan suit di DM (pilihan harus rahasia) ─────────────────────────────
+  // Dua bentuk: teks polos ("batu") atau perintah ".pilih batu" — yang kedua
+  // dipakai kalau teks polos kebetulan ditelan plugin lain.
   if (!isGroup) {
-    const kunciTunggu = `${ctx.botData.id}:${sender}`;
-    const tunggu = SUIT_TUNGGU.get(kunciTunggu);
+    const tunggu = SUIT_TUNGGU.get(`${ctx.botData.id}:${sender}`);
     if (!tunggu) return false;
-    const { sesi: sesiSuit, peran } = tunggu;
-
-    if (peran === 'terima') {
-      const jawab = String(isCmd ? ctx.args[0] : ctx.body || '').trim().toLowerCase();
-      if (['terima', 'ikut', 'ya', 'y', 'ok', 'gas', 'boleh'].includes(jawab)) {
-        await setujuSuit(ctx, sesiSuit);
-        return true;
-      }
-      if (['tolak', 'tidak', 'gak', 'nggak', 'no', 'batal'].includes(jawab)) {
-        await batalSuit(ctx, sesiSuit, 'ditolak lawan');
-        return true;
-      }
-      await dm(ctx, sender, 'Balas *terima* buat ikut taruhan, atau *tolak* buat menolak.');
-      return true;
-    }
-
     if (isCmd && !CMD_PILIH.has(command)) return false;
     const pilihan = bacaPilihan(isCmd ? ctx.args[0] : ctx.body);
     if (!pilihan) {
       await dm(ctx, sender, 'Pilih salah satu: *batu*, *gunting*, atau *kertas*.');
       return true;
     }
+    const { sesi: sesiSuit } = tunggu;
     sesiSuit.pilih[sender] = pilihan;
-    SUIT_TUNGGU.delete(kunciTunggu);
+    SUIT_TUNGGU.delete(`${ctx.botData.id}:${sender}`);
     await dm(ctx, sender, `✅ Pilihan kamu tersimpan: ${PILIHAN[pilihan]} ${pilihan}. Tunggu lawan ya.`);
 
     if (sesiSuit.pemain.every((p) => sesiSuit.pilih[p])) {
@@ -664,6 +685,10 @@ module.exports = async function arenaHandler(ctx) {
 
   // ── Jawaban sambung kata / kuis (teks polos, bukan perintah) ───────────────
   if (isGroup && !isCmd && sesi) {
+    if (sesi.game === 'ttt' && sesi.fase === 'main' && sesi.pemain[sesi.giliran] === sender) {
+      const isi = String(ctx.body || '').trim();
+      if (/^[1-9]$/.test(isi)) return langkahTtt(ctx, kunci, sesi, isi);
+    }
     if (sesi.game === 'sambung' && sesi.mulai && sesi.pemain[sesi.giliran] === sender) {
       return jawabSambung(ctx, kunci, sesi);
     }
@@ -693,8 +718,7 @@ module.exports = async function arenaHandler(ctx) {
       if (sub === 'mulai') {
         if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa mulai cuma host.'); return true; }
         if (sesi.mulai) { await ctx.reply('Game-nya sudah jalan kok.'); return true; }
-        const angka = Number(String(ctx.args[1] || '').replace(/[^\d]/g, ''));
-        mulaiSambung(ctx, kunci, sesi, angka);
+        mulaiSambung(ctx, kunci, sesi);
         return true;
       }
 
@@ -734,8 +758,7 @@ module.exports = async function arenaHandler(ctx) {
       `🔤 *SAMBUNG KATA* — lobi dibuka!\n\n` +
       `Host: @${nomor(sender)}\n` +
       `Peserta lain: ketik *${ctx.prefix}sambung* buat gabung (boleh banyak, minimal 2).\n` +
-      `Host: *${ctx.prefix}sambung mulai* buat gas (bisa *${ctx.prefix}sambung mulai 50* buat atur target kata), *${ctx.prefix}sambung stop* buat batalin.\n` +
-      `Target default: ${MAKS_KATA} kata.\n\n` +
+      `Host: *${ctx.prefix}sambung mulai* buat gas, *${ctx.prefix}sambung stop* buat batalin.\n\n` +
       `Aturan: sambung 2 huruf terakhir jadi awalan kata berikutnya, kata baku / bahasa sehari-hari, nggak boleh ngulang.\n\n` +
       `⏱ Mulai otomatis dalam ${WAKTU.LOBI / 1000} detik.`,
       [sender],
@@ -831,39 +854,112 @@ module.exports = async function arenaHandler(ctx) {
       jid: ctx.jid,
       host: sender,
       pemain: [sender, lawan],
-      fase: 'terima',
       pilih: {},
       taruhan,
       timer: null,
     };
     SESI.set(kunci, baru);
-    // Yang ditantang harus menyetujui dulu. Penantang nggak dapat apa pun
-    // sebelum itu — jadi nggak ada jalan buat "narik" uang orang.
-    SUIT_TUNGGU.set(`${ctx.botData.id}:${lawan}`, { sesi: baru, peran: 'terima' });
+    SUIT_TUNGGU.set(`${ctx.botData.id}:${sender}`, { sesi: baru });
+    SUIT_TUNGGU.set(`${ctx.botData.id}:${lawan}`, { sesi: baru });
 
-    const nilaiTaruhan = taruhan > 0 ? `${rupiah(taruhan)} money` : 'tanpa taruhan';
-    await dm(ctx, sender, `Tantangan terkirim ke @${nomor(lawan)} (${nilaiTaruhan}).\nUang baru bergerak kalau dia setuju dan dua-duanya sudah memilih.`);
-    await dm(
-      ctx,
-      lawan,
-      `⚔️ @${nomor(sender)} menantang kamu suit di grup.\nTaruhan: *${nilaiTaruhan}*\n\n` +
-      `Balas *terima* buat ikut, atau *tolak* buat menolak.\n` +
-      `⏱ ${WAKTU.TERIMA / 1000} detik — kalau nggak dijawab, tantangan batal sendiri.`,
-    );
+    const instruksi =
+      `⚔️ *SUIT — pilih diam-diam*\n\n` +
+      `Pilih salah satu, balas di chat ini (boleh juga .pilih batu):\n` +
+      `• batu 🪨\n• gunting ✂️\n• kertas 📄\n\n` +
+      `⏱ ${WAKTU.SUIT / 1000} detik. Pilihan kamu nggak akan dikirim ke grup.`;
+
+    await dm(ctx, sender, instruksi);
+    await dm(ctx, lawan, `Kamu ditantang suit oleh @${nomor(sender)}.\n\n${instruksi}`);
 
     baru.timer = setTimeout(() => {
       baru.timer = null;
-      if (SESI.get(kunci) === baru) batalSuit(ctx, baru, 'lawan nggak menjawab');
-    }, WAKTU.TERIMA);
+      if (SESI.get(kunci) === baru) selesaikanSuit(ctx, kunci, baru, 'waktu habis');
+    }, WAKTU.SUIT);
 
     await kirim(
       ctx,
       `⚔️ *SUIT* — @${nomor(sender)} menantang @${nomor(lawan)}\n` +
-      `Taruhan: *${nilaiTaruhan}*\n\n` +
-      `Nunggu @${nomor(lawan)} setuju lewat DM bot dulu.\n` +
-      `Belum ada money yang dipotong sampai dua-duanya memilih.`,
+      `Taruhan: *${taruhan > 0 ? `${rupiah(taruhan)} money` : 'tanpa taruhan'}*\n\n` +
+      `Cek DM bot ya, pilih *batu / gunting / kertas* di sana (rahasia).\n` +
+      `⏱ ${WAKTU.SUIT / 1000} detik.`,
       [sender, lawan],
     );
+    return true;
+  }
+
+
+  // ── .ttt — lobi terbuka, yang mau ikut ketik .ttt lagi ────────────────────
+  if (CMD_TTT.has(command)) {
+    if (!isGroup) { await ctx.reply('❌ Tic tac toe dimainkan di grup.'); return true; }
+    const sub = String(ctx.args[0] || '').toLowerCase();
+
+    if (sesi && sesi.game === 'ttt') {
+      if (sub === 'stop' || sub === 'batal' || sub === 'end') {
+        if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa membatalkan cuma host.'); return true; }
+        if (sesi.timer) clearTimeout(sesi.timer);
+        bubar(kunci, sesi);
+        await ctx.reply('✅ Tic tac toe dibatalkan.');
+        return true;
+      }
+      if (sesi.fase === 'lobi') {
+        if (sesi.pemain.includes(sender)) { await ctx.reply('⏳ Kamu sudah di lobi, tunggu lawan masuk ya.'); return true; }
+        // pemain kedua masuk -> langsung mulai
+        if (sesi.timer) clearTimeout(sesi.timer);
+        sesi.pemain.push(sender);
+        sesi.fase = 'main';
+        sesi.papan = Array(9).fill(null);
+        sesi.giliran = 0;
+        sesi.lewat = {};
+        await kirim(ctx,
+          `🎮 *TIC TAC TOE* — @${nomor(sesi.pemain[0])} vs @${nomor(sesi.pemain[1])} mulai!\n` +
+          teksTtt(sesi),
+          [...sesi.pemain],
+        );
+        pasangTimerTtt(ctx, kunci, sesi);
+        return true;
+      }
+      // fase main: langkah pakai nomor
+      if (/^[1-9]$/.test(sub)) {
+        if (sesi.pemain[sesi.giliran] !== sender) {
+          await ctx.reply('⏳ Bukan giliran kamu.');
+          return true;
+        }
+        return langkahTtt(ctx, kunci, sesi, sub);
+      }
+      await ctx.reply(`Game sedang jalan. Ketik nomor 1-9 buat langkah, atau *${ctx.prefix}ttt stop*.`);
+      return true;
+    }
+
+    if (sesi) { await ctx.reply(`⚠️ Masih ada game *${sesi.game}* jalan di grup ini.`); return true; }
+
+    // belum ada sesi -> buka lobi 1 menit
+    const baru = {
+      game: 'ttt',
+      botId: ctx.botData.id,
+      jid: ctx.jid,
+      host: sender,
+      pemain: [sender],
+      fase: 'lobi',
+      papan: Array(9).fill(null),
+      giliran: 0,
+      lewat: {},
+      timer: null,
+    };
+    SESI.set(kunci, baru);
+
+    await kirim(
+      ctx,
+      `🎮 *TIC TAC TOE* — lobi dibuka oleh @${nomor(sender)}\n` +
+      `Yang mau ikut ketik *${ctx.prefix}ttt* — pemain kedua langsung masuk dan game mulai.\n` +
+      `⏱ 60 detik.`,
+      [sender],
+    );
+    baru.timer = setTimeout(() => {
+      baru.timer = null;
+      if (SESI.get(kunci) !== baru) return;
+      bubar(kunci, baru);
+      kirimJid(ctx, baru.jid, `⌛ Tantangan tic tac toe kedaluwarsa — nggak ada yang dipaksa main.`, [sender, lawan]);
+    }, WAKTU.TERIMA);
     return true;
   }
 
