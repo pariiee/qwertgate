@@ -28,6 +28,8 @@ const WAKTU = {
 
 const TARUHAN_DEFAULT = 50;
 const HADIAH_SAMBUNG = 300;
+const HADIAH_TTT_MENANG = { money: 250, xp: 30 };
+const HADIAH_TTT_SERI = { money: 100 };
 const HADIAH_KUIS = 250;
 const HADIAH_KUIS_SERI = 100;
 
@@ -464,9 +466,21 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
 
   let juara = null;
   let kalah = null;
-  if (pa && !pb) { juara = a; kalah = b; }
-  else if (pb && !pa) { juara = b; kalah = a; }
-  else {
+  if ((pa && !pb) || (pb && !pa)) {
+    const yangPilih = pa ? a : b;
+    const yangDiem = pa ? b : a;
+    tutup();
+    kirimJid(
+      ctx,
+      tujuan,
+      `⚔️ *SUIT* — ${alasan || 'batas waktu'}\n\n` +
+      `@${nomor(yangPilih)} udah pilih, tapi @${nomor(yangDiem)} nggak jawab.\n` +
+      `💤 Dibatalkan — saldo dua-duanya *aman*, nggak ada money yang dipotong.`,
+      [yangPilih, yangDiem],
+    );
+    return;
+  }
+  if (pa && pb) {
     const hasil = hasilSuit(pa, pb);
     if (hasil === 0) {
       tutup();
@@ -517,8 +531,33 @@ const GARIS_MENANG = [
   [0, 4, 8], [2, 4, 6],
 ];
 
+const TAMPIL = { X: '❌', O: '⭕' };
+const { applyXpGain } = require('./03-fun-rpg');
+
+async function kasihHadiah(ctx, jid, hadiah) {
+  let okMoney = false;
+  let okXp = false;
+  if (hadiah.money) {
+    try { await db.rpg.tambah(ctx.botData.id, jid, { money: hadiah.money }); okMoney = true; }
+    catch (e) { console.log('[ttt] money gagal', e.message); }
+  }
+  if (hadiah.xp) {
+    try { const r = await applyXpGain(ctx.botData.id, jid, hadiah.xp); okXp = !!r; }
+    catch (e) { console.log('[ttt] xp gagal', e.message); }
+  }
+  return { okMoney, okXp };
+}
+
+function teksHadiah(h, hadiah) {
+  const bagian = [];
+  if (h.okMoney) bagian.push(`💰 +${hadiah.money} money`);
+  if (h.okXp) bagian.push(`✨ +${hadiah.xp} XP`);
+  if (!bagian.length) return `⚠️ Hadiah nggak terkirim (akun belum terdaftar).`;
+  return bagian.join(' • ');
+}
+
 function papanTtt(papan) {
-  const isi = (i) => papan[i] || String(i + 1);
+  const isi = (i) => (papan[i] ? TAMPIL[papan[i]] : String(i + 1));
   return (
     `\n ${isi(0)} │ ${isi(1)} │ ${isi(2)} \n` +
     '───┼───┼───\n' +
@@ -544,16 +583,16 @@ function teksTtt(sesi, catatan) {
   const giliran = sesi.giliran;
   return (
     `🎮 *TIC TAC TOE*\n` +
-    `${simbol[0]} @${nomor(a)}   ${simbol[1]} @${nomor(b)}\n` +
+    `❌ ${nomor(a)}   ⭕ ${nomor(b)}\n` +
     papanTtt(sesi.papan) + '\n\n' +
     (catatan ? `${catatan}\n` : '') +
-    `Giliran: @${nomor(sesi.pemain[giliran])} (${simbol[giliran]}) — ketik nomor *1-9*.`
+    `Giliran: ${TAMPIL[simbol[giliran]]} @${nomor(sesi.pemain[giliran])} — ketik nomor *1-9*.`
   );
 }
 
 function pasangTimerTtt(ctx, kunci, sesi) {
   if (sesi.timer) clearTimeout(sesi.timer);
-  sesi.timer = setTimeout(() => {
+  sesi.timer = setTimeout(async () => {
     sesi.timer = null;
     if (SESI.get(kunci) !== sesi) return;
     const siapa = sesi.pemain[sesi.giliran];
@@ -563,12 +602,14 @@ function pasangTimerTtt(ctx, kunci, sesi) {
     if (sesi.lewat[siapa] >= 2) {
       const lawan = sesi.pemain[1 - sesi.giliran];
       bubar(kunci, sesi);
+      const dapat = await kasihHadiah(ctx, lawan, HADIAH_TTT_MENANG);
       kirimJid(
         ctx,
         sesi.jid,
         `⌛ @${nomor(siapa)} dua kali kehabisan waktu — dianggap kalah.\n` +
-        `🏆 Pemenang: @${nomor(lawan)}`,
-        [siapa, lawan],
+        `🏆 Pemenang: @${nomor(lawan)}\n` +
+        teksHadiah(dapat, HADIAH_TTT_MENANG),
+        [lawan],
       );
       return;
     }
@@ -609,11 +650,14 @@ async function langkahTtt(ctx, kunci, sesi, nomorSel) {
     const kalah = sesi.pemain[1 - sesi.giliran];
     const papanAkhir = papanTtt(sesi.papan);
     bubar(kunci, sesi);
+    const dapat = await kasihHadiah(ctx, menang, HADIAH_TTT_MENANG);
     kirimJid(
       ctx,
       sesi.jid,
-      `🎮 *TIC TAC TOE*\n${papanAkhir}\n\n🏆 @${nomor(menang)} menang (${simbol})!`,
-      [menang, kalah],
+      `🎮 *TIC TAC TOE*\n${papanAkhir}\n\n` +
+      `🏆 ${TAMPIL[simbol]} @${nomor(menang)} menang!\n` +
+      teksHadiah(dapat, HADIAH_TTT_MENANG),
+      [menang],
     );
     return true;
   }
@@ -622,18 +666,21 @@ async function langkahTtt(ctx, kunci, sesi, nomorSel) {
     if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
     const papanAkhir = papanTtt(sesi.papan);
     bubar(kunci, sesi);
+    const [pa, pb] = sesi.pemain;
+    await Promise.all([kasihHadiah(ctx, pa, HADIAH_TTT_SERI), kasihHadiah(ctx, pb, HADIAH_TTT_SERI)]);
     kirimJid(
       ctx,
       sesi.jid,
-      `🎮 *TIC TAC TOE*\n${papanAkhir}\n\n🤝 Seri! Papan penuh.`,
-      [...sesi.pemain],
+      `🎮 *TIC TAC TOE*\n${papanAkhir}\n\n🤝 Seri! Papan penuh.\n` +
+      `💰 Masing-masing dapat +${HADIAH_TTT_SERI.money} money.`,
+      [],
     );
     return true;
   }
 
   sesi.giliran = 1 - sesi.giliran;
   await ctx.react('✅');
-  kirimJid(ctx, sesi.jid, teksTtt(sesi), [...sesi.pemain]);
+  kirimJid(ctx, sesi.jid, teksTtt(sesi), [sesi.pemain[sesi.giliran]]);
   pasangTimerTtt(ctx, kunci, sesi);
   return true;
 }
@@ -647,8 +694,8 @@ async function mulaiTtt(ctx, kunci, sesi) {
   await kirimJid(
     ctx,
     sesi.jid,
-    `🎮 *TIC TAC TOE* — mulai!\n${teksTtt(sesi)}`,
-    [...sesi.pemain],
+    teksTtt(sesi),
+    [sesi.pemain[sesi.giliran]],
   );
   pasangTimerTtt(ctx, kunci, sesi);
 }
@@ -920,11 +967,7 @@ module.exports = async function arenaHandler(ctx) {
         sesi.papan = Array(9).fill(null);
         sesi.giliran = 0;
         sesi.lewat = {};
-        await kirim(ctx,
-          `🎮 *TIC TAC TOE* — @${nomor(sesi.pemain[0])} vs @${nomor(sesi.pemain[1])} mulai!\n` +
-          teksTtt(sesi),
-          [...sesi.pemain],
-        );
+        await kirim(ctx, teksTtt(sesi), [sesi.pemain[sesi.giliran]]);
         pasangTimerTtt(ctx, kunci, sesi);
         return true;
       }

@@ -1740,6 +1740,47 @@ module.exports = async function ownerHandler(ctx) {
       return true;
     }
 
+    // ── tarikbank [jumlah|all] [@user] ───────────────────────────────────────
+    case 'tarikbank': {
+      if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }
+      const mentioned = getMentionedFromCtx(ctx);
+      const target    = mentioned[0] || sender;
+      const kata      = ctx.args.filter(a => !a.startsWith('@')).join('').toLowerCase();
+      const semua     = kata === 'all' || kata === 'semua';
+      const row       = await cariRpg(botId, ctx.client, target);
+      if (!row || row.registered !== 1) {
+        await ctx.client.message.send(ctx.jid,
+          `❌ @${String(target).split('@')[0]} belum terdaftar!`, { mentions: [target] }
+        );
+        return true;
+      }
+      const bank   = Number(row.bank_money) || 0;
+      const wallet = Number(row.money) || 0;
+      const n      = semua ? bank : parseInt(kata, 10);
+      if (!n || isNaN(n) || n <= 0) {
+        await reply(
+          `Penggunaan: ${p}tarikbank <jumlah>\n` +
+          `Contoh: ${p}tarikbank 10000\n` +
+          `Atau tarik semua: ${p}tarikbank all\n\n` +
+          `Bank tersedia: *${bank.toLocaleString('id-ID')}*`
+        );
+        return true;
+      }
+      if (bank < n) {
+        await reply(`❌ Bank nggak cukup!\n\nBank: *${bank.toLocaleString('id-ID')}*`);
+        return true;
+      }
+      await db.rpg.ubah(botId, row.jid, { money: wallet + n, bank_money: bank - n });
+      await ctx.client.message.send(ctx.jid,
+        `🏦 *TARIK BANK*\n\n` +
+        `✅ *${n.toLocaleString('id-ID')} Money* pindah dari bank ke kantong\n\n` +
+        `👛 Kantong : *${(wallet + n).toLocaleString('id-ID')}*\n` +
+        `🏦 Bank    : *${(bank - n).toLocaleString('id-ID')}*`,
+        mentioned.length ? { mentions: [target] } : undefined
+      );
+      return true;
+    }
+
     // ── delmoney ─────────────────────────────────────────────────────────────
     case 'delmoney': {
       if (!await isOwner(ctx)) { await reply(mess.ownerOnly); return true; }

@@ -193,7 +193,7 @@ const ALL_COMMANDS = [...new Set([
   'addprem','delprem','listprem',
   'addsewa','delsewa','setsewa','ceksewa','listsewa','tambahsewa',
   'addxp','addmoney','addlimit','addhp','resetlimit','listuser',
-  'addlevel','dellevel','delmoney','delxp','dellimit',
+  'addlevel','dellevel','delmoney','delxp','dellimit','tarikbank',
   'cekprofil','resetprofil','listrank',
   'leaveall','listgroup','listgc','setlimitgc','gcutama',
   'addpremgrup','delpremgrup',
@@ -245,7 +245,7 @@ const CATS = {
   // saklarnya di config/globalSettings.js dan gate-nya OWNER BOT — jadi
   // nongkrongnya di sini, bukan di `grup`. `.on <nama>` tetap dijalanin dari
   // dalam grup, cuma izinnya owner.
-  owner:  ['ban','unban','block','unblock','broadcast','bcgc','bcgcht','backup','restore','clearsession','cleartmp','listblacklist','listblock','addprem','delprem','listprem','addsewa','delsewa','ceksewa','listsewa','tambahsewa','addxp','addmoney','addlimit','addhp','resetlimit','listuser','addlevel','dellevel','delmoney','delxp','dellimit','cekprofil','resetprofil','listrank','leaveall','listgroup','listgc','crm','crm2','addpremgrup','delpremgrup','addrespon','uprespon','delrespon','listrespon','addlist','updatelist','reset','restart','warn','unwarn','delwarn','resetwarn','listwarn'],
+  owner:  ['ban','unban','block','unblock','broadcast','bcgc','bcgcht','backup','restore','clearsession','cleartmp','listblacklist','listblock','addprem','delprem','listprem','addsewa','delsewa','ceksewa','listsewa','tambahsewa','addxp','addmoney','addlimit','addhp','resetlimit','listuser','addlevel','dellevel','delmoney','delxp','dellimit','tarikbank','cekprofil','resetprofil','listrank','leaveall','listgroup','listgc','crm','crm2','addpremgrup','delpremgrup','addrespon','uprespon','delrespon','listrespon','addlist','updatelist','reset','restart','warn','unwarn','delwarn','resetwarn','listwarn'],
 };
 
 // Label yang DITAMPILIN. Key kategori nggak boleh ada spasi (dipakai `.menu <key>`

@@ -3508,6 +3508,7 @@ module.exports._uji = {
 // bisa memanggilnya langsung. Tidak dipanggil dari plugin lain; tinggal
 // satu pintu dari handler di file ini.
 module.exports.updateMoneyDelta = updateMoneyDelta;
+module.exports.applyXpGain     = applyXpGain;
 module.exports.transferMoney    = transferMoney;
 module.exports.transferLimit    = transferLimit;
 module.exports.klaimBerkala     = klaimBerkala;
