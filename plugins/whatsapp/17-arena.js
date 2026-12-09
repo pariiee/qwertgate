@@ -23,6 +23,7 @@ const WAKTU = {
   GILIRAN: 25_000,
   SOAL: 20_000,
   SUIT: 45_000,
+  TTT: 45_000,
 };
 
 const TARUHAN_DEFAULT = 50;
