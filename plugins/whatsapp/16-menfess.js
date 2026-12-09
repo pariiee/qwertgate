@@ -530,7 +530,8 @@ module.exports = async function (ctx) {
     `💬 *MENFESS #${nomor}*\n\n` +
     `${pesan}\n\n` +
     '━━━━━━━━━━━━━━\n' +
-    `📮 Anonim — balas dengan reply pesan ini, atau \`.balasmenfess ${nomor} <pesan>\``;
+    '📮 *Cara membalas:* reply pesan ini untuk membalas secara anonim.\n' +
+    `   Bisa juga: .balasmenfess ${nomor} <pesan>`;
 
   let sent = null;
   try {
