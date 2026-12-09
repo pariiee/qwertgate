@@ -15,7 +15,7 @@
 
 const { db } = require('../../engine/store');
 
-const SESI = new Map();        // `${botId}:${jid}` -> sesi grup (sambung/kuis/suit)
+const SESI = global.__arenaSESI || (global.__arenaSESI = new Map()); // jid -> sesi grup (sambung/kuis/suit/ttt)
 const SUIT_TUNGGU = new Map(); // `${botId}:${jidPemain}` -> { sesi, giliran }
 
 const WAKTU = {
@@ -659,7 +659,12 @@ module.exports = async function arenaHandler(ctx) {
   const sesi = SESI.get(kunci);
   // Satu grup bisa dilayani beberapa bot. Yang menjalankan sesi cuma bot
   // pemiliknya; bot lain diam supaya nggak ada dua game/dua balasan.
-  if (sesi && sesi.botId !== ctx.botData.id) return false;
+  if (sesi && sesi.botId !== ctx.botData.id) {
+    // Lobi ttt boleh diambil alih bot lain di grup yang sama; game lain tetap milik bot pembuat.
+    const bolehAdopsi = isCmd && CMD_TTT.has(command) && sesi.game === 'ttt';
+    if (!bolehAdopsi) return false;
+    console.log('[ttt] adopsi lobi dari bot', sesi.botId, '->', ctx.botData.id);
+  }
 
   // ── Balasan suit di DM (pilihan harus rahasia) ─────────────────────────────
   // Dua bentuk: teks polos ("batu") atau perintah ".pilih batu" — yang kedua
@@ -891,6 +896,7 @@ module.exports = async function arenaHandler(ctx) {
 
   // ── .ttt — lobi terbuka, yang mau ikut ketik .ttt lagi ────────────────────
   if (CMD_TTT.has(command)) {
+    console.log('[ttt] cmd', {bot: ctx.botData.id, jid: ctx.jid, sesiBot: sesi && sesi.botId, game: sesi && sesi.game, fase: sesi && sesi.fase});
     if (!isGroup) { await ctx.reply('❌ Tic tac toe dimainkan di grup.'); return true; }
     const sub = String(ctx.args[0] || '').toLowerCase();
 
@@ -903,10 +909,12 @@ module.exports = async function arenaHandler(ctx) {
         return true;
       }
       if (sesi.fase === 'lobi') {
-        if (sesi.pemain.includes(sender)) { await ctx.reply('⏳ Kamu sudah di lobi, tunggu lawan masuk ya.'); return true; }
+        console.log('[ttt] lobi hit', {kunci, pemain:sesi.pemain, sender, fase:sesi.fase});
+        if (sesi.pemain.some(x=> nomor(x)===nomor(sender))) { await ctx.reply('⏳ Kamu sudah di lobi, tunggu lawan masuk ya.'); return true; }
         // pemain kedua masuk -> langsung mulai
         if (sesi.timer) clearTimeout(sesi.timer);
         sesi.pemain.push(sender);
+        sesi.botId = ctx.botData.id;
         sesi.fase = 'main';
         sesi.papan = Array(9).fill(null);
         sesi.giliran = 0;
@@ -921,7 +929,7 @@ module.exports = async function arenaHandler(ctx) {
       }
       // fase main: langkah pakai nomor
       if (/^[1-9]$/.test(sub)) {
-        if (sesi.pemain[sesi.giliran] !== sender) {
+        if (nomor(sesi.pemain[sesi.giliran]) !== nomor(sender)) {
           await ctx.reply('⏳ Bukan giliran kamu.');
           return true;
         }
@@ -959,8 +967,8 @@ module.exports = async function arenaHandler(ctx) {
       baru.timer = null;
       if (SESI.get(kunci) !== baru) return;
       bubar(kunci, baru);
-      kirimJid(ctx, baru.jid, `⌛ Tantangan tic tac toe kedaluwarsa — nggak ada yang dipaksa main.`, [sender, lawan]);
-    }, WAKTU.TERIMA);
+      kirimJid(ctx, baru.jid, `⌛ Lobi tic tac toe sepi 2 menit — dibatalkan.`, [sender]);
+    }, 120_000);
     return true;
   }
 
