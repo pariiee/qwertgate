@@ -35,7 +35,7 @@ const CMD_SUIT = new Set(['suit', 'suten', 'sut']);
 const CMD_PILIH = new Set(['pilih', 'suitpilih']);
 
 // ─── Helper umum ──────────────────────────────────────────────────────────────
-const kunciGrup = (ctx) => `${ctx.botData.id}:${ctx.jid}`;
+const kunciGrup = (ctx) => ctx.jid;  // satu sesi per grup, lintas bot
 const nomor = (jid) => String(jid || '').split('@')[0];
 const rupiah = (n) => Number(n || 0).toLocaleString('id-ID');
 
@@ -119,6 +119,38 @@ function kamus() {
 /** Ekor kata 2 huruf — inilah awalan yang wajib dipakai kata berikutnya. */
 const sambunganKata = (kata) => String(kata || '').slice(-2).toLowerCase();
 
+let GAUL = null;
+
+/** Kamus bahasa sehari-hari (assets/kata-gaul.txt): ngakak, nggak, mager, dll. */
+function kamusGaul() {
+  if (GAUL) return GAUL;
+  GAUL = new Set();
+  try {
+    const berkas = path.join(__dirname, '../../assets/kata-gaul.txt');
+    for (const baris of fs.readFileSync(berkas, 'utf8').split('\n')) {
+      const k = baris.trim();
+      if (k) GAUL.add(k);
+    }
+  } catch (e) {
+    console.log('[arena] kamus gaul tidak terbaca:', e.message);
+  }
+  return GAUL;
+}
+
+/**
+ * Bentuk yang wajar walau nggak ada di kamus mana pun.
+ * Dasarnya cuma pola: ada vokal, nggak ada 3 huruf sama berturut, nggak ada
+ * 4 konsonan beruntun (penanda kata asal seperti "sdfgh"), tanpa x/q/z.
+ */
+function bentukWajar(kata) {
+  if (kata.length < 4 || kata.length > 20) return false;
+  if (!/[aiueo]/.test(kata)) return false;
+  if (/(.)\1\1/.test(kata)) return false;
+  if (/[bcdfghjklmnpqrstvwxyz]{4}/.test(kata)) return false;
+  if (/[xqz]/.test(kata)) return false;
+  return true;
+}
+
 /**
  * Kenapa aturannya begini: sambung per huruf terlalu gampang (asalkan diawali
  * huruf yang sama), jadi orang bisa ngarang. Sekarang sambungannya 2 huruf dan
@@ -128,9 +160,9 @@ const sambunganKata = (kata) => String(kata || '').slice(-2).toLowerCase();
 function kataSah(kata, sambung) {
   if (!/^[a-z]{4,}$/.test(kata)) return 'minimal 4 huruf, tanpa spasi atau tanda';
   if (!kata.startsWith(sambung)) return `harus diawali *${sambung.toUpperCase()}*`;
-  const K = kamus();
-  if (K.size && !K.has(kata)) return 'bukan kata baku (nggak ada di kamus)';
-  return null;
+  if (kamus().has(kata) || kamusGaul().has(kata)) return null;
+  if (bentukWajar(kata)) return null;
+  return 'bukan kata yang dikenali (cek ejaan)';
 }
 
 function daftarPemainSambung(sesi) {
@@ -156,7 +188,7 @@ function mulaiSambung(ctx, kunci, sesi) {
     ctx,
     `🔤 *SAMBUNG KATA — MULAI!*\n\nKata pembuka: *${sesi.kata}*\n\n` +
     `Giliran @${nomor(sekarang)}: kirim kata yang diawali *${sambung.toUpperCase()}* ` +
-    `(min. 4 huruf, harus kata baku, nggak boleh yang sudah dipakai).\n` +
+    `(min. 4 huruf, kata baku atau bahasa sehari-hari, nggak boleh yang sudah dipakai).\n` +
     `⏱ ${WAKTU.GILIRAN / 1000} detik.`,
     [sekarang],
   );
@@ -478,6 +510,9 @@ module.exports = async function arenaHandler(ctx) {
   const { isGroup, isCmd, command, sender } = ctx;
   const kunci = kunciGrup(ctx);
   const sesi = SESI.get(kunci);
+  // Satu grup bisa dilayani beberapa bot. Yang menjalankan sesi cuma bot
+  // pemiliknya; bot lain diam supaya nggak ada dua game/dua balasan.
+  if (sesi && sesi.botId !== ctx.botData.id) return false;
 
   // ── Balasan suit di DM (pilihan harus rahasia) ─────────────────────────────
   // Dua bentuk: teks polos ("batu") atau perintah ".pilih batu" — yang kedua
@@ -497,7 +532,7 @@ module.exports = async function arenaHandler(ctx) {
     await dm(ctx, sender, `✅ Pilihan kamu tersimpan: ${PILIHAN[pilihan]} ${pilihan}. Tunggu lawan ya.`);
 
     if (sesiSuit.pemain.every((p) => sesiSuit.pilih[p])) {
-      await selesaikanSuit(ctx, `${ctx.botData.id}:${sesiSuit.jid}`, sesiSuit, null);
+      await selesaikanSuit(ctx, sesiSuit.jid, sesiSuit, null);
     }
     return true;
   }
@@ -574,7 +609,7 @@ module.exports = async function arenaHandler(ctx) {
       `Host: @${nomor(sender)}\n` +
       `Peserta lain: ketik *${ctx.prefix}sambung* buat gabung (boleh banyak, minimal 2).\n` +
       `Host: *${ctx.prefix}sambung mulai* buat gas, *${ctx.prefix}sambung stop* buat batalin.\n\n` +
-      `Aturan: sambung 2 huruf terakhir jadi awalan kata berikutnya, wajib kata baku, nggak boleh ngulang.\n\n` +
+      `Aturan: sambung 2 huruf terakhir jadi awalan kata berikutnya, kata baku / bahasa sehari-hari, nggak boleh ngulang.\n\n` +
       `⏱ Mulai otomatis dalam ${WAKTU.LOBI / 1000} detik.`,
       [sender],
     );
