@@ -22,6 +22,7 @@ const WAKTU = {
   GILIRAN: 25_000,
   SOAL: 20_000,
   SUIT: 45_000,
+  TERIMA: 60_000,   // batas lawan menyetujui taruhan
 };
 
 const TARUHAN_DEFAULT = 50;
@@ -504,38 +505,45 @@ function hasilSuit(a, b) {
 
 async function selesaikanSuit(ctx, kunci, sesi, alasan) {
   if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
-  const tujuan = sesi.jid || ctx.jid;   // hasil selalu di grup asal tantangan
+  const tujuan = sesi.jid || ctx.jid;
   const [a, b] = sesi.pemain;
   const pa = sesi.pilih[a] || null;
   const pb = sesi.pilih[b] || null;
   const tutup = () => bubar(kunci, sesi);
 
-  if (!pa && !pb) {
+  // Wajib dua-duanya memilih. Kalau cuma satu, taruhan batal — ini yang
+  // mencegah kantong orang lain dikuras tanpa dia main.
+  if (!pa || !pb) {
     tutup();
-    kirimJid(ctx, tujuan, `⌛ ${alasan}\nSuit dibatalkan, nggak ada yang memilih.`);
+    kirimJid(
+      ctx,
+      tujuan,
+      `⌛ Suit dibatalkan — ${alasan || 'salah satu pihak nggak memilih'}.\n` +
+      `Nggak ada money yang dipotong.`,
+      [a, b],
+    );
     return;
   }
 
-  let juara = null;
-  let kalah = null;
-  if (pa && !pb) { juara = a; kalah = b; }
-  else if (pb && !pa) { juara = b; kalah = a; }
-  else {
-    const hasil = hasilSuit(pa, pb);
-    if (hasil === 0) {
-      tutup();
-      kirimJid(
-        ctx,
-        tujuan,
-        `⚔️ *SUIT* — @${nomor(a)} ${PILIHAN[pa]} ${pa}  vs  ${PILIHAN[pb]} ${pb} @${nomor(b)}\n\n` +
-        `Seri! Taruhan dikembalikan, nggak ada yang hilang.`,
-        [a, b],
-      );
-      return;
-    }
-    juara = hasil > 0 ? a : b;
-    kalah = hasil > 0 ? b : a;
+  const hasil = hasilSuit(pa, pb);
+  const barisPilihan =
+    `@${nomor(a)}: ${PILIHAN[pa]} ${pa}\n` +
+    `@${nomor(b)}: ${PILIHAN[pb]} ${pb}`;
+
+  if (hasil === 0) {
+    tutup();
+    kirimJid(
+      ctx,
+      tujuan,
+      `⚔️ *SUIT* — @${nomor(a)} ${PILIHAN[pa]} ${pa}  vs  ${PILIHAN[pb]} ${pb} @${nomor(b)}\n\n` +
+      `Seri! Taruhan dikembalikan, nggak ada yang hilang.`,
+      [a, b],
+    );
+    return;
   }
+
+  const juara = hasil > 0 ? a : b;
+  const kalah = hasil > 0 ? b : a;
 
   let catatan = '';
   if (sesi.taruhan > 0) {
@@ -548,17 +556,61 @@ async function selesaikanSuit(ctx, kunci, sesi, alasan) {
     }
   }
 
-  const barisPilihan =
-    `@${nomor(a)}: ${pa ? `${PILIHAN[pa]} ${pa}` : '— nggak memilih'}\n` +
-    `@${nomor(b)}: ${pb ? `${PILIHAN[pb]} ${pb}` : '— nggak memilih'}`;
-
   tutup();
   kirimJid(
     ctx,
     tujuan,
-    `⚔️ *SUIT*${alasan ? ` (${alasan})` : ''}\n\n${barisPilihan}\n\n` +
-    `🏆 Pemenang: @${nomor(juara)}${catatan}`,
+    `⚔️ *SUIT*\n\n${barisPilihan}\n\n🏆 Pemenang: @${nomor(juara)}${catatan}`,
     [a, b, juara],
+  );
+}
+
+/** Lawan menekan "terima": buka tahap pilih untuk dua-duanya. */
+async function setujuSuit(ctx, sesi) {
+  if (!sesi || sesi.fase !== 'terima') return;
+  sesi.fase = 'pilih';
+  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+
+  const instruksi =
+    `⚔️ *SUIT — pilih diam-diam*\n\n` +
+    `Balas di chat ini, jangan di grup:\n` +
+    `• batu 🪨\n• gunting ✂️\n• kertas 📄\n\n` +
+    `⏱ ${WAKTU.SUIT / 1000} detik.`;
+
+  for (const p of sesi.pemain) {
+    SUIT_TUNGGU.set(`${sesi.botId}:${p}`, { sesi, peran: 'pilih' });
+    await dm(ctx, p, instruksi);
+  }
+
+  const penantang = sesi.pemain[0];
+  const lawan = sesi.pemain[1];
+  await kirimJid(
+    ctx,
+    sesi.jid,
+    `✅ @${nomor(lawan)} setuju ikut taruhan.\n` +
+    `Sekarang dua-duanya pilih batu/gunting/kertas di DM bot (${WAKTU.SUIT / 1000} detik).\n` +
+    `Uang baru berpindah setelah dua-duanya memilih.`,
+    [penantang, lawan],
+  );
+
+  sesi.timer = setTimeout(() => {
+    sesi.timer = null;
+    if (SESI.get(sesi.jid) === sesi) selesaikanSuit(ctx, sesi.jid, sesi, 'waktu pilih habis');
+  }, WAKTU.SUIT);
+}
+
+/** Batal karena ditolak / nggak dijawab. Nggak ada uang yang bergerak. */
+async function batalSuit(ctx, sesi, alasan) {
+  if (!sesi) return;
+  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+  const kunci = sesi.jid;
+  const [a, b] = sesi.pemain;
+  bubar(kunci, sesi);
+  kirimJid(
+    ctx,
+    kunci,
+    `⌛ Suit dibatalkan — ${alasan}.\nNggak ada money yang dipotong.`,
+    [a, b],
   );
 }
 
@@ -571,21 +623,37 @@ module.exports = async function arenaHandler(ctx) {
   // pemiliknya; bot lain diam supaya nggak ada dua game/dua balasan.
   if (sesi && sesi.botId !== ctx.botData.id) return false;
 
-  // ── Balasan suit di DM (pilihan harus rahasia) ─────────────────────────────
-  // Dua bentuk: teks polos ("batu") atau perintah ".pilih batu" — yang kedua
-  // dipakai kalau teks polos kebetulan ditelan plugin lain.
+  // ── Balasan suit di DM: tahap setuju, lalu tahap pilih ─────────────────────
+  // Taruhan nggak boleh jalan tanpa persetujuan orang yang ditantang. Semua
+  // uang baru bergerak setelah dua-duanya setuju DAN dua-duanya sudah pilih.
   if (!isGroup) {
-    const tunggu = SUIT_TUNGGU.get(`${ctx.botData.id}:${sender}`);
+    const kunciTunggu = `${ctx.botData.id}:${sender}`;
+    const tunggu = SUIT_TUNGGU.get(kunciTunggu);
     if (!tunggu) return false;
+    const { sesi: sesiSuit, peran } = tunggu;
+
+    if (peran === 'terima') {
+      const jawab = String(isCmd ? ctx.args[0] : ctx.body || '').trim().toLowerCase();
+      if (['terima', 'ikut', 'ya', 'y', 'ok', 'gas', 'boleh'].includes(jawab)) {
+        await setujuSuit(ctx, sesiSuit);
+        return true;
+      }
+      if (['tolak', 'tidak', 'gak', 'nggak', 'no', 'batal'].includes(jawab)) {
+        await batalSuit(ctx, sesiSuit, 'ditolak lawan');
+        return true;
+      }
+      await dm(ctx, sender, 'Balas *terima* buat ikut taruhan, atau *tolak* buat menolak.');
+      return true;
+    }
+
     if (isCmd && !CMD_PILIH.has(command)) return false;
     const pilihan = bacaPilihan(isCmd ? ctx.args[0] : ctx.body);
     if (!pilihan) {
       await dm(ctx, sender, 'Pilih salah satu: *batu*, *gunting*, atau *kertas*.');
       return true;
     }
-    const { sesi: sesiSuit } = tunggu;
     sesiSuit.pilih[sender] = pilihan;
-    SUIT_TUNGGU.delete(`${ctx.botData.id}:${sender}`);
+    SUIT_TUNGGU.delete(kunciTunggu);
     await dm(ctx, sender, `✅ Pilihan kamu tersimpan: ${PILIHAN[pilihan]} ${pilihan}. Tunggu lawan ya.`);
 
     if (sesiSuit.pemain.every((p) => sesiSuit.pilih[p])) {
@@ -763,34 +831,37 @@ module.exports = async function arenaHandler(ctx) {
       jid: ctx.jid,
       host: sender,
       pemain: [sender, lawan],
+      fase: 'terima',
       pilih: {},
       taruhan,
       timer: null,
     };
     SESI.set(kunci, baru);
-    SUIT_TUNGGU.set(`${ctx.botData.id}:${sender}`, { sesi: baru });
-    SUIT_TUNGGU.set(`${ctx.botData.id}:${lawan}`, { sesi: baru });
+    // Yang ditantang harus menyetujui dulu. Penantang nggak dapat apa pun
+    // sebelum itu — jadi nggak ada jalan buat "narik" uang orang.
+    SUIT_TUNGGU.set(`${ctx.botData.id}:${lawan}`, { sesi: baru, peran: 'terima' });
 
-    const instruksi =
-      `⚔️ *SUIT — pilih diam-diam*\n\n` +
-      `Pilih salah satu, balas di chat ini (boleh juga .pilih batu):\n` +
-      `• batu 🪨\n• gunting ✂️\n• kertas 📄\n\n` +
-      `⏱ ${WAKTU.SUIT / 1000} detik. Pilihan kamu nggak akan dikirim ke grup.`;
-
-    await dm(ctx, sender, instruksi);
-    await dm(ctx, lawan, `Kamu ditantang suit oleh @${nomor(sender)}.\n\n${instruksi}`);
+    const nilaiTaruhan = taruhan > 0 ? `${rupiah(taruhan)} money` : 'tanpa taruhan';
+    await dm(ctx, sender, `Tantangan terkirim ke @${nomor(lawan)} (${nilaiTaruhan}).\nUang baru bergerak kalau dia setuju dan dua-duanya sudah memilih.`);
+    await dm(
+      ctx,
+      lawan,
+      `⚔️ @${nomor(sender)} menantang kamu suit di grup.\nTaruhan: *${nilaiTaruhan}*\n\n` +
+      `Balas *terima* buat ikut, atau *tolak* buat menolak.\n` +
+      `⏱ ${WAKTU.TERIMA / 1000} detik — kalau nggak dijawab, tantangan batal sendiri.`,
+    );
 
     baru.timer = setTimeout(() => {
       baru.timer = null;
-      if (SESI.get(kunci) === baru) selesaikanSuit(ctx, kunci, baru, 'waktu habis');
-    }, WAKTU.SUIT);
+      if (SESI.get(kunci) === baru) batalSuit(ctx, baru, 'lawan nggak menjawab');
+    }, WAKTU.TERIMA);
 
     await kirim(
       ctx,
       `⚔️ *SUIT* — @${nomor(sender)} menantang @${nomor(lawan)}\n` +
-      `Taruhan: *${taruhan > 0 ? `${rupiah(taruhan)} money` : 'tanpa taruhan'}*\n\n` +
-      `Cek DM bot ya, pilih *batu / gunting / kertas* di sana (rahasia).\n` +
-      `⏱ ${WAKTU.SUIT / 1000} detik.`,
+      `Taruhan: *${nilaiTaruhan}*\n\n` +
+      `Nunggu @${nomor(lawan)} setuju lewat DM bot dulu.\n` +
+      `Belum ada money yang dipotong sampai dua-duanya memilih.`,
       [sender, lawan],
     );
     return true;
