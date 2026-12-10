@@ -51,6 +51,18 @@ function getMentionedFromCtx(ctx) {
   // Biar `.addlimit 100` sambil balas pesan user tetap jalan.
   const q = ci?.participant || ctx.msg?.quoted?.sender || ctx.quoted?.sender || null;
   if (q) return [isLid(q) ? (lidToPn(q) || q) : q];
+
+  // Tidak ada tag & tidak reply → cek nomor telepon di argumen.
+  // Contoh: `.addlimit 628123456789 100` / `.addxp 081234567890 50`
+  // Token nomor dibuang dari ctx.args supaya parse jumlah tetap benar.
+  const args = Array.isArray(ctx.args) ? ctx.args : [];
+  const idxNomor = args.findIndex((a) => /^(\+?62|0)\d{7,14}$/.test(String(a).replace(/[-\s.]/g, '')));
+  if (idxNomor >= 0 && idxNomor < args.length - 1) {
+    let nomor = String(args[idxNomor]).replace(/\D/g, '');
+    if (nomor.startsWith('0')) nomor = '62' + nomor.slice(1);
+    ctx.args = args.filter((_, i) => i !== idxNomor);
+    return [`${nomor}@s.whatsapp.net`];
+  }
   return [];
 }
 
@@ -1556,7 +1568,8 @@ module.exports = async function ownerHandler(ctx) {
       if (!target || !jumlah || isNaN(jumlah)) {
         await reply(
           `Penggunaan: ${p}addlimit @user <jumlah>\n` +
-          `Atau balas (reply) pesan user lalu kirim: ${p}addlimit <jumlah>\n\n` +
+          `Atau balas (reply) pesan user, atau sebut nomornya:\n` +
+          `${p}addlimit 628123456789 100\n\n` +
           `Contoh: ${p}addlimit @John 10`
         );
         return true;
