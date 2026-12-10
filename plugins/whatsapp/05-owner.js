@@ -21,7 +21,7 @@ const { addStickerExif } = require('../../engine/sticker');
 const { markPendingSewa } = require('../../engine/pendingSewa');
 const { uploadInfo } = require('../../engine/api');
 const { genThumbnail } = require('../../engine/thumbnail');
-const { participantPhones, participantJids, lidToPn, lidToPnAsync, pnToLid, pnToLidAsync } = require('../../engine/jid');
+const { participantPhones, participantJids, isLid, lidToPn, lidToPnAsync, pnToLid, pnToLidAsync } = require('../../engine/jid');
 const { proto } = require('zapo-js');
 const { getRankByLevel } = require('./03-fun-rpg');
 const { ALL_COMMANDS, CATS, CAT_KEYS, catLabel } = require('./01-info');
@@ -34,7 +34,24 @@ const warnLoaded    = new Set(); // botId yang warnData-nya sudah di-load dari D
 const sewaIndexMap  = new Map(); // `${botId}` -> [groupJid, ...] — index dari .listsewa terakhir
 
 function getMentionedFromCtx(ctx) {
-  return ctx.msg?.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
+  const m  = ctx.msg?.message || {};
+  const ci = m.extendedTextMessage?.contextInfo
+          || m.imageMessage?.contextInfo
+          || m.videoMessage?.contextInfo
+          || m.documentMessage?.contextInfo
+          || m.stickerMessage?.contextInfo
+          || m.audioMessage?.contextInfo
+          || null;
+
+  const list = (ci?.mentionedJid?.length ? ci.mentionedJid : null)
+            || (ctx.mentioned?.length ? ctx.mentioned : null);
+  if (list && list.length) return list;
+
+  // Tidak ada tag → pakai pengirim pesan yang di-reply.
+  // Biar `.addlimit 100` sambil balas pesan user tetap jalan.
+  const q = ci?.participant || ctx.msg?.quoted?.sender || ctx.quoted?.sender || null;
+  if (q) return [isLid(q) ? (lidToPn(q) || q) : q];
+  return [];
 }
 
 // ─── Helper: parse durasi string ke milliseconds ──────────────────────────────
@@ -1537,7 +1554,11 @@ module.exports = async function ownerHandler(ctx) {
       const jumlah    = parseInt(ctx.args.filter(a => !a.startsWith('@')).join(''), 10);
 
       if (!target || !jumlah || isNaN(jumlah)) {
-        await reply(`Penggunaan: ${p}addlimit @user <jumlah>\n\nContoh: ${p}addlimit @John 10`);
+        await reply(
+          `Penggunaan: ${p}addlimit @user <jumlah>\n` +
+          `Atau balas (reply) pesan user lalu kirim: ${p}addlimit <jumlah>\n\n` +
+          `Contoh: ${p}addlimit @John 10`
+        );
         return true;
       }
 
