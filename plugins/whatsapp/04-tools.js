@@ -246,6 +246,76 @@ module.exports = async function toolsHandler(ctx) {
     return false;
   }
 
+  // ─── Helper: cari di Spotify → unduh audio langsung (jalur utama .play) ────
+  // api/search/spotify kasih metadata, api/download/spotify kasih audio base64.
+  // Jauh lebih cepat dari yt-dlp (≈6 detik vs ≈20 detik buat 1 lagu).
+  // Balikin { ok, buf, mime, title, artist, dur } atau { ok:false, alasan }.
+  async function ambilAudioSpotify(kueri) {
+    const axios = require('axios');
+    const base = process.env.BASE_API;
+    const key = process.env.KEY_API;
+    const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
+    // 1) cari lagu
+    let list = [];
+    for (let coba = 0; coba < 2 && !list.length; coba++) {
+      try {
+        const res = await axios.get(`${base}api/search/spotify`, {
+          params: { query: kueri },
+          headers: { 'X-API-Key': key },
+          timeout: 25000,
+          validateStatus: () => true,
+        });
+        const d = (res.data?.result ?? res.data?.results);
+        list = Array.isArray(d) ? d : (d?.tracks || []);
+      } catch { /* coba sekali lagi */ }
+    }
+    if (!list.length) return { ok: false, alasan: 'Lagu tidak ditemukan di Spotify.' };
+
+    // 2) pilih yang judul+artisnya paling cocok, bukan asal item pertama
+    const tokens = norm(kueri).split(' ').filter(t => t.length > 1);
+    const skor = (s) => {
+      const teks = norm(`${s.name || ''} ${s.artist || ''}`);
+      return tokens.reduce((n, tk) => n + (teks.includes(tk) ? 1 : 0), 0);
+    };
+    const top = [...list].sort((a, b) => skor(b) - skor(a))[0];
+    const tid = top.tid || String(top.url || top.link || '').split('/track/')[1];
+    if (!tid) return { ok: false, alasan: 'Lagu tidak punya link Spotify yang valid.' };
+
+    // 3) unduh audionya (base64 di dalam JSON, sekali coba ulang kalau gagal)
+    let hasil = null;
+    for (let coba = 0; coba < 2 && !hasil; coba++) {
+      try {
+        const res = await axios.get(`${base}api/download/spotify`, {
+          params: { url: `https://open.spotify.com/track/${tid}` },
+          headers: { 'X-API-Key': key },
+          timeout: 120000,
+          maxContentLength: 64 * 1024 * 1024,
+          maxBodyLength: 64 * 1024 * 1024,
+        });
+        const d = res.data?.result;
+        if (d?.downloadUrl) hasil = d;
+      } catch { /* coba sekali lagi */ }
+    }
+    if (!hasil) return { ok: false, alasan: 'Gagal mengunduh audio dari Spotify.' };
+
+    const url = String(hasil.downloadUrl);
+    const koma = url.indexOf(',');
+    const mimeHeader = koma > 0 ? url.slice(5, koma).split(';')[0].trim() : '';
+    const mime = hasil.contentType || mimeHeader || 'audio/mp4';
+    const buf = Buffer.from(koma > 0 ? url.slice(koma + 1) : url, 'base64');
+    if (!buf.length) return { ok: false, alasan: 'File audio dari Spotify kosong.' };
+
+    return {
+      ok: true,
+      buf,
+      mime,
+      title: top.name || kueri,
+      artist: top.artist || '',
+      dur: top.duration || '',
+    };
+  }
+
   // ─── Helper: cari + unduh audio lagu (yt-dlp local → ffmpeg mp3) ───────────
   // Dipakai bareng `.play`, `.spotify` (tombol), dan `.spotifydl` (fallback
   // waktu spotidown.app mati). Balikin { ok, buf, mime, title, artist, dur }
@@ -2968,7 +3038,9 @@ ${rapikanError(e)}`); }
       if (!qPlay) { await reply(`Penggunaan: ${p}play <judul lagu>\nContoh: ${p}play dalinda`); return true; }
       try {
         await react(mess.reactLoading);
-        const lagu = await ambilAudioLagu(qPlay);
+        // Jalur utama: Spotify (cepat). Kalau gagal, balik ke yt-dlp lokal.
+        let lagu = await ambilAudioSpotify(qPlay);
+        if (!lagu.ok) lagu = await ambilAudioLagu(qPlay);
         if (!lagu.ok) throw new Error(lagu.alasan);
         await react(mess.reactSuccess);
         await client.message.send(jid, { type: 'audio', media: lagu.buf, mimetype: lagu.mime });
