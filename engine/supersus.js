@@ -1,0 +1,575 @@
+'use strict';
+
+/**
+ * engine/supersus.js — game deduksi sosial "SuperSus" untuk grup.
+ *
+ * Alur: lobi → malam (aksi rahasia via DM) → rapat (diskusi + voting) → ulang.
+ * Crew menang kalau semua impostor mati; impostor menang kalau jumlah mereka
+ * sudah >= jumlah crew yang hidup.
+ *
+ * State disimpan di memori per bot (Map per grup) — cukup untuk satu sesi
+ * main, tidak perlu tabel DB baru.
+ */
+
+const { efekAktif } = require('./karakter');
+const { lidToPn } = require('./jid');
+
+const MIN_PEMAIN = 4;
+const MAX_PEMAIN = 10;
+const DURASI = { lobi: 5 * 60 * 1000, malam: 60 * 1000, rapat: 60 * 1000 };
+
+const bare = (j) => String(j || '').split('@')[0].split(':')[0];
+const digit = (j) => bare(j).replace(/\D/g, '');
+
+function acak(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const AKSI_PERAN = {
+  impostor: 'bunuh',
+  sheriff: 'tembak',
+  medic: 'lindungi',
+  detektif: 'cek',
+};
+
+const NAMA_PERAN = {
+  impostor: '😈 Impostor',
+  sheriff: '🎯 Sheriff',
+  medic: '💉 Medic',
+  detektif: '🔍 Detektif',
+  crew: '👷 Crew',
+};
+
+class SuperSus {
+  constructor({ db, botId, log, client } = {}) {
+    this.db = db;
+    this.botId = Number(botId) || 0;
+    this.log = log || (() => {});
+    this._klien = client || null;
+    this.games = new Map();      // groupJid -> game
+    this.urut = 0;
+  }
+
+  /* ── util kirim ──────────────────────────────────────────────────────── */
+  klien() {
+    if (this._klien) return this._klien;
+    const { getClient } = require('./runtime');
+    return getClient(this.botId) || getClient(String(this.botId)) || null;
+  }
+
+  async kirim(jid, isi, opsi) {
+    const c = this.klien();
+    if (!c) { this.log('klien belum siap', jid); return false; }
+    try {
+      const hasil = opsi ? await c.message.send(jid, isi, opsi) : await c.message.send(jid, isi);
+      return hasil === undefined || hasil === null ? true : hasil;
+    } catch (e) {
+      this.log('kirim gagal', jid, e?.message || e);
+      return false;
+    }
+  }
+
+  async kirimDm(p, teks) {
+    const kandidat = [];
+    const tambah = (x) => {
+      const s = x ? String(x) : '';
+      if (s && !kandidat.includes(s)) kandidat.push(s);
+    };
+    tambah(p.pn);
+    tambah(p.jid);
+
+    // Sebagian akun menolak kiriman ke nomor (nomor tidak dibagikan);
+    // alamat sah untuk mereka adalah LID. Cari padanannya di buku kontak.
+    try {
+      const toko = this.klien()?.stores?.contacts;
+      for (const nomor of [p.pn, p.jid]) {
+        if (!nomor) continue;
+        const rec = await toko?.getByPhoneNumber?.(String(nomor));
+        tambah(rec?.jid || rec?.lid);
+      }
+    } catch { /* tanpa padanan -> tetap coba kandidat yang ada */ }
+
+    for (const k of kandidat) if (await this.kirim(k, teks)) return true;
+    this.log('dm gagal', kandidat.join(', '));
+    return false;
+  }
+
+  tag(p) { return '@' + bare(p.pn || p.jid); }
+  daftar(pemain) { return pemain.map((p) => p.nomor); }
+
+  /* ── pencarian state ─────────────────────────────────────────────────── */
+  game(groupJid) {
+    const g = this.games.get(String(groupJid));
+    return g && g.fase !== 'selesai' ? g : null;
+  }
+
+  gameDariPemain(jidMentah) {
+    const d = digit(jidMentah);
+    if (!d) return null;
+    for (const g of this.games.values()) {
+      if (g.fase === 'selesai') continue;
+      if (g.pemain.some((p) => digit(p.pn) === d || digit(p.jid) === d)) return g;
+    }
+    return null;
+  }
+
+  pemainDari(g, jidMentah) {
+    const d = digit(jidMentah);
+    return g.pemain.find((p) => digit(p.pn) === d || digit(p.jid) === d) || null;
+  }
+
+  cariNomor(g, nomor) {
+    const n = Number(nomor);
+    return g.pemain.find((p) => p.nomor === n) || null;
+  }
+
+  hidup(g) { return g.pemain.filter((p) => p.hidup); }
+  impostorHidup(g) { return g.pemain.filter((p) => p.hidup && p.peran === 'impostor'); }
+
+  /* ── lobi ────────────────────────────────────────────────────────────── */
+  async bukaLobi(groupJid, sender, nama) {
+    const lama = this.game(groupJid);
+    if (lama) {
+      return { pesan: `⚠️ Masih ada game berjalan (fase *${lama.fase}*). Selesaikan dulu atau ${'`'}.ss batal${'`'}.` };
+    }
+    const g = {
+      id: ++this.urut,
+      group: String(groupJid),
+      host: sender,
+      fase: 'lobi',
+      babak: 0,
+      deadline: Date.now() + DURASI.lobi,
+      pemain: [{
+        jid: sender, pn: lidToPn(sender) || sender, nama: String(nama || digit(sender)).slice(0, 24),
+        nomor: 1, peran: null, hidup: true,
+        tameng: 0, kebal: 0, suara: 1, intel: false, karakter: null, aksi: null,
+      }],
+      votes: new Map(),
+      rekap: [],
+    };
+    this.games.set(String(groupJid), g);
+    await this.kirim(groupJid,
+      `🎮 *SUPERSUS — LOBI DIBUKA*\n\n` +
+      `Host: ${this.tag(g.pemain[0])}\n` +
+      `Pemain: *1* orang\n\n` +
+      `Gabung: *${'.ss join'}*\n` +
+      `Mulai : *${'.ss mulai'}* (minimal ${MIN_PEMAIN} pemain)\n` +
+      `Batal : *${'.ss batal'}*`,
+      { mentions: [sender] });
+    return null;
+  }
+
+  async gabung(groupJid, sender, nama) {
+    const g = this.game(groupJid);
+    if (!g) return { pesan: 'Belum ada lobi. Buka dulu: *.ss buka*' };
+    if (g.fase !== 'lobi') return { pesan: 'Game sudah mulai, tunggu babak berikutnya ya.' };
+    if (this.pemainDari(g, sender)) return { pesan: 'Kamu sudah ikut di lobi ini.' };
+    if (g.pemain.length >= MAX_PEMAIN) return { pesan: `Lobi penuh (maks ${MAX_PEMAIN} pemain).` };
+
+    const p = {
+      jid: sender, pn: lidToPn(sender) || sender, nama: String(nama || digit(sender)).slice(0, 24),
+      nomor: g.pemain.length + 1, peran: null, hidup: true,
+      tameng: 0, kebal: 0, suara: 1, intel: false, karakter: null, aksi: null,
+    };
+    g.pemain.push(p);
+    await this.kirim(groupJid,
+      `✅ ${this.tag(p)} ikut main.\nPemain: *${g.pemain.length}/${MAX_PEMAIN}*`,
+      { mentions: [sender] });
+    return null;
+  }
+
+  async keluar(groupJid, sender) {
+    const g = this.game(groupJid);
+    if (!g) return { pesan: 'Tidak ada lobi.' };
+    if (g.fase !== 'lobi') return { pesan: 'Game sudah jalan, tidak bisa keluar sekarang.' };
+    const i = g.pemain.findIndex((p) => digit(p.pn) === digit(sender));
+    if (i < 0) return { pesan: 'Kamu bukan peserta lobi ini.' };
+    g.pemain.splice(i, 1);
+    g.pemain.forEach((p, n) => { p.nomor = n + 1; });
+    if (!g.pemain.length) { this.games.delete(g.group); return { pesan: 'Lobi kosong, ditutup.' }; }
+    return { pesan: `👋 Keluar dari lobi. Sisa *${g.pemain.length}* pemain.` };
+  }
+
+  /* ── mulai ───────────────────────────────────────────────────────────── */
+  bagiPeran(g) {
+    const n = g.pemain.length;
+    const peran = [];
+    const nImp = n >= 8 ? 2 : 1;
+    for (let i = 0; i < nImp; i++) peran.push('impostor');
+    if (n >= 5) peran.push('sheriff');
+    if (n >= 5) peran.push('medic');
+    if (n >= 6) peran.push('detektif');
+    while (peran.length < n) peran.push('crew');
+    const bagus = acak(peran);
+    g.pemain.forEach((p, i) => { p.peran = bagus[i]; });
+  }
+
+  async isiKarakter(g) {
+    for (const p of g.pemain) {
+      try {
+        const row = await this.db?.rpg?.find?.(this.botId, p.pn);
+        const e = efekAktif(row);
+        p.tameng = e.tameng;
+        p.kebal = e.kebal;
+        p.suara = e.suara;
+        p.intel = e.intel;
+        p.karakter = e.nama;
+      } catch { /* tanpa karakter = efek kosong */ }
+    }
+  }
+
+  kartuPeran(p, g) {
+    const imp = this.impostorHidup(g).length;
+    const kepala = `🎮 *SUPERSUS — BABAK 1*\n\nPeranmu: *${NAMA_PERAN[p.peran]}*\n`;
+    const karakter = p.karakter ? `\n🎭 Karakter: *${p.karakter}*\n` : '\n';
+
+    if (p.peran === 'impostor') {
+      return kepala + karakter +
+        `\nTugas: habisi crew di malam hari.\n` +
+        `Aksi: *.ss bunuh <nomor>* (balas di chat pribadi ini)\n\n` +
+        `Impostor lain: *${imp - 1}* orang.`;
+    }
+    if (p.peran === 'sheriff') {
+      return kepala + karakter +
+        `\nTugas: tembak impostor.\nAksi: *.ss tembak <nomor>*\n\n` +
+        `⚠️ Kalau salah tembak (kena crew), kamu yang mati.`;
+    }
+    if (p.peran === 'medic') {
+      return kepala + karakter +
+        `\nTugas: lindungi pemain dari serangan malam.\nAksi: *.ss lindungi <nomor>*`;
+    }
+    if (p.peran === 'detektif') {
+      return kepala + karakter +
+        `\nTugas: periksa pemain.\nAksi: *.ss cek <nomor>*\n\n` +
+        (p.intel ? `🎭 Karaktermu membuat hasil cek langsung menampilkan *peran asli*.` : `Hasil cek cuma menunjukkan sisi: impostor atau bukan.`);
+    }
+    return kepala + karakter + `\nTugas: cari impostor lewat diskusi dan voting. Ikuti *.ss vote <nomor>*.`;
+  }
+
+  async mulai(groupJid, sender, isAdmin) {
+    const g = this.game(groupJid);
+    if (!g) return { pesan: 'Belum ada lobi. Buka dulu: *.ss buka*' };
+    if (g.fase !== 'lobi') return { pesan: 'Game sudah berjalan.' };
+    const host = digit(g.host) === digit(sender);
+    if (!host && !isAdmin) return { pesan: 'Hanya host atau admin grup yang bisa memulai.' };
+    if (g.pemain.length < MIN_PEMAIN) {
+      return { pesan: `Kurang pemain. Minimal *${MIN_PEMAIN}* orang, sekarang *${g.pemain.length}*.` };
+    }
+
+    this.bagiPeran(g);
+    await this.isiKarakter(g);
+    g.babak = 1;
+    g.fase = 'malam';
+    g.deadline = Date.now() + DURASI.malam;
+
+    const daftar = g.pemain.map((p) => `${p.nomor}. ${p.nama}`).join('\n');
+    await this.kirim(groupJid,
+      `🌙 *SUPERSUS DIMULAI!*\n\n${daftar}\n\n` +
+      `Peran dikirim ke chat pribadi bot ya.\n` +
+      `Malam ke-1: aksi rahasia ${Math.round(DURASI.malam / 1000)} detik.`,
+      { mentions: g.pemain.map((p) => p.pn) });
+
+    for (const p of g.pemain) {
+      const ok = await this.kirimDm(p, this.kartuPeran(p, g));
+      if (!ok) this.log('kartu gagal', p.nama);
+    }
+    return null;
+  }
+
+  /* ── malam ───────────────────────────────────────────────────────────── */
+  async aksiMalam(groupJidAtauDm, sender, jenis, nomor) {
+    const p0 = this.gameDariPemain(sender);
+    if (!p0) return { pesan: 'Kamu tidak sedang ikut game SuperSus.' };
+    const g = p0;
+    if (g.fase !== 'malam') return { pesan: 'Sekarang bukan fase malam.' };
+    const p = this.pemainDari(g, sender);
+    if (!p || !p.hidup) return { pesan: 'Kamu sudah tidak hidup di game ini.' };
+    if ((AKSI_PERAN[p.peran] || null) !== jenis) return { pesan: `Aksi itu bukan untuk peranmu (${NAMA_PERAN[p.peran]}).` };
+
+    const target = this.cariNomor(g, nomor);
+    if (!target) return { pesan: `Nomor *${nomor}* tidak ada di daftar pemain.` };
+    if (!target.hidup) return { pesan: `Pemain nomor *${nomor}* sudah mati.` };
+    if (target.nomor === p.nomor && jenis !== 'lindungi') return { pesan: 'Tidak bisa memilih diri sendiri.' };
+    if (p.aksi) return { pesan: `Aksi malam ini sudah kamu pakai (target nomor *${p.aksi.nomor}*).` };
+
+    p.aksi = { jenis, nomor: target.nomor };
+    return { pesan: `✅ Aksi dicatat: ${jenis} → nomor *${target.nomor}* (${target.nama}).` };
+  }
+
+  async resolveMalam(g) {
+    const catatan = [];
+    const korban = new Set();
+    const dilindungi = new Set();
+
+    // Medic dulu: perlindungan berlaku untuk semua serangan malam ini.
+    for (const p of g.pemain) {
+      if (!p.hidup || !p.aksi) continue;
+      if (p.aksi.jenis === 'lindungi') dilindungi.add(p.aksi.nomor);
+    }
+
+    for (const p of g.pemain) {
+      if (!p.hidup || !p.aksi) continue;
+      const a = p.aksi;
+      if (a.jenis === 'bunuh') {
+        const t = this.cariNomor(g, a.nomor);
+        if (!t || !t.hidup) continue;
+        if (dilindungi.has(t.nomor)) { catatan.push(`💉 Serangan ke nomor ${t.nomor} gagal — ada yang melindungi.`); continue; }
+        if (t.tameng > 0) { t.tameng--; catatan.push(`🛡️ Nomor ${t.nomor} selamat — tameng karakternya pecah.`); continue; }
+        korban.add(t.nomor);
+      } else if (a.jenis === 'tembak') {
+        const t = this.cariNomor(g, a.nomor);
+        if (!t || !t.hidup) continue;
+        if (dilindungi.has(t.nomor)) { catatan.push(`💉 Tembakan ke nomor ${t.nomor} gagal — ada yang melindungi.`); continue; }
+        if (t.peran === 'impostor') korban.add(t.nomor);
+        else korban.add(p.nomor);   // sheriff salah tembak
+      } else if (a.jenis === 'cek') {
+        const t = this.cariNomor(g, a.nomor);
+        if (!t) continue;
+        const hasil = p.intel
+          ? `Peran nomor *${t.nomor}* (${t.nama}): *${NAMA_PERAN[t.peran]}*`
+          : `Nomor *${t.nomor}* (${t.nama}) ${t.peran === 'impostor' ? 'TERMASUK *IMPOSTOR* 😈' : 'bukan impostor 👷'}`;
+        await this.kirimDm(p, `🔍 *HASIL CEK*\n\n${hasil}`);
+      }
+    }
+
+    const mati = [];
+    for (const nomor of korban) {
+      const t = this.cariNomor(g, nomor);
+      if (!t || !t.hidup) continue;
+      t.hidup = false;
+      mati.push(t);
+    }
+
+    // Reset aksi semua pemain untuk babak berikutnya.
+    for (const p of g.pemain) p.aksi = null;
+
+    if (mati.length) {
+      g.rekap.push(`Babak ${g.babak}: ${mati.map((t) => t.nama).join(', ')} tewas.`);
+    } else {
+      g.rekap.push(`Babak ${g.babak}: tidak ada korban.`);
+    }
+
+    const nama = mati.map((t) => this.tag(t)).join(', ');
+    await this.kirim(g.group,
+      `☀️ *PAGI — MALAM ${g.babak} SELESAI*\n\n` +
+      (mati.length ? `💀 Tewas: ${nama}` : `😴 Tidak ada korban malam ini.`) +
+      (catatan.length ? `\n\n${catatan.join('\n')}` : '') +
+      `\n\nDiskusi & voting dimulai.`,
+      { mentions: mati.map((t) => t.pn) });
+
+    if (await this.cekMenang(g)) return;
+    await this.mulaiRapat(g);
+  }
+
+  /* ── rapat & voting ──────────────────────────────────────────────────── */
+  async mulaiRapat(g) {
+    g.fase = 'rapat';
+    g.votes = new Map();
+    g.deadline = Date.now() + DURASI.rapat;
+    const hidup = this.hidup(g);
+    const daftar = hidup.map((p) => `${p.nomor}. ${p.nama}`).join('\n');
+    await this.kirim(g.group,
+      `🗣️ *RAPAT BABAK ${g.babak}*\n\n${daftar}\n\n` +
+      `Voting: *.ss vote <nomor>* atau *.ss skip*\n` +
+      `Waktu: *${Math.round(DURASI.rapat / 1000)} detik*`,
+      { mentions: hidup.map((p) => p.pn) });
+  }
+
+  async vote(groupJid, sender, nomor) {
+    const g = this.game(groupJid);
+    if (!g) return { pesan: 'Tidak ada game berjalan.' };
+    if (g.fase !== 'rapat') return { pesan: 'Voting hanya saat fase rapat.' };
+    const p = this.pemainDari(g, sender);
+    if (!p || !p.hidup) return { pesan: 'Kamu tidak bisa vote (bukan pemain hidup).' };
+    const t = this.cariNomor(g, nomor);
+    if (!t) return { pesan: `Nomor *${nomor}* tidak ada.` };
+    if (!t.hidup) return { pesan: `Nomor *${nomor}* sudah mati.` };
+    if (t.nomor === p.nomor) return { pesan: 'Tidak bisa vote diri sendiri.' };
+    g.votes.set(p.nomor, t.nomor);
+    const belum = this.hidup(g).filter((x) => !g.votes.has(x.nomor)).length;
+    return { pesan: `🗳️ Vote kamu: nomor *${t.nomor}* (${t.nama}). Sisa ${belum} pemain belum vote.` };
+  }
+
+  async skip(groupJid, sender) {
+    const g = this.game(groupJid);
+    if (!g) return { pesan: 'Tidak ada game berjalan.' };
+    if (g.fase !== 'rapat') return { pesan: 'Skip hanya saat fase rapat.' };
+    const p = this.pemainDari(g, sender);
+    if (!p || !p.hidup) return { pesan: 'Kamu tidak bisa vote.' };
+    g.votes.set(p.nomor, 'skip');
+    const belum = this.hidup(g).filter((x) => !g.votes.has(x.nomor)).length;
+    if (!belum) { await this.selesaikanVoting(g); return null; }
+    return { pesan: `⏭️ Kamu skip. Sisa ${belum} pemain belum vote.` };
+  }
+
+  async selesaikanVoting(g) {
+    if (g.fase !== 'rapat') return;
+    const hitung = new Map();
+    let skip = 0;
+    for (const [dari, ke] of g.votes) {
+      const p = this.cariNomor(g, dari);
+      if (!p || !p.hidup) continue;
+      if (ke === 'skip') { skip += p.suara; continue; }
+      hitung.set(ke, (hitung.get(ke) || 0) + p.suara);
+    }
+
+    let tertinggi = 0;
+    let seri = false;
+    let pilih = null;
+    for (const [nomor, jumlah] of hitung) {
+      if (jumlah > tertinggi) { tertinggi = jumlah; pilih = nomor; seri = false; }
+      else if (jumlah === tertinggi) seri = true;
+    }
+    if (!pilih) {
+      await this.kirim(g.group, `🗳️ *HASIL VOTING*\n\nTidak ada yang dipilih. Tidak ada eliminasi.`);
+    } else if (seri || tertinggi <= skip) {
+      await this.kirim(g.group, `🗳️ *HASIL VOTING*\n\nSuara seri / skip menang. Tidak ada eliminasi.`);
+    } else {
+      const t = this.cariNomor(g, pilih);
+      if (!t || !t.hidup) {
+        await this.kirim(g.group, `🗳️ *HASIL VOTING*\n\nTarget sudah tidak hidup. Tidak ada eliminasi.`);
+      } else if (t.kebal > 0) {
+        t.kebal--;
+        await this.kirim(g.group,
+          `🗳️ *HASIL VOTING*\n\n${this.tag(t)} tereliminasi... tapi karakternya menahan!\n` +
+          `🛡️ Dia *selamat* (kebal 1x voting terpakai).`,
+          { mentions: [t.pn] });
+      } else {
+        t.hidup = false;
+        g.rekap.push(`Babak ${g.babak}: ${t.nama} dieliminasi lewat voting.`);
+        await this.kirim(g.group,
+          `🗳️ *HASIL VOTING*\n\n${this.tag(t)} dieliminasi dengan *${tertinggi}* suara.`,
+          { mentions: [t.pn] });
+      }
+    }
+
+    g.votes = new Map();
+    if (await this.cekMenang(g)) return;
+    g.babak++;
+    g.fase = 'malam';
+    g.deadline = Date.now() + DURASI.malam;
+    const hidup = this.hidup(g);
+    await this.kirim(g.group,
+      `🌙 *MALAM ${g.babak}* dimulai.\n\nMasih hidup: *${hidup.length}* orang\n` +
+      `Aksi rahasia lewat chat pribadi bot (*${Math.round(DURASI.malam / 1000)} detik*).`,
+      { mentions: hidup.map((p) => p.pn) });
+  }
+
+  /* ── menang / selesai ────────────────────────────────────────────────── */
+  async cekMenang(g) {
+    const imp = this.impostorHidup(g).length;
+    const lain = this.hidup(g).filter((p) => p.peran !== 'impostor').length;
+    if (imp === 0) { await this.selesai(g, 'crew'); return true; }
+    if (imp >= lain) { await this.selesai(g, 'impostor'); return true; }
+    return false;
+  }
+
+  async selesai(g, pemenang) {
+    g.fase = 'selesai';
+    const daftar = g.pemain
+      .map((p) => `${p.nomor}. ${p.nama} — ${NAMA_PERAN[p.peran]}${p.hidup ? '' : ' 💀'}`)
+      .join('\n');
+
+    const juara = pemenang === 'crew'
+      ? g.pemain.filter((p) => p.peran !== 'impostor')
+      : g.pemain.filter((p) => p.peran === 'impostor');
+
+    for (const p of juara) {
+      try {
+        await this.db?.rpg?.tambah?.(this.botId, p.pn, { money: 5000, xp: 40 });
+      } catch { /* hadiah gagal tidak menggagalkan game */ }
+    }
+
+    await this.kirim(g.group,
+      `🏁 *SUPERSUS SELESAI*\n\n` +
+      `Pemenang: *${pemenang === 'crew' ? '👷 CREW' : '😈 IMPOSTOR'}*\n\n${daftar}\n\n` +
+      `Hadiah: *+5.000* 🪙 & *+40 XP* untuk tim pemenang.`,
+      { mentions: g.pemain.map((p) => p.pn) });
+
+    if (g.rekap.length) {
+      await this.kirim(g.group, `📜 *CATATAN GAME*\n\n${g.rekap.join('\n')}`);
+    }
+    this.games.delete(g.group);
+  }
+
+  /* ── status & batal ──────────────────────────────────────────────────── */
+  async status(groupJid) {
+    const g = this.game(groupJid);
+    if (!g) return { pesan: 'Tidak ada game SuperSus di grup ini.' };
+    const hidup = this.hidup(g);
+    const daftar = hidup.map((p) => `${p.nomor}. ${p.nama}`).join('\n');
+    const sisa = Math.max(0, Math.ceil((g.deadline - Date.now()) / 1000));
+    return {
+      pesan: `🎮 *SUPERSUS — ${g.fase.toUpperCase()}*\n\n` +
+        `Babak: *${g.babak}*\nSisa waktu: *${sisa} detik*\n\n` +
+        `Hidup (${hidup.length}):\n${daftar}`,
+    };
+  }
+
+  async batal(groupJid, sender, isAdmin, alasan = 'dibatalkan', paksa = false) {
+    const g = this.game(groupJid);
+    if (!g) return { pesan: 'Tidak ada game berjalan.' };
+    if (!paksa && digit(g.host) !== digit(sender) && !isAdmin) {
+      return { pesan: 'Hanya host atau admin grup yang bisa membatalkan.' };
+    }
+    g.fase = 'selesai';
+    this.games.delete(g.group);
+    await this.kirim(g.group, `🛑 Game SuperSus ${alasan}.`);
+    return null;
+  }
+
+  /* ── timer ───────────────────────────────────────────────────────────── */
+  async prosesTempo() {
+    const kini = Date.now();
+    for (const g of [...this.games.values()]) {
+      if (g.fase === 'selesai') { this.games.delete(g.group); continue; }
+      if (kini < g.deadline) continue;
+      try {
+        if (g.fase === 'lobi') {
+          if (g.pemain.length >= MIN_PEMAIN) continue;   // tunggu host menekan mulai
+          g.fase = 'selesai';
+          this.games.delete(g.group);
+          await this.kirim(g.group, '⌛ Lobi batal karena tidak ada yang memulai (5 menit).');
+        } else if (g.fase === 'malam') {
+          await this.resolveMalam(g);
+        } else if (g.fase === 'rapat') {
+          await this.selesaikanVoting(g);
+        }
+      } catch (e) {
+        this.log('prosesTempo gagal', g.group, e?.message || e);
+      }
+    }
+  }
+
+  info() {
+    return (
+      `🎮 *SUPERSUS* — crew vs impostor\n\n` +
+      `*Siapkan lobi*\n` +
+      `• .ss buka — buka lobi (host)\n` +
+      `• .ss join — ikut main\n` +
+      `• .ss mulai — mulai game (min ${MIN_PEMAIN}, maks ${MAX_PEMAIN})\n` +
+      `• .ss status — lihat fase & pemain\n` +
+      `• .ss batal — batalkan game\n\n` +
+      `*Aksi malam (lewat DM bot)*\n` +
+      `• .ss bunuh <no> — impostor\n` +
+      `• .ss tembak <no> — sheriff\n` +
+      `• .ss lindungi <no> — medic\n` +
+      `• .ss cek <no> — detektif\n\n` +
+      `*Rapat*\n` +
+      `• .ss vote <no> — pilih tersangka\n` +
+      `• .ss skip — tidak memilih\n\n` +
+      `*Karakter*\n` +
+      `• .karakter — toko karakter (harga dari 2 juta)\n` +
+      `• .karakter beli <id/nama> — beli pakai Money\n` +
+      `• .karakter pakai <id/nama> — pakai karakter\n\n` +
+      `👷 Crew menang kalau semua impostor mati.`
+    );
+  }
+}
+
+module.exports = { SuperSus, MIN_PEMAIN, MAX_PEMAIN, DURASI };

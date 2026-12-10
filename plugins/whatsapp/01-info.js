@@ -238,6 +238,8 @@ const CATS = {
   downloader: ['aio','mediafire','mfdl','likee','likeedl','moddroid','moddroiddl','facebook','fbdl','fb','tgsticker','telesticker','stele','spotifydl','soundcloud','scdl','sfilemobi','sfile','sfileco','reddit','redditdl','twitter','twit','xdl','tiktok','tiktokdl','ttdl','tt','pindl','threads','threadsdl','youtube','ytdl','yt','ytmp4','ytmp3','gdrive','gdrivedl','instagram','igdl','ig','kuaishou','kwai','kuaishoudl'],
   random: ['aceh','kataaceh','batak','katabatak','bijak','china','katachina','dare','tantangan','fakta','faktaunik','fiersa','fiersabesari','jawa','pepatahjawa','katajawa','katabucin','bucin','katasore','sore','minangkabau','minang','kataminang','motivasi','katamotivasi','ngeles','alasan'],
   game:   ['asahotak','clue','nyerah','tebakbendera','tebakchara','tebakgambar','tebakanime','tebakartis','tebakfilm','antonim'],
+  // SuperSus + toko karakter (plugin 18-supersus.js, command .sus / .karakter).
+  supersus:['sus','supersus','karakter'],
   // Menfes: curhat anonim ke grup tujuan (plugin 16-menfess.js).
   // `.setmenfesgc`/`.unsetmenfesgc` numpuk di `satset` sesuai konvensi `.set*`.
   menfess:['menfess','mf','menfes','fess','balasmenfess','balesmenfess','listmenfes'],
