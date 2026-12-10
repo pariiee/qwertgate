@@ -92,13 +92,16 @@ function namaPolos(s) {
 // Satu clue artis siap kirim (dipakai juga oleh .clue)
 function kartuArtis(data, p) {
   const lagu = (data.lagu || []).slice(0, 3).map(l => `_"${l}"_`).join(', ');
+  const baris = [
+    data.genre ? `🎼 Genre: *${data.genre}*` : '',
+    data.asal ? `🌏 Asal: ${data.asal}` : '',
+    data.tahun ? `📅 Debut: *${data.tahun}*` : '',
+    lagu ? `💽 Lagu: ${lagu}` : '',
+  ].filter(Boolean);
   return (
     `🎤 *TEBAK ARTIS*\n\n` +
-    (data.genre ? `🎼 Genre: *${data.genre}*\n` : '') +
-    (data.asal ? `🌏 Asal: ${data.asal}\n` : '') +
-    (data.tahun ? `📅 Debut: *${data.tahun}*\n` : '') +
-    (lagu ? `💽 Lagu: ${lagu}\n` : '') +
-    `\n┌─────────────────\n` +
+    (baris.length ? baris.join('\n') + '\n\n' : '') +
+    `┌─────────────────\n` +
     `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
     `│ 💬 Ketik nama artis/band!\n` +
     `│ 💡 Clue: ketik *${p}clue*\n` +
@@ -340,14 +343,17 @@ function judulPolos(s) {
 // Satu kartu clue film siap kirim (dipakai juga oleh .clue)
 function kartuFilm(data, p) {
   const pemain = (data.pemain || []).slice(0, 2).join(' • ');
+  const baris = [
+    data.genre ? `🎭 Genre: *${data.genre}*` : '',
+    data.tahun ? `📅 Tahun: *${data.tahun}*` : '',
+    data.sutradara ? `🎥 Sutradara: ${data.sutradara}` : '',
+    pemain ? `⭐ Pemain: ${pemain}` : '',
+  ].filter(Boolean);
+  if (!baris.length) baris.push('🎥 Tonton klipnya, lalu tebak judul filmnya.');
   return (
     `🎬 *TEBAK FILM*\n\n` +
-    (data.genre ? `🎭 Genre: *${data.genre}*\n` : '') +
-    (data.tahun ? `📅 Tahun: *${data.tahun}*\n` : '') +
-    (data.sutradara ? `🎥 Sutradara: ${data.sutradara}\n` : '') +
-    (pemain ? `⭐ Pemain: ${pemain}\n` : '') +
-    (!data.genre && !data.tahun && !data.sutradara && !pemain ? `🎥 Tonton klipnya, lalu tebak judul filmnya.\n` : '') +
-    `\n┌─────────────────\n` +
+    baris.join('\n') + '\n\n' +
+    `┌─────────────────\n` +
     `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
     `│ 💬 Ketik judul filmnya!\n` +
     `│ 💡 Clue: ketik *${p}clue*\n` +
@@ -984,7 +990,7 @@ module.exports = async function gameHandler(ctx) {
         const pola = String(s.nama).split(' ').map(w => `${w[0]}${'_'.repeat(Math.max(w.length - 1, 0))}`).join(' ');
         await reply(
           `💡 *Clue Tebak Artis:*\n\n` +
-          `🔤 \`${pola}\` (${String(s.nama).replace(/\s/g, '').length} huruf)\n` +
+          `🔤 \`${s.petunjuk || pola}\` (${String(s.nama).replace(/[\s]/g, '').length} huruf)\n` +
           (s.tahun ? `📅 Debut: *${s.tahun}*\n` : '') +
           (s.lagu?.length ? `💽 Lagu: _${s.lagu[0]}_` : '')
         );
@@ -1834,14 +1840,16 @@ module.exports = async function gameHandler(ctx) {
           const nama = d.jawaban || d.artis || d.nama || d.name || '';
           if (nama) {
             let asal = d.asal || d.negara || d.country || '';
-            if (/^(world|global|international)$/i.test(String(asal).trim())) asal = '';
+            if (/world|global|international|dunia/i.test(String(asal))) asal = '';
             soal = {
               nama: String(nama),
               gambar: d.gambar || d.image || d.foto || d.photo || d.thumbnail || '',
-              genre: d.genre || '',
+              genre: d.genre || (d.kategori && !/world|dunia/i.test(d.kategori) ? d.kategori : ''),
               asal,
               tahun: d.tahun || d.tahun_debut || d.debut || '',
               lagu: Array.isArray(d.lagu) ? d.lagu : (Array.isArray(d.songs) ? d.songs : []),
+              petunjuk: d.petunjuk || '',
+              inisial: d.inisial || '',
             };
           }
         } catch { /* API mati → pakai bank lokal */ }
