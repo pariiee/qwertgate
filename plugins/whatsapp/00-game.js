@@ -93,11 +93,13 @@ function namaPolos(s) {
 function kartuArtis(data, p) {
   const lagu = (data.lagu || []).slice(0, 3).map(l => `_"${l}"_`).join(', ');
   const baris = [
+    data.kategori ? `🏷️ Kategori: *${data.kategori}*` : '',
     data.genre ? `🎼 Genre: *${data.genre}*` : '',
     data.asal ? `🌏 Asal: ${data.asal}` : '',
     data.tahun ? `📅 Debut: *${data.tahun}*` : '',
     lagu ? `💽 Lagu: ${lagu}` : '',
   ].filter(Boolean);
+  if (!baris.length) baris.push(data.gambar ? '🖼️ Ini foto siapa? Tebak namanya!' : '🎲 Tebak nama artisnya!');
   return (
     `🎤 *TEBAK ARTIS*\n\n` +
     (baris.length ? baris.join('\n') + '\n\n' : '') +
@@ -1851,6 +1853,17 @@ module.exports = async function gameHandler(ctx) {
               petunjuk: d.petunjuk || '',
               inisial: d.inisial || '',
             };
+            // lengkapi info yang tidak dikirim API dari bank lokal
+            const kunci = (v) => String(v).toLowerCase().replace(/[^a-z0-9]/g, '');
+            const bank = BANK_ARTIS.find(x => kunci(x.nama) === kunci(soal.nama));
+            if (bank) {
+              soal.genre = soal.genre || bank.genre;
+              soal.asal  = soal.asal  || bank.asal;
+              soal.tahun = soal.tahun || bank.tahun;
+              if (!soal.lagu.length) soal.lagu = bank.lagu;
+            }
+            const kat = String(d.kategori || d.negara || '');
+            soal.kategori = /world|dunia|global/i.test(kat) ? '' : kat;
           }
         } catch { /* API mati → pakai bank lokal */ }
 
