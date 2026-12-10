@@ -271,6 +271,18 @@ module.exports = async function supersusHandler(ctx) {
       if (ctx.isGroup) return balas(ctx, { pesan: '🤫 Kartu peran lewat chat pribadi bot ya.' });
       return balas(ctx, { pesan: 'Kartu peran dikirim otomatis waktu game dimulai.' });
 
+    case 'rusak':
+    case 'sabotase': {
+      if (ctx.isGroup) return balas(ctx, { pesan: '😈 Sabotase lewat chat pribadi bot ya, biar nggak ketahuan crew.' });
+      return balas(ctx, await ss.rusak(sender));
+    }
+
+    case 'perbaiki':
+    case 'fix': {
+      if (ctx.isGroup) return balas(ctx, { pesan: '🔧 Perbaikan lewat chat pribadi bot ya.' });
+      return balas(ctx, await ss.perbaiki(sender));
+    }
+
     case 'tugas':
     case 'task': {
       if (ctx.isGroup) return balas(ctx, { pesan: '📋 Daftar tugas dikirim lewat chat pribadi bot ya.' });

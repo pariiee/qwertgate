@@ -993,6 +993,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
         const cmd = String(ctx.command || '').toLowerCase();
         const wwCmd = cmd === 'ww' || cmd === 'werewolf';
         const ucCmd = cmd === 'uc' || cmd === 'undercover';
+        const susCmd = cmd === 'sus' || cmd === 'supersus';
         if (wwCmd) {
           if (!(await adaWerewolfJalan(botId))) {
             // Jangan diam: pemain sering DM saat game belum jalan / ke bot lain.
@@ -1000,6 +1001,16 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
               '⚠️ Tidak ada game *Werewolf* yang sedang jalan di bot ini.\n\n' +
               '• Pastikan game-nya sudah dimulai (*.ww mulai*) di grup.\n' +
               '• Kalau grup pakai bot lain, DM ke nomor bot yang dipakai grup itu.'
+            ).catch(() => {});
+            return;
+          }
+        } else if (susCmd) {
+          const { adaSuperSusJalan } = require('./supersus');
+          if (!adaSuperSusJalan(botId, ctx.sender)) {
+            await client.message.send(ctx.jid,
+              '⚠️ Tidak ada game *SuperSus* yang sedang jalan untuk kamu.\n\n' +
+              '• Pastikan game sudah dimulai (*.sus mulai*) di grup.\n' +
+              '• Kartu peran & tugas dikirim ke chat pribadi bot ini.'
             ).catch(() => {});
             return;
           }
