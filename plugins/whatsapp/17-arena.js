@@ -1244,9 +1244,10 @@ module.exports = async function arenaHandler(ctx) {
     }
 
     if (sesi) {
-      // game lain masih jalan -> dibatalkan, ttt boleh nimpa
-      bubar(kunci, sesi);
-      await ctx.reply(`♻️ Game *${sesi.game}* dibatalkan, lobi tic tac toe dibuka.`);
+      // game lain masih jalan -> TOLAK, jangan ditimpa (game aktif = terkunci)
+      const perintah = sesi.game === 'ttt' ? 'ttt' : sesi.game;
+      await ctx.reply(`⚠️ Game *${sesi.game}* masih jalan di grup ini. Selesaikan dulu, atau host ketik *${ctx.prefix}${perintah} stop*.`);
+      return true;
     }
 
     // belum ada sesi -> buka lobi 1 menit
