@@ -6,6 +6,7 @@
  * Command grup : .sus buka | join | keluar | mulai | status | batal | stop
  *                .sus vote <no> | .sus skip
  * Command DM   : .sus bunuh <no> | tembak <no> | lindungi <no> | cek <no> | kartu
+ *                .sus tugas [no]  — daftar & kerjakan tugas misi
  * Toko karakter: .karakter | .karakter beli <id> | .karakter pakai <id>
  *
  * Catatan: `.ss` sudah dipakai fitur screenshot, jadi game ini pakai `.sus`.
@@ -269,6 +270,13 @@ module.exports = async function supersusHandler(ctx) {
     case 'kartu':
       if (ctx.isGroup) return balas(ctx, { pesan: '🤫 Kartu peran lewat chat pribadi bot ya.' });
       return balas(ctx, { pesan: 'Kartu peran dikirim otomatis waktu game dimulai.' });
+
+    case 'tugas':
+    case 'task': {
+      if (ctx.isGroup) return balas(ctx, { pesan: '📋 Daftar tugas dikirim lewat chat pribadi bot ya.' });
+      const no = ctx.args?.[1] ? angka(ctx.args[1]) : null;
+      return balas(ctx, await ss.tugas(jid, sender, no));
+    }
 
     case 'batal':
       if (!ctx.isGroup) return balas(ctx, { pesan: 'Batal cuma bisa di grup.' });
