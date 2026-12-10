@@ -262,6 +262,99 @@ const tebakArtisStore = {
   delete: (jid) => sharedStore.delete(jid),
 };
 
+const tebakFilmStore = {
+  has:    (jid) => sharedStore.has(jid) && sharedStore.get(jid).game === 'tebakfilm',
+  get:    (jid) => sharedStore.get(jid),
+  set:    (jid, data) => sharedStore.set(jid, { ...data, game: 'tebakfilm' }),
+  delete: (jid) => sharedStore.delete(jid),
+};
+
+
+// ─── Bank lokal tebak film (dipakai kalau API /api/game/tebakfilm gagal) ─────
+const BANK_FILM = [
+  { judul: 'Laskar Pelangi', tahun: 2008, genre: 'Drama', sutradara: 'Riri Riza', pemain: ['Cut Mini', 'Ikranagara'] },
+  { judul: 'Ada Apa dengan Cinta?', tahun: 2002, genre: 'Romantis', sutradara: 'Rudi Soedjarwo', pemain: ['Dian Sastrowardoyo', 'Nicholas Saputra'] },
+  { judul: 'Pengabdi Setan', tahun: 2017, genre: 'Horor', sutradara: 'Joko Anwar', pemain: ['Tara Basro', 'Bront Palarae'] },
+  { judul: 'Pengabdi Setan 2: Communion', tahun: 2022, genre: 'Horor', sutradara: 'Joko Anwar', pemain: ['Tara Basro', 'Endy Arfian'] },
+  { judul: 'Impetigore', tahun: 2019, genre: 'Horor', sutradara: 'Joko Anwar', pemain: ['Tara Basro', 'Marissa Anita'] },
+  { judul: 'Marlina si Pembunuh dalam Empat Babak', tahun: 2017, genre: 'Drama', sutradara: 'Mouly Surya', pemain: ['Marsha Timothy', 'Egi Fedly'] },
+  { judul: 'The Raid', tahun: 2011, genre: 'Aksi', sutradara: 'Gareth Evans', pemain: ['Iko Uwais', 'Joe Taslim'] },
+  { judul: 'The Raid 2', tahun: 2014, genre: 'Aksi', sutradara: 'Gareth Evans', pemain: ['Iko Uwais', 'Arifin Putra'] },
+  { judul: 'Dilan 1990', tahun: 2018, genre: 'Romantis', sutradara: 'Fajar Bustomi', pemain: ['Iqbaal Ramadhan', 'Vanesha Prescilla'] },
+  { judul: 'Habibie & Ainun', tahun: 2012, genre: 'Biografi', sutradara: 'Faozan Rizal', pemain: ['Reza Rahadian', 'Bunga Citra Lestari'] },
+  { judul: 'Warkop DKI Reborn', tahun: 2016, genre: 'Komedi', sutradara: 'Anggy Umbara', pemain: ['Vino G. Bastian', 'Tora Sudiro'] },
+  { judul: 'KKN di Desa Penari', tahun: 2022, genre: 'Horor', sutradara: 'Awi Suryadi', pemain: ['Adinda Thomas', 'Marthino Lio'] },
+  { judul: 'Sewu Dino', tahun: 2023, genre: 'Horor', sutradara: 'Kimo Stamboel', pemain: ['Mikha Tambayong', 'Rio Dewanto'] },
+  { judul: 'Ngeri-Ngeri Sedap', tahun: 2022, genre: 'Komedi drama', sutradara: 'Bene Dion Rajagukguk', pemain: ['Arswendy Bening Swara', 'Tika Panggabean'] },
+  { judul: 'Gundala', tahun: 2019, genre: 'Superhero', sutradara: 'Joko Anwar', pemain: ['Abimana Aryasatya', 'Tara Basro'] },
+  { judul: 'Mencuri Raden Saleh', tahun: 2022, genre: 'Aksi', sutradara: 'Angga Dwimas Sasongko', pemain: ['Iqbaal Ramadhan', 'Angga Yunanda'] },
+  { judul: 'Pengabdi Setan 2', tahun: 2022, genre: 'Horor', sutradara: 'Joko Anwar', pemain: ['Tara Basro', 'Nasarius Sudaryono'] },
+  { judul: 'Ada Apa Dengan Cinta 2', tahun: 2016, genre: 'Romantis', sutradara: 'Riri Riza', pemain: ['Dian Sastrowardoyo', 'Nicholas Saputra'] },
+  { judul: 'Titanic', tahun: 1997, genre: 'Romansa', sutradara: 'James Cameron', pemain: ['Leonardo DiCaprio', 'Kate Winslet'] },
+  { judul: 'Avatar', tahun: 2009, genre: 'Fiksi ilmiah', sutradara: 'James Cameron', pemain: ['Sam Worthington', 'Zoe Saldana'] },
+  { judul: 'Inception', tahun: 2010, genre: 'Fiksi ilmiah', sutradara: 'Christopher Nolan', pemain: ['Leonardo DiCaprio', 'Joseph Gordon-Levitt'] },
+  { judul: 'Interstellar', tahun: 2014, genre: 'Fiksi ilmiah', sutradara: 'Christopher Nolan', pemain: ['Matthew McConaughey', 'Anne Hathaway'] },
+  { judul: 'The Dark Knight', tahun: 2008, genre: 'Superhero', sutradara: 'Christopher Nolan', pemain: ['Christian Bale', 'Heath Ledger'] },
+  { judul: 'Oppenheimer', tahun: 2023, genre: 'Biografi', sutradara: 'Christopher Nolan', pemain: ['Cillian Murphy', 'Robert Downey Jr.'] },
+  { judul: 'Parasite', tahun: 2019, genre: 'Thriller', sutradara: 'Bong Joon-ho', pemain: ['Song Kang-ho', 'Choi Woo-shik'] },
+  { judul: 'Everything Everywhere All at Once', tahun: 2022, genre: 'Aksi komedi', sutradara: 'Daniel Kwan & Daniel Scheinert', pemain: ['Michelle Yeoh', 'Ke Huy Quan'] },
+  { judul: 'Avengers: Endgame', tahun: 2019, genre: 'Superhero', sutradara: 'Anthony & Joe Russo', pemain: ['Robert Downey Jr.', 'Chris Evans'] },
+  { judul: 'Spider-Man: No Way Home', tahun: 2021, genre: 'Superhero', sutradara: 'Jon Watts', pemain: ['Tom Holland', 'Zendaya'] },
+  { judul: 'Joker', tahun: 2019, genre: 'Drama', sutradara: 'Todd Phillips', pemain: ['Joaquin Phoenix', 'Robert De Niro'] },
+  { judul: 'The Godfather', tahun: 1972, genre: 'Kriminal', sutradara: 'Francis Ford Coppola', pemain: ['Marlon Brando', 'Al Pacino'] },
+  { judul: 'Pulp Fiction', tahun: 1994, genre: 'Kriminal', sutradara: 'Quentin Tarantino', pemain: ['John Travolta', 'Samuel L. Jackson'] },
+  { judul: 'Forrest Gump', tahun: 1994, genre: 'Drama', sutradara: 'Robert Zemeckis', pemain: ['Tom Hanks', 'Robin Wright'] },
+  { judul: 'The Shawshank Redemption', tahun: 1994, genre: 'Drama', sutradara: 'Frank Darabont', pemain: ['Tim Robbins', 'Morgan Freeman'] },
+  { judul: 'Fight Club', tahun: 1999, genre: 'Thriller', sutradara: 'David Fincher', pemain: ['Brad Pitt', 'Edward Norton'] },
+  { judul: 'Whiplash', tahun: 2014, genre: 'Drama musik', sutradara: 'Damien Chazelle', pemain: ['Miles Teller', 'J.K. Simmons'] },
+  { judul: 'La La Land', tahun: 2016, genre: 'Musikal', sutradara: 'Damien Chazelle', pemain: ['Ryan Gosling', 'Emma Stone'] },
+  { judul: 'Spirited Away', tahun: 2001, genre: 'Animasi', sutradara: 'Hayao Miyazaki', pemain: ['Rumi Hiiragi', 'Miyu Irino'] },
+  { judul: 'Your Name', tahun: 2016, genre: 'Animasi', sutradara: 'Makoto Shinkai', pemain: ['Ryunosuke Kamiki', 'Mone Kamishiraishi'] },
+  { judul: "Howl's Moving Castle", tahun: 2004, genre: 'Animasi', sutradara: 'Hayao Miyazaki', pemain: ['Chieko Baisho', 'Takuya Kimura'] },
+  { judul: 'Toy Story', tahun: 1995, genre: 'Animasi', sutradara: 'John Lasseter', pemain: ['Tom Hanks', 'Tim Allen'] },
+  { judul: 'Frozen', tahun: 2013, genre: 'Animasi', sutradara: 'Chris Buck & Jennifer Lee', pemain: ['Idina Menzel', 'Kristen Bell'] },
+  { judul: 'Coco', tahun: 2017, genre: 'Animasi', sutradara: 'Lee Unkrich', pemain: ['Anthony Gonzalez', 'Gael Garcia Bernal'] },
+  { judul: 'Dune', tahun: 2021, genre: 'Fiksi ilmiah', sutradara: 'Denis Villeneuve', pemain: ['Timothee Chalamet', 'Rebecca Ferguson'] },
+  { judul: 'John Wick', tahun: 2014, genre: 'Aksi', sutradara: 'Chad Stahelski', pemain: ['Keanu Reeves', 'Michael Nyqvist'] },
+  { judul: 'Mad Max: Fury Road', tahun: 2015, genre: 'Aksi', sutradara: 'George Miller', pemain: ['Tom Hardy', 'Charlize Theron'] },
+  { judul: 'Get Out', tahun: 2017, genre: 'Horor thriller', sutradara: 'Jordan Peele', pemain: ['Daniel Kaluuya', 'Allison Williams'] },
+  { judul: 'The Conjuring', tahun: 2013, genre: 'Horor', sutradara: 'James Wan', pemain: ['Vera Farmiga', 'Patrick Wilson'] },
+  { judul: 'Train to Busan', tahun: 2016, genre: 'Horor aksi', sutradara: 'Yeon Sang-ho', pemain: ['Gong Yoo', 'Ma Dong-seok'] },
+  { judul: "Harry Potter and the Sorcerer's Stone", tahun: 2001, genre: 'Fantasi', sutradara: 'Chris Columbus', pemain: ['Daniel Radcliffe', 'Emma Watson'] },
+  { judul: 'The Lord of the Rings: The Fellowship of the Ring', tahun: 2001, genre: 'Fantasi', sutradara: 'Peter Jackson', pemain: ['Elijah Wood', 'Ian McKellen'] },
+  { judul: 'Star Wars: A New Hope', tahun: 1977, genre: 'Fiksi ilmiah', sutradara: 'George Lucas', pemain: ['Mark Hamill', 'Harrison Ford'] },
+  { judul: 'Jurassic Park', tahun: 1993, genre: 'Petualangan', sutradara: 'Steven Spielberg', pemain: ['Sam Neill', 'Laura Dern'] },
+  { judul: 'The Matrix', tahun: 1999, genre: 'Fiksi ilmiah', sutradara: 'The Wachowskis', pemain: ['Keanu Reeves', 'Laurence Fishburne'] },
+];
+
+// Judul polos untuk pencocokan: buang tanda baca + artikel depan
+function judulPolos(s) {
+  return String(s || '')
+    .toLowerCase().normalize('NFKD')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^(the|a|an) /, '')
+    .trim();
+}
+
+// Satu kartu clue film siap kirim (dipakai juga oleh .clue)
+function kartuFilm(data, p) {
+  const pemain = (data.pemain || []).slice(0, 2).join(' • ');
+  return (
+    `🎬 *TEBAK FILM*\n\n` +
+    (data.genre ? `🎭 Genre: *${data.genre}*\n` : '') +
+    (data.tahun ? `📅 Tahun: *${data.tahun}*\n` : '') +
+    (data.sutradara ? `🎥 Sutradara: ${data.sutradara}\n` : '') +
+    (pemain ? `⭐ Pemain: ${pemain}\n` : '') +
+    `\n┌─────────────────\n` +
+    `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
+    `│ 💬 Ketik judul filmnya!\n` +
+    `│ 💡 Clue: ketik *${p}clue*\n` +
+    `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+    `└─────────────────`
+  );
+}
+
 // ─── Helper: build soal pilgan (dipakai fisika & kuisislami) ─────────────────
 function parsePilgan(pilihan, jawaban) {
   const huruf      = ['A', 'B', 'C', 'D'];
@@ -621,6 +714,32 @@ module.exports = async function gameHandler(ctx) {
     }
     return true;
   }
+  // ── TEBAKFILM: deteksi jawaban teks bebas ────────────────────────────────
+  if (activeGame === 'tebakfilm' && teksUser && !isCmd) {
+    const session   = tebakFilmStore.get(jid);
+    const teksLower = judulPolos(teksUser);
+    const jawaban   = judulPolos(session.judul);
+    const sim       = similarity(teksLower, jawaban);
+    console.log(`[TEBAKFILM] teks="${teksLower}" jawaban="${jawaban}" sim=${sim.toFixed(2)}`);
+    if (teksLower === jawaban || sim >= 0.85) {
+      clearTimeout(session.timer);
+      tebakFilmStore.delete(jid);
+      const r    = await giveReward(botData.id, sender, 200, 500);
+      const nama = ctx.pushName || sender.split('@')[0];
+      await reply(
+        `✅ *Benar!*\n\n` +
+        `👤 ${nama} menebak dengan benar!\n` +
+        `🎬 Filmnya: *${session.judul}*\n` +
+        `${r.emoji} +${r.amount} ${r.label}\n\n` +
+        `📅 ${session.tahun} | 🎭 ${session.genre} | 🎥 ${session.sutradara}`
+      );
+    } else if (sim >= 0.65) {
+      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+    } else {
+      await react('❌');
+    }
+    return true;
+  }
   // ── TEBAKBENDERA: deteksi jawaban teks bebas ──────────────────────────────
   if (activeGame === 'tebakbendera' && teksUser && !isCmd) {
     const session   = tebakBenderaStore.get(jid);
@@ -865,6 +984,21 @@ module.exports = async function gameHandler(ctx) {
           `🔤 \`${pola}\` (${String(s.nama).replace(/\s/g, '').length} huruf)\n` +
           (s.tahun ? `📅 Debut: *${s.tahun}*\n` : '') +
           (s.lagu?.length ? `💽 Lagu: _${s.lagu[0]}_` : '')
+        );
+        return true;
+      }
+
+      // tebakfilm — reveal huruf awal judul + tahun
+      if (activeGame === 'tebakfilm') {
+        const s = tebakFilmStore.get(jid);
+        const pola = String(s.judul).split(' ').map(w =>
+          /^[a-z0-9]/i.test(w) ? `${w[0]}${'_'.repeat(Math.max(w.length - 1, 0))}` : w
+        ).join(' ');
+        await reply(
+          `💡 *Clue Tebak Film:*\n\n` +
+          `🔤 \`${pola}\`\n` +
+          `📅 Tahun: *${s.tahun}* | 🎭 ${s.genre}\n` +
+          `🎥 Sutradara: ${s.sutradara}`
         );
         return true;
       }
@@ -1738,6 +1872,86 @@ module.exports = async function gameHandler(ctx) {
       return true;
     }
 
+    // ── tebakfilm — mulai game (API /api/game/tebakfilm, cadangan bank lokal) ──
+    case 'tebakfilm':
+    case 'tebak-film': {
+      if (activeGame === 'tebakfilm') {
+        const s = tebakFilmStore.get(jid);
+        await reply(`⚠️ Masih ada soal tebak film aktif!\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        return true;
+      } else if (activeGame) {
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
+        return true;
+      }
+
+      let soal = null;
+      try {
+        const axios = require('axios');
+        await react('🎬');
+
+        try {
+          const { data } = await axios.get(`${process.env.BASE_API}api/game/tebakfilm`, {
+            headers: { 'X-API-Key': process.env.KEY_API },
+            timeout: 12000,
+          });
+          const d = hasilApi(data);
+          const judul = d.jawaban || d.judul || d.title || d.film || '';
+          if (judul) {
+            soal = {
+              judul: String(judul),
+              gambar: d.gambar || d.image || d.poster || d.cover || '',
+              genre: d.genre || '',
+              tahun: d.tahun || d.year || d.rilis || '',
+              sutradara: d.sutradara || d.director || '',
+              pemain: Array.isArray(d.pemain) ? d.pemain : (Array.isArray(d.cast) ? d.cast : []),
+            };
+          }
+        } catch { /* API mati → bank lokal */ }
+
+        if (!soal) {
+          const acak = BANK_FILM[Math.floor(Math.random() * BANK_FILM.length)];
+          soal = { ...acak, gambar: '' };
+        }
+
+        const caption = kartuFilm(soal, p);
+
+        if (soal.gambar) {
+          try {
+            const axios2  = require('axios');
+            const imgResp = await axios2.get(soal.gambar, { responseType: 'arraybuffer', timeout: 15000 });
+            const sharp   = require('sharp');
+            const poster  = await sharp(Buffer.from(imgResp.data)).jpeg({ quality: 90 }).toBuffer();
+            await client.message.send(jid, { type: 'image', media: poster, mimetype: 'image/jpeg', caption });
+          } catch {
+            await reply(caption);
+          }
+        } else {
+          await reply(caption);
+        }
+
+        const timer = setTimeout(async () => {
+          if (tebakFilmStore.has(jid)) {
+            tebakFilmStore.delete(jid);
+            try {
+              await client.message.send(jid, `⏰ *Waktu habis!*\n\n🎬 Filmnya: *${soal.judul}*`);
+            } catch { /* non-critical */ }
+          }
+        }, TIMEOUT_MS);
+
+        tebakFilmStore.set(jid, { ...soal, timer, starter: sender });
+
+      } catch (e) {
+        await react('❌');
+        await reply(`❌ Gagal mulai tebak film: ${rapikanError(e)}`);
+      }
+      return true;
+    }
+
     // ── tebakgambar — mulai game (gambar dari endpoint /api/game/tebak-gambar) ──
     case 'tebakgambar':
     case 'tebak-gambar': {
@@ -1971,6 +2185,20 @@ module.exports = async function gameHandler(ctx) {
           `🎤 Artisnya: *${s.nama}*\n` +
           (s.asal ? `🌏 ${s.asal}` : '') +
           (s.lagu?.length ? `\n💽 _${s.lagu.slice(0, 2).join(' • ')}_` : '')
+        );
+        return true;
+      }
+
+      if (activeGame === 'tebakfilm') {
+        const s = tebakFilmStore.get(jid);
+        clearTimeout(s.timer);
+        tebakFilmStore.delete(jid);
+        await reply(
+          `🏳️ *Menyerah!*\n\n` +
+          `🎬 Filmnya: *${s.judul}*\n` +
+          `📅 ${s.tahun} | 🎭 ${s.genre}\n` +
+          `🎥 ${s.sutradara}` +
+          (s.pemain?.length ? `\n⭐ ${s.pemain.join(' • ')}` : '')
         );
         return true;
       }
