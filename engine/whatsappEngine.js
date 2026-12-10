@@ -108,6 +108,7 @@ const { cacheLidFromMeta, cacheLidFromKey, isPn, bare, lidToPn: resolveLid, lidT
 // Adapter kontrak `client.*` — plugins dari `main` nggak perlu diubah,
 // semua beda antar-library mati di file itu.
 const { createClient: buatAdapter } = require('./zapo/client');
+const { terimaPoll } = require('./supersus');
 
 // ─── Nomor developer — peran TERTINGGI di bot ini ─────────────────────────────
 // Dev bukan pemilik bot, tapi yang ngoprek kodenya, jadi dia ADA DI ATAS owner.
@@ -580,6 +581,13 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     if (action === 'create' || action === 'delete' || action === 'remove' || selfAdded) {
       groupDirectory.scheduleSync(botData, { client });
     }
+  });
+
+  // Suara voting SuperSus lewat poll WhatsApp datang sebagai addon `poll_vote`.
+  client.on('message_addon', (event) => {
+    if (activeBots.get(botId) !== client) return;
+    if (event?.kind !== 'poll_vote') return;
+    terimaPoll(botId, event).catch(() => {});
   });
 
   // ── message ───────────────────────────────────────────────────────────────

@@ -21,7 +21,10 @@ const { lidToPn } = require('./jid');
 
 const MIN_PEMAIN = 4;
 const MAX_PEMAIN = 10;
-const DURASI = { lobi: 5 * 60 * 1000, malam: 60 * 1000, rapat: 60 * 1000 };
+const DURASI = { lobi: 5 * 60 * 1000, malam: 60 * 1000, rapat: 90 * 1000 };
+
+// Opsi poll di-hash SHA-256 oleh WhatsApp; hash ini yang dikirim balik saat vote.
+const hashOpsi = (nama) => require('crypto').createHash('sha256').update(String(nama), 'utf8').digest('hex');
 
 const TUGAS_PER_PEMAIN = 3;
 
@@ -629,11 +632,81 @@ class SuperSus {
     g.votes = new Map();
     g.deadline = Date.now() + DURASI.rapat;
     const hidup = this.hidup(g);
+
+    // Opsi poll: pemain hidup + skip. Kalau poll gagal, voting manual tetap jalan.
+    const opsi = hidup.map((p) => `${p.nomor}. ${p.nama}`);
+    opsi.push('⬜ Skip');
+    g.pollVote = null;
+    let hasil = null;
+    try {
+      hasil = await this.kirim(g.group, {
+        type: 'poll',
+        name: `Siapa impostor? — rapat babak ${g.babak}`,
+        options: opsi,
+        selectableCount: 1,
+      });
+    } catch (e) {
+      this.log('poll gagal', e?.message || e);
+    }
+    if (hasil && hasil.id) {
+      g.pollVote = { id: hasil.id, opsi: opsi.map((nama) => ({ nama, hash: hashOpsi(nama) })) };
+    }
+
     await this.kirim(g.group,
       `🗣️ *RAPAT BABAK ${g.babak}*\n\n${this.daftarPemain(g, true)}\n\n` +
-      `Voting: *.sus vote <nomor>* atau *.sus skip*\n` +
+      (g.pollVote
+        ? `Vote lewat *polling di atas* — pilih satu.\nBisa juga *.sus vote <nomor>* / *.sus skip*.\n`
+        : `Voting: *.sus vote <nomor>* atau *.sus skip*\n`) +
       `Waktu: *${Math.round(DURASI.rapat / 1000)} detik*`,
       { mentions: hidup.map((p) => p.pn) });
+  }
+
+  /** Suara dari poll WhatsApp (event message_addon kind=poll_vote). */
+  async catatPoll(ev) {
+    const idPoll = String(ev?.targetMessageId || '');
+    if (!idPoll) return;
+    let g = null;
+    for (const kandidat of this.games.values()) {
+      if (kandidat.fase === 'rapat' && kandidat.pollVote && kandidat.pollVote.id === idPoll) { g = kandidat; break; }
+    }
+    if (!g) return;
+    if (ev.key && ev.key.fromMe) return;
+
+    const jid = ev.key?.participant || ev.key?.remoteJid;
+    const p = this.pemainDari(g, jid);
+    if (!p || !p.hidup) return;
+
+    const d = ev.decrypted || {};
+    let nama = Array.isArray(d.selectedOptionNames) && d.selectedOptionNames.length
+      ? d.selectedOptionNames[0]
+      : null;
+
+    const terpilih = d.pollVote?.selectedOptions || [];
+    if (!nama && terpilih.length) {
+      const hex = terpilih.map((b) => Buffer.from(b).toString('hex'));
+      const cocok = g.pollVote.opsi.find((o) => hex.includes(o.hash));
+      nama = cocok ? cocok.nama : null;
+    }
+    if (!nama) {
+      if (!terpilih.length) g.votes.delete(p.nomor);   // user mencabut suaranya
+      return;
+    }
+
+    const target = g.pollVote.opsi.find((o) => o.nama === nama);
+    if (!target) return;
+
+    if (nama.includes('Skip')) {
+      g.votes.set(p.nomor, 'skip');
+    } else {
+      const nomor = Number(nama.split('.')[0]);
+      const t = this.cariNomor(g, nomor);
+      if (!t || !t.hidup || t.nomor === p.nomor) return;   // vote diri sendiri / target mati: diamkan
+      g.votes.set(p.nomor, t.nomor);
+    }
+
+    const belum = this.hidup(g).filter((x) => !g.votes.has(x.nomor)).length;
+    await this.kirimDm(p, `🗳️ Suara kamu dicatat: *${nama}*.` + (belum ? ` Sisa ${belum} pemain belum vote.` : ''));
+    if (!belum) await this.selesaikanVoting(g);
   }
 
   async vote(groupJid, sender, nomor) {
@@ -891,4 +964,11 @@ class SuperSus {
   }
 }
 
-module.exports = { SuperSus, MIN_PEMAIN, MAX_PEMAIN, DURASI, DAFTAR_TUGAS, TUGAS_PER_PEMAIN, adaSuperSusJalan };
+/** Dipanggil engine WA saat addon `poll_vote` masuk. */
+async function terimaPoll(botId, ev) {
+  const mesin = mesinPerBot.get(botId);
+  if (!mesin) return;
+  try { await mesin.catatPoll(ev); } catch (e) { mesin.log('poll vote gagal', e?.message || e); }
+}
+
+module.exports = { SuperSus, MIN_PEMAIN, MAX_PEMAIN, DURASI, DAFTAR_TUGAS, TUGAS_PER_PEMAIN, adaSuperSusJalan, terimaPoll };
