@@ -30,6 +30,83 @@ const TIMEOUT_FISIKA  = 30000;  // 30 detik (fisika, kuisislami)
 
 // Skor fisika per level
 const FISIKA_SCORE = { easy: 150, medium: 300, hard: 500 };
+// ─── Bank lokal tebak artis (dipakai kalau API /api/game/tebakartis gagal) ───
+// Isi: nama artis/band, genre, asal, tahun debut/terbentuk, lagu populer.
+const BANK_ARTIS = [
+  { nama: 'Sheila on 7', genre: 'Pop rock', asal: 'Yogyakarta, Indonesia', tahun: 1996, lagu: ['Dan', 'Kukatakan Dengan Indah', 'Melompat Lebih Tinggi'] },
+  { nama: 'Dewa 19', genre: 'Rock', asal: 'Surabaya, Indonesia', tahun: 1986, lagu: ['Kangen', 'Roman Picisan', 'Pupus'] },
+  { nama: 'Padi', genre: 'Pop rock', asal: 'Surabaya, Indonesia', tahun: 1997, lagu: ['Semua Tak Sama', 'Begitu Indah', 'Kasih Tak Sampai'] },
+  { nama: 'Noah', genre: 'Pop rock', asal: 'Bandung, Indonesia', tahun: 2000, lagu: ['Separuh Aku', 'Bintang di Surga', 'Andai Ku Bisa'] },
+  { nama: 'Iwan Fals', genre: 'Folk rock', asal: 'Jakarta, Indonesia', tahun: 1979, lagu: ['Bento', 'Bongkar', 'Ibu'] },
+  { nama: 'Slank', genre: 'Rock', asal: 'Jakarta, Indonesia', tahun: 1983, lagu: ['Terlalu Manis', 'Virus', 'Ku Tak Bisa'] },
+  { nama: 'God Bless', genre: 'Hard rock', asal: 'Surabaya, Indonesia', tahun: 1973, lagu: ['Rumah Kita', 'Semut Hitam', 'Panggung Sandiwara'] },
+  { nama: 'Koes Plus', genre: 'Pop lawas', asal: 'Surabaya, Indonesia', tahun: 1969, lagu: ['Kolam Susu', 'Bujangan', 'Tul Jaenak'] },
+  { nama: 'Gigi', genre: 'Pop rock', asal: 'Jakarta, Indonesia', tahun: 1994, lagu: ['Janji', 'Nakal', '11 Januari'] },
+  { nama: 'Ungu', genre: 'Pop rock', asal: 'Jakarta, Indonesia', tahun: 1996, lagu: ['Demi Waktu', 'Cinta Dalam Hati', 'Bayang Semu'] },
+  { nama: "D'Masiv", genre: 'Pop rock', asal: 'Jakarta, Indonesia', tahun: 2003, lagu: ['Cinta Ini Membunuhku', 'Jangan Menyerah', 'Rindu Setengah Mati'] },
+  { nama: 'Armada', genre: 'Pop', asal: 'Jakarta, Indonesia', tahun: 2007, lagu: ['Pergi Pagi Pulang Pagi', 'Asal Kau Bahagia', 'Mau Dibawa Kemana'] },
+  { nama: 'ST12', genre: 'Pop melayu', asal: 'Bandung, Indonesia', tahun: 2004, lagu: ['Cinta Tak Harus Memiliki', 'Jangan Pernah Berubah', 'Puspa'] },
+  { nama: 'Wali', genre: 'Pop melayu', asal: 'Cirebon, Indonesia', tahun: 1999, lagu: ['Cari Jodoh', 'Si Udin Bertanya', 'Dik'] },
+  { nama: 'Kangen Band', genre: 'Pop melayu', asal: 'Lampung, Indonesia', tahun: 2005, lagu: ['Tentang Aku Kau dan Dia', 'Cinta Terlarang', 'Yolanda'] },
+  { nama: 'Raisa', genre: 'Pop soul', asal: 'Jakarta, Indonesia', tahun: 2011, lagu: ['Could It Be', 'Serba Salah', 'Kali Kedua'] },
+  { nama: 'Tulus', genre: 'Pop jazz', asal: 'Bukittinggi, Indonesia', tahun: 2011, lagu: ['Hati-Hati di Jalan', 'Monokrom', 'Pamit'] },
+  { nama: 'Judika', genre: 'Pop rock', asal: 'Dairi, Sumatera Utara', tahun: 2007, lagu: ['Bukan Rayuan Gombal', 'Jadi Aku Sebentar Saja', 'Putus Atau Terus'] },
+  { nama: 'Rossa', genre: 'Pop', asal: 'Sumedang, Indonesia', tahun: 1996, lagu: ['Tegar', 'Hati Yang Kau Sakiti', 'Jangan Tutup Dirimu'] },
+  { nama: 'Andmesh', genre: 'Pop balada', asal: 'Kupang, NTT', tahun: 2019, lagu: ['Cinta Luar Biasa', 'Hanya Rindu', 'Kumau Dia'] },
+  { nama: 'Mahalini', genre: 'Pop', asal: 'Denpasar, Bali', tahun: 2020, lagu: ['Sial', 'Melawan Restu', 'Bawa Dia Kembali'] },
+  { nama: 'Tiara Andini', genre: 'Pop', asal: 'Jember, Indonesia', tahun: 2020, lagu: ['Pesan Terakhir', 'Maafkan Aku', 'Gemintang Hatiku'] },
+  { nama: 'Nadin Amizah', genre: 'Folk pop', asal: 'Bandung, Indonesia', tahun: 2019, lagu: ['Bertaut', 'Sorai', 'Rayuan Perempuan Gila'] },
+  { nama: 'Pamungkas', genre: 'Pop soul', asal: 'Jakarta, Indonesia', tahun: 2018, lagu: ['To the Bone', 'One Only', 'I Gotta Get Drunk'] },
+  { nama: 'Hindia', genre: 'Indie pop', asal: 'Jakarta, Indonesia', tahun: 2019, lagu: ['Evaluasi', 'Secukupnya', 'Rumah ke Rumah'] },
+  { nama: 'Fiersa Besari', genre: 'Folk', asal: 'Bandung, Indonesia', tahun: 2016, lagu: ['Waktu Yang Salah', 'Runtuh', 'April'] },
+  { nama: 'Payung Teduh', genre: 'Folk jazz', asal: 'Jakarta, Indonesia', tahun: 2010, lagu: ['Akad', 'Untuk Perempuan Yang Sedang Dalam Pelukan', 'Berdua Saja'] },
+  { nama: 'Efek Rumah Kaca', genre: 'Indie rock', asal: 'Jakarta, Indonesia', tahun: 2001, lagu: ['Melankolia', 'Cinta Melulu', 'Balerina'] },
+  { nama: 'Fourtwnty', genre: 'Folk pop', asal: 'Jakarta, Indonesia', tahun: 2010, lagu: ['Zona Nyaman', 'Fana', 'Kusut'] },
+  { nama: 'Radja', genre: 'Pop rock', asal: 'Jakarta, Indonesia', tahun: 1999, lagu: ['Yakin Aku Cinta Kamu', 'Jujur', 'Tulus'] },
+  { nama: 'Coldplay', genre: 'Alternative rock', asal: 'London, Inggris', tahun: 1996, lagu: ['Yellow', 'Fix You', 'Viva La Vida'] },
+  { nama: 'Ed Sheeran', genre: 'Pop akustik', asal: 'Halifax, Inggris', tahun: 2005, lagu: ['Shape of You', 'Perfect', 'Photograph'] },
+  { nama: 'Taylor Swift', genre: 'Pop country', asal: 'Nashville, Amerika Serikat', tahun: 2006, lagu: ['Love Story', 'Blank Space', 'Anti-Hero'] },
+  { nama: 'Bruno Mars', genre: 'Pop funk', asal: 'Honolulu, Amerika Serikat', tahun: 2004, lagu: ['Just the Way You Are', 'Grenade', 'Locked Out of Heaven'] },
+  { nama: 'Billie Eilish', genre: 'Pop alternatif', asal: 'Los Angeles, Amerika Serikat', tahun: 2015, lagu: ['bad guy', 'lovely', 'Happier Than Ever'] },
+  { nama: 'Queen', genre: 'Rock klasik', asal: 'London, Inggris', tahun: 1970, lagu: ['Bohemian Rhapsody', 'We Will Rock You', 'Don\u2019t Stop Me Now'] },
+  { nama: 'The Beatles', genre: 'Rock klasik', asal: 'Liverpool, Inggris', tahun: 1960, lagu: ['Hey Jude', 'Let It Be', 'Come Together'] },
+  { nama: 'Maroon 5', genre: 'Pop rock', asal: 'Los Angeles, Amerika Serikat', tahun: 1994, lagu: ['Sugar', 'Payphone', 'Memories'] },
+  { nama: 'Linkin Park', genre: 'Nu metal', asal: 'California, Amerika Serikat', tahun: 1996, lagu: ['In the End', 'Numb', 'Faint'] },
+  { nama: 'Nirvana', genre: 'Grunge', asal: 'Aberdeen, Amerika Serikat', tahun: 1987, lagu: ['Smells Like Teen Spirit', 'Come as You Are', 'Lithium'] },
+  { nama: 'Metallica', genre: 'Heavy metal', asal: 'Los Angeles, Amerika Serikat', tahun: 1981, lagu: ['Nothing Else Matters', 'Enter Sandman', 'Master of Puppets'] },
+  { nama: 'Radiohead', genre: 'Alternative rock', asal: 'Oxford, Inggris', tahun: 1985, lagu: ['Creep', 'Karma Police', 'No Surprises'] },
+  { nama: 'BTS', genre: 'K-pop', asal: 'Seoul, Korea Selatan', tahun: 2013, lagu: ['Dynamite', 'Butter', 'Spring Day'] },
+  { nama: 'BLACKPINK', genre: 'K-pop', asal: 'Seoul, Korea Selatan', tahun: 2016, lagu: ['How You Like That', 'DDU-DU DDU-DU', 'Shut Down'] },
+  { nama: 'Adele', genre: 'Pop soul', asal: 'London, Inggris', tahun: 2006, lagu: ['Someone Like You', 'Rolling in the Deep', 'Hello'] },
+  { nama: 'Dua Lipa', genre: 'Pop dance', asal: 'London, Inggris', tahun: 2015, lagu: ['Levitating', 'New Rules', 'Don\u2019t Start Now'] },
+  { nama: 'The Weeknd', genre: 'R&B pop', asal: 'Toronto, Kanada', tahun: 2010, lagu: ['Blinding Lights', 'Save Your Tears', 'Starboy'] },
+  { nama: 'One Direction', genre: 'Pop', asal: 'London, Inggris', tahun: 2010, lagu: ['What Makes You Beautiful', 'Night Changes', 'Story of My Life'] },
+  { nama: 'Michael Jackson', genre: 'Pop', asal: 'Gary, Amerika Serikat', tahun: 1964, lagu: ['Billie Jean', 'Beat It', 'Thriller'] },
+];
+
+// Nama polos: huruf kecil, tanpa tanda baca, tanpa spasi ganda
+function namaPolos(s) {
+  return String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// Satu clue artis siap kirim (dipakai juga oleh .clue)
+function kartuArtis(data, p) {
+  const lagu = (data.lagu || []).slice(0, 3).map(l => `_"${l}"_`).join(', ');
+  return (
+    `🎤 *TEBAK ARTIS*\n\n` +
+    (data.genre ? `🎼 Genre: *${data.genre}*\n` : '') +
+    (data.asal ? `🌏 Asal: ${data.asal}\n` : '') +
+    (data.tahun ? `📅 Debut: *${data.tahun}*\n` : '') +
+    (lagu ? `💽 Lagu: ${lagu}\n` : '') +
+    `\n┌─────────────────\n` +
+    `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
+    `│ 💬 Ketik nama artis/band!\n` +
+    `│ 💡 Clue: ketik *${p}clue*\n` +
+    `│ 🏳️ Skip: ketik *${p}nyerah*\n` +
+    `└─────────────────`
+  );
+}
+
 
 // ─── Helper: angka acak dalam range ──────────────────────────────────────────
 function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
@@ -175,6 +252,13 @@ const tebakGambarStore = {
   has:    (jid) => sharedStore.has(jid) && sharedStore.get(jid).game === 'tebakgambar',
   get:    (jid) => sharedStore.get(jid),
   set:    (jid, data) => sharedStore.set(jid, { ...data, game: 'tebakgambar' }),
+  delete: (jid) => sharedStore.delete(jid),
+};
+
+const tebakArtisStore = {
+  has:    (jid) => sharedStore.has(jid) && sharedStore.get(jid).game === 'tebakartis',
+  get:    (jid) => sharedStore.get(jid),
+  set:    (jid, data) => sharedStore.set(jid, { ...data, game: 'tebakartis' }),
   delete: (jid) => sharedStore.delete(jid),
 };
 
@@ -511,6 +595,32 @@ module.exports = async function gameHandler(ctx) {
     }
     return true;
   }
+  // ── TEBAKARTIS: deteksi jawaban teks bebas ───────────────────────────────
+  if (activeGame === 'tebakartis' && teksUser && !isCmd) {
+    const session   = tebakArtisStore.get(jid);
+    const teksLower = namaPolos(teksUser);
+    const jawaban   = namaPolos(session.nama);
+    const sim       = similarity(teksLower, jawaban);
+    console.log(`[TEBAKARTIS] teks="${teksLower}" jawaban="${jawaban}" sim=${sim.toFixed(2)}`);
+    if (teksLower === jawaban || sim >= 0.85) {
+      clearTimeout(session.timer);
+      tebakArtisStore.delete(jid);
+      const r    = await giveReward(botData.id, sender, 200, 500);
+      const nama = ctx.pushName || sender.split('@')[0];
+      await reply(
+        `✅ *Benar!*\n\n` +
+        `👤 ${nama} menebak dengan benar!\n` +
+        `🎤 Artisnya: *${session.nama}*\n` +
+        `${r.emoji} +${r.amount} ${r.label}` +
+        (session.lagu?.length ? `\n\n💽 _${session.lagu.slice(0, 2).join(' • ')}_` : '')
+      );
+    } else if (sim >= 0.65) {
+      await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
+    } else {
+      await react('❌');
+    }
+    return true;
+  }
   // ── TEBAKBENDERA: deteksi jawaban teks bebas ──────────────────────────────
   if (activeGame === 'tebakbendera' && teksUser && !isCmd) {
     const session   = tebakBenderaStore.get(jid);
@@ -743,6 +853,19 @@ module.exports = async function gameHandler(ctx) {
       if (activeGame === 'tebakanime') {
         const s = tebakAnimeStore.get(jid);
         await reply(`💡 *Clue Tebak Anime:*\n\n🏢 Studio: *${s.studio}*\n📅 Tahun: *${s.tahunRilis}*\n🎬 Tipe: *${s.tipe}*`);
+        return true;
+      }
+
+      // tebakartis — reveal huruf awal nama + 1 lagu
+      if (activeGame === 'tebakartis') {
+        const s = tebakArtisStore.get(jid);
+        const pola = String(s.nama).split(' ').map(w => `${w[0]}${'_'.repeat(Math.max(w.length - 1, 0))}`).join(' ');
+        await reply(
+          `💡 *Clue Tebak Artis:*\n\n` +
+          `🔤 \`${pola}\` (${String(s.nama).replace(/\s/g, '').length} huruf)\n` +
+          (s.tahun ? `📅 Debut: *${s.tahun}*\n` : '') +
+          (s.lagu?.length ? `💽 Lagu: _${s.lagu[0]}_` : '')
+        );
         return true;
       }
 
@@ -1533,6 +1656,88 @@ module.exports = async function gameHandler(ctx) {
       return true;
     }
 
+    // ── tebakartis — mulai game (API /api/game/tebakartis, cadangan bank lokal) ─
+    case 'tebakartis':
+    case 'tebak-artis': {
+      if (activeGame === 'tebakartis') {
+        const s = tebakArtisStore.get(jid);
+        await reply(`⚠️ Masih ada soal tebak artis aktif!\n\nJawab dulu atau ketik *${p}nyerah* untuk skip.`);
+        return true;
+      } else if (activeGame) {
+        await reply(
+          `⚠️ Masih ada game *${activeGame}* aktif di sini!\n` +
+          (sharedStore.dbBacked(jid)
+            ? `Hentikan dulu: *${activeGame === 'Undercover' ? '.uc stop' : '.ww batal'}*`
+            : `Ketik *${p}nyerah* untuk mengakhirinya dulu.`)
+        );
+        return true;
+      }
+
+      let soal = null;
+      try {
+        const axios = require('axios');
+        await react('🎤');
+
+        // 1) coba API dulu (kalau sedang hidup)
+        try {
+          const { data } = await axios.get(`${process.env.BASE_API}api/game/tebakartis`, {
+            headers: { 'X-API-Key': process.env.KEY_API },
+            timeout: 12000,
+          });
+          const d = hasilApi(data);
+          const nama = d.jawaban || d.artis || d.nama || d.name || '';
+          if (nama) {
+            soal = {
+              nama: String(nama),
+              gambar: d.gambar || d.image || d.foto || d.photo || '',
+              genre: d.genre || '',
+              asal: d.asal || d.negara || d.country || '',
+              tahun: d.tahun || d.tahun_debut || d.debut || '',
+              lagu: Array.isArray(d.lagu) ? d.lagu : (Array.isArray(d.songs) ? d.songs : []),
+            };
+          }
+        } catch { /* API mati → pakai bank lokal */ }
+
+        // 2) cadangan: bank lokal
+        if (!soal) {
+          const acak = BANK_ARTIS[Math.floor(Math.random() * BANK_ARTIS.length)];
+          soal = { ...acak, gambar: '' };
+        }
+
+        const caption = kartuArtis(soal, p);
+
+        if (soal.gambar) {
+          try {
+            const axios2 = require('axios');
+            const imgResp   = await axios2.get(soal.gambar, { responseType: 'arraybuffer', timeout: 15000 });
+            const sharp     = require('sharp');
+            const imgBuffer = await sharp(Buffer.from(imgResp.data)).jpeg({ quality: 90 }).toBuffer();
+            await client.message.send(jid, { type: 'image', media: imgBuffer, mimetype: 'image/jpeg', caption });
+          } catch {
+            await reply(caption);
+          }
+        } else {
+          await reply(caption);
+        }
+
+        const timer = setTimeout(async () => {
+          if (tebakArtisStore.has(jid)) {
+            tebakArtisStore.delete(jid);
+            try {
+              await client.message.send(jid, `⏰ *Waktu habis!*\n\n🎤 Artisnya: *${soal.nama}*`);
+            } catch { /* non-critical */ }
+          }
+        }, TIMEOUT_MS);
+
+        tebakArtisStore.set(jid, { ...soal, timer, starter: sender });
+
+      } catch (e) {
+        await react('❌');
+        await reply(`❌ Gagal mulai tebak artis: ${rapikanError(e)}`);
+      }
+      return true;
+    }
+
     // ── tebakgambar — mulai game (gambar dari endpoint /api/game/tebak-gambar) ──
     case 'tebakgambar':
     case 'tebak-gambar': {
@@ -1753,6 +1958,19 @@ module.exports = async function gameHandler(ctx) {
           `🏳️ *Menyerah!*\n\n` +
           `🎌 Anime: *${s.jawaban}*\n` +
           `⭐ Score: *${s.score}* | 🎬 ${s.tipe} | 📅 ${s.tahunRilis}`
+        );
+        return true;
+      }
+
+      if (activeGame === 'tebakartis') {
+        const s = tebakArtisStore.get(jid);
+        clearTimeout(s.timer);
+        tebakArtisStore.delete(jid);
+        await reply(
+          `🏳️ *Menyerah!*\n\n` +
+          `🎤 Artisnya: *${s.nama}*\n` +
+          (s.asal ? `🌏 ${s.asal}` : '') +
+          (s.lagu?.length ? `\n💽 _${s.lagu.slice(0, 2).join(' • ')}_` : '')
         );
         return true;
       }
