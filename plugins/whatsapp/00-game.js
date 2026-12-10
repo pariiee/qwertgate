@@ -346,6 +346,7 @@ function kartuFilm(data, p) {
     (data.tahun ? `📅 Tahun: *${data.tahun}*\n` : '') +
     (data.sutradara ? `🎥 Sutradara: ${data.sutradara}\n` : '') +
     (pemain ? `⭐ Pemain: ${pemain}\n` : '') +
+    (!data.genre && !data.tahun && !data.sutradara && !pemain ? `🎥 Tonton klipnya, lalu tebak judul filmnya.\n` : '') +
     `\n┌─────────────────\n` +
     `│ ⏱️ Timeout: *${TIMEOUT_MS / 1000} detik*\n` +
     `│ 💬 Ketik judul filmnya!\n` +
@@ -730,8 +731,10 @@ module.exports = async function gameHandler(ctx) {
         `✅ *Benar!*\n\n` +
         `👤 ${nama} menebak dengan benar!\n` +
         `🎬 Filmnya: *${session.judul}*\n` +
-        `${r.emoji} +${r.amount} ${r.label}\n\n` +
-        `📅 ${session.tahun} | 🎭 ${session.genre} | 🎥 ${session.sutradara}`
+        `${r.emoji} +${r.amount} ${r.label}` +
+        (session.tahun || session.genre || session.sutradara
+          ? `\n\n📅 ${[session.tahun, session.genre, session.sutradara].filter(Boolean).join(' | ')}`
+          : '')
       );
     } else if (sim >= 0.65) {
       await client.message.send(jid, { text: `🤔 *Hampir tepat!* Coba lagi...`, quoted: msg });
@@ -997,8 +1000,10 @@ module.exports = async function gameHandler(ctx) {
         await reply(
           `💡 *Clue Tebak Film:*\n\n` +
           `🔤 \`${pola}\`\n` +
-          `📅 Tahun: *${s.tahun}* | 🎭 ${s.genre}\n` +
-          `🎥 Sutradara: ${s.sutradara}`
+          (s.tahun ? `📅 Tahun: *${s.tahun}*` : '') +
+          (s.genre ? ` | 🎭 ${s.genre}` : '') +
+          (s.sutradara ? `\n🎥 Sutradara: ${s.sutradara}` : '') +
+          (!s.tahun && !s.genre && !s.sutradara ? `💬 Kirim judul filmnya kalau sudah tahu.` : '')
         );
         return true;
       }
@@ -1814,18 +1819,27 @@ module.exports = async function gameHandler(ctx) {
 
         // 1) coba API dulu (kalau sedang hidup)
         try {
-          const { data } = await axios.get(`${process.env.BASE_API}api/game/tebakartis`, {
-            headers: { 'X-API-Key': process.env.KEY_API },
-            timeout: 12000,
-          });
+          let data = null;
+          for (let i = 0; i < 3; i++) {
+            try {
+              ({ data } = await axios.get(`${process.env.BASE_API}api/game/tebakartis`, {
+                headers: { 'X-API-Key': process.env.KEY_API },
+                timeout: 12000,
+              }));
+              if (data && (data.success === true && (data.result || data.results))) break;
+            } catch { data = null; }
+            if (i < 2) await new Promise(r => setTimeout(r, 600));
+          }
           const d = hasilApi(data);
           const nama = d.jawaban || d.artis || d.nama || d.name || '';
           if (nama) {
+            let asal = d.asal || d.negara || d.country || '';
+            if (/^(world|global|international)$/i.test(String(asal).trim())) asal = '';
             soal = {
               nama: String(nama),
-              gambar: d.gambar || d.image || d.foto || d.photo || '',
+              gambar: d.gambar || d.image || d.foto || d.photo || d.thumbnail || '',
               genre: d.genre || '',
-              asal: d.asal || d.negara || d.country || '',
+              asal,
               tahun: d.tahun || d.tahun_debut || d.debut || '',
               lagu: Array.isArray(d.lagu) ? d.lagu : (Array.isArray(d.songs) ? d.songs : []),
             };
@@ -1895,15 +1909,23 @@ module.exports = async function gameHandler(ctx) {
         await react('🎬');
 
         try {
-          const { data } = await axios.get(`${process.env.BASE_API}api/game/tebakfilm`, {
-            headers: { 'X-API-Key': process.env.KEY_API },
-            timeout: 12000,
-          });
+          let data = null;
+          for (let i = 0; i < 3; i++) {
+            try {
+              ({ data } = await axios.get(`${process.env.BASE_API}api/game/tebakfilm`, {
+                headers: { 'X-API-Key': process.env.KEY_API },
+                timeout: 12000,
+              }));
+              if (data && (data.success === true && (data.result || data.results))) break;
+            } catch { data = null; }
+            if (i < 2) await new Promise(r => setTimeout(r, 600));
+          }
           const d = hasilApi(data);
           const judul = d.jawaban || d.judul || d.title || d.film || '';
           if (judul) {
             soal = {
               judul: String(judul),
+              video: d.video || d.clip || d.url_video || d.videoUrl || '',
               gambar: d.gambar || d.image || d.poster || d.cover || '',
               genre: d.genre || '',
               tahun: d.tahun || d.year || d.rilis || '',
@@ -1920,7 +1942,23 @@ module.exports = async function gameHandler(ctx) {
 
         const caption = kartuFilm(soal, p);
 
-        if (soal.gambar) {
+        if (soal.video) {
+          try {
+            const axios2  = require('axios');
+            const vidResp = await axios2.get(soal.video, {
+              responseType: 'arraybuffer', timeout: 30000,
+              maxContentLength: 80 * 1024 * 1024,
+            });
+            await client.message.send(jid, {
+              type: 'video',
+              media: Buffer.from(vidResp.data),
+              mimetype: 'video/mp4',
+              caption,
+            });
+          } catch {
+            await reply(caption);
+          }
+        } else if (soal.gambar) {
           try {
             const axios2  = require('axios');
             const imgResp = await axios2.get(soal.gambar, { responseType: 'arraybuffer', timeout: 15000 });
@@ -2195,9 +2233,9 @@ module.exports = async function gameHandler(ctx) {
         tebakFilmStore.delete(jid);
         await reply(
           `🏳️ *Menyerah!*\n\n` +
-          `🎬 Filmnya: *${s.judul}*\n` +
-          `📅 ${s.tahun} | 🎭 ${s.genre}\n` +
-          `🎥 ${s.sutradara}` +
+          `🎬 Filmnya: *${s.judul}*` +
+          (s.tahun || s.genre ? `\n📅 ${[s.tahun, s.genre].filter(Boolean).join(' | ')}` : '') +
+          (s.sutradara ? `\n🎥 ${s.sutradara}` : '') +
           (s.pemain?.length ? `\n⭐ ${s.pemain.join(' • ')}` : '')
         );
         return true;
