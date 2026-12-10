@@ -1013,7 +1013,14 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
             return;
           }
         } else {
-          return;
+          // Chat ke diri sendiri ("Pesan ke diri sendiri") tetap dilayani walau
+          // gconly aktif: itu akun bot sendiri, bukan DM orang lain.
+          const nomorSendiri = String(botData?.bot_number || '').replace(/\D/g, '');
+          const dariDiriSendiri = !!nomorSendiri && nomorPengirim(ctx.sender) === nomorSendiri;
+          if (!dariDiriSendiri) {
+            console.log(`[Bot ${botId}] 🚧 gconly: command dari chat pribadi diabaikan: ${logLine}`);
+            return;
+          }
         }
       }
       if (getBotGlobalSetting(botId, 'pconly') && ctx.isGroup) return;
