@@ -8,6 +8,7 @@
  *   .kuis @lawan             — kuis 1v1, 5 soal
  *   .suit [taruhan] @lawan   — suit; pilih diam-diam di DM
  *   .ttt                     — tic tac toe, .ttt buka lobi, .ttt lagi masuk lawan (1 menit)
+ *   .antonim                 — tebak lawan kata, siapa cepat dia dapat (5 soal)
  *
  * Aturan rumah: satu grup cuma boleh punya satu sesi dari file ini.
  * Sesi hidup di RAM (hilang saat restart) — sama seperti game lain di repo ini.
@@ -24,6 +25,7 @@ const WAKTU = {
   SOAL: 20_000,
   SUIT: 45_000,
   TTT: 45_000,
+  ANTONIM: 20_000,
 };
 
 const TARUHAN_DEFAULT = 50;
@@ -32,12 +34,14 @@ const HADIAH_TTT_MENANG = { money: 250, xp: 30 };
 const HADIAH_TTT_SERI = { money: 100 };
 const HADIAH_KUIS = 250;
 const HADIAH_KUIS_SERI = 100;
+const HADIAH_ANTONIM = { poin: 40, juara: 200, xp: 25 };
 
 const CMD_SAMBUNG = new Set(['sambung', 'sk', 'sambungkata']);
 const CMD_KUIS = new Set(['kuis', 'kuis1v1']);
 const CMD_SUIT = new Set(['suit', 'suten', 'sut']);
 const CMD_PILIH = new Set(['pilih', 'suitpilih']);
 const CMD_TTT = new Set(['ttt', 'tictactoe', 'tictactoc', 'tik-tak-tuk']);
+const CMD_ANTONIM = new Set(['antonim', 'antonym', 'lawankata']);
 
 // ─── Helper umum ──────────────────────────────────────────────────────────────
 const kunciGrup = (ctx) => ctx.jid;  // satu sesi per grup, lintas bot
@@ -319,6 +323,30 @@ const BANK_KUIS = [
   { q: 'Berapa jumlah warna pelangi?', o: ['5', '6', '7', '8'], a: 2 },
   { q: 'Siapa penulis "Laskar Pelangi"?', o: ['Andrea Hirata', 'Tere Liye', 'Habiburrahman', 'Dee Lestari'], a: 0 },
   { q: 'Zat yang membuat daun hijau?', o: ['Karoten', 'Klorofil', 'Xantofil', 'Antosianin'], a: 1 },
+  { q: 'Antonim dari kata "abadi"?', o: ['Kekal', 'Sementara', 'Langgeng', 'Awet'], a: 1 },
+  { q: 'Ibu kota Provinsi Jawa Barat?', o: ['Bandung', 'Semarang', 'Surabaya', 'Bogor'], a: 0 },
+  { q: 'Siapa penemu teori relativitas?', o: ['Isaac Newton', 'Albert Einstein', 'Galileo Galilei', 'Stephen Hawking'], a: 1 },
+  { q: 'Planet terbesar di Tata Surya?', o: ['Saturnus', 'Neptunus', 'Jupiter', 'Uranus'], a: 2 },
+  { q: 'Alat untuk mengukur suhu?', o: ['Barometer', 'Termometer', 'Higrometer', 'Anemometer'], a: 1 },
+  { q: 'Rumus kimia air?', o: ['H2O', 'CO2', 'O2', 'NaCl'], a: 0 },
+  { q: 'Jumlah pemain bola basket satu tim di lapangan?', o: ['4', '5', '6', '7'], a: 1 },
+  { q: 'Mata uang Korea Selatan?', o: ['Yen', 'Won', 'Yuan', 'Ringgit'], a: 1 },
+  { q: 'Gunung tertinggi di Pulau Jawa?', o: ['Semeru', 'Bromo', 'Merapi', 'Slamet'], a: 0 },
+  { q: 'Siapa penulis novel "Bumi Manusia"?', o: ['Pramoedya Ananta Toer', 'Chairil Anwar', 'WS Rendra', 'Buya Hamka'], a: 0 },
+  { q: 'Organ tubuh terbesar pada manusia?', o: ['Hati', 'Kulit', 'Otak', 'Paru-paru'], a: 1 },
+  { q: 'Hasil 15 x 4?', o: ['55', '60', '65', '70'], a: 1 },
+  { q: 'Negara asal sushi?', o: ['Korea', 'Jepang', 'Cina', 'Thailand'], a: 1 },
+  { q: 'Presiden pertama Amerika Serikat?', o: ['Abraham Lincoln', 'George Washington', 'Thomas Jefferson', 'John Adams'], a: 1 },
+  { q: 'Satu tahun kabisat ada berapa hari?', o: ['364 hari', '365 hari', '366 hari', '367 hari'], a: 2 },
+  { q: 'Gas paling banyak di atmosfer bumi?', o: ['Oksigen', 'Nitrogen', 'Karbon dioksida', 'Argon'], a: 1 },
+  { q: 'Alat musik bambu khas Jawa Barat?', o: ['Angklung', 'Gamelan', 'Sasando', 'Kolintang'], a: 0 },
+  { q: 'Ibu kota Turki?', o: ['Istanbul', 'Ankara', 'Izmir', 'Bursa'], a: 1 },
+  { q: 'Jumlah sisi pada kubus?', o: ['4', '5', '6', '8'], a: 2 },
+  { q: 'Hewan mamalia terbesar di dunia?', o: ['Gajah Afrika', 'Paus biru', 'Jerapah', 'Badak'], a: 1 },
+  { q: 'Siapa penemu telepon?', o: ['Thomas Edison', 'Alexander Graham Bell', 'Nikola Tesla', 'Guglielmo Marconi'], a: 1 },
+  { q: 'Bulan kemerdekaan Indonesia?', o: ['Juni', 'Juli', 'Agustus', 'September'], a: 2 },
+  { q: 'Danau terbesar di Indonesia?', o: ['Danau Toba', 'Danau Sentani', 'Danau Singkarak', 'Danau Batur'], a: 0 },
+  { q: 'Antonim dari kata "boros"?', o: ['Kikir', 'Hemat', 'Kaya', 'Miskin'], a: 1 },
 ];
 
 function ambilSoal(jumlah) {
@@ -429,6 +457,192 @@ async function jawabKuis(ctx, kunci, sesi) {
     [sesi.pemain[idx]],
   );
   lanjutSoal(ctx, kunci, sesi);
+  return true;
+}
+
+// ─── 5. TEBAK ANTONIM ───────────────────────────────────────────────────────
+// Semua soal lokal (nggak ambil dari API) biar tetap jalan walau internet/API
+// lagi bermasalah. `j` boleh array: semua bentuk itu diterima.
+const BANK_ANTONIM = [
+  { t: 'tinggi', j: 'rendah' },
+  { t: 'besar', j: 'kecil' },
+  { t: 'panjang', j: 'pendek' },
+  { t: 'lebar', j: 'sempit' },
+  { t: 'berat', j: 'ringan' },
+  { t: 'cepat', j: 'lambat' },
+  { t: 'panas', j: 'dingin' },
+  { t: 'terang', j: ['gelap', 'redup'] },
+  { t: 'ramai', j: 'sepi' },
+  { t: 'kuat', j: 'lemah' },
+  { t: 'kaya', j: 'miskin' },
+  { t: 'muda', j: 'tua' },
+  { t: 'baru', j: 'lama' },
+  { t: 'mahal', j: 'murah' },
+  { t: 'jauh', j: 'dekat' },
+  { t: 'dalam', j: 'dangkal' },
+  { t: 'tebal', j: 'tipis' },
+  { t: 'keras', j: 'lunak' },
+  { t: 'penuh', j: 'kosong' },
+  { t: 'rajin', j: 'malas' },
+  { t: 'berani', j: 'takut' },
+  { t: 'senang', j: 'sedih' },
+  { t: 'cinta', j: 'benci' },
+  { t: 'teman', j: 'musuh' },
+  { t: 'menang', j: 'kalah' },
+  { t: 'untung', j: 'rugi' },
+  { t: 'naik', j: 'turun' },
+  { t: 'masuk', j: 'keluar' },
+  { t: 'datang', j: 'pergi' },
+  { t: 'tidur', j: 'bangun' },
+  { t: 'buka', j: 'tutup' },
+  { t: 'mulai', j: 'selesai' },
+  { t: 'tanya', j: 'jawab' },
+  { t: 'jual', j: 'beli' },
+  { t: 'memberi', j: 'menerima' },
+  { t: 'tarik', j: 'dorong' },
+  { t: 'ingat', j: 'lupa' },
+  { t: 'benar', j: 'salah' },
+  { t: 'sulit', j: 'mudah' },
+  { t: 'bersih', j: 'kotor' },
+  { t: 'wangi', j: ['busuk', 'bau'] },
+  { t: 'basah', j: 'kering' },
+  { t: 'awal', j: 'akhir' },
+  { t: 'atas', j: 'bawah' },
+  { t: 'depan', j: 'belakang' },
+  { t: 'kiri', j: 'kanan' },
+  { t: 'sebelum', j: 'sesudah' },
+  { t: 'siang', j: 'malam' },
+  { t: 'terbit', j: 'tenggelam' },
+  { t: 'hidup', j: 'mati' },
+  { t: 'sakit', j: 'sehat' },
+  { t: 'gemuk', j: 'kurus' },
+  { t: 'cantik', j: ['jelek', 'buruk'] },
+  { t: 'pintar', j: ['bodoh', 'dungu'] },
+  { t: 'jujur', j: 'bohong' },
+  { t: 'hemat', j: 'boros' },
+  { t: 'halus', j: 'kasar' },
+  { t: 'sunyi', j: 'bising' },
+  { t: 'sibuk', j: 'santai' },
+  { t: 'asli', j: ['palsu', 'tiruan'] },
+  { t: 'tajam', j: 'tumpul' },
+  { t: 'pahit', j: 'manis' },
+  { t: 'asin', j: 'tawar' },
+  { t: 'cerah', j: 'mendung' },
+  { t: 'maju', j: 'mundur' },
+  { t: 'tambah', j: 'kurang' },
+  { t: 'lapar', j: 'kenyang' },
+  { t: 'rapat', j: 'renggang' },
+  { t: 'longgar', j: 'ketat' },
+  { t: 'gagal', j: 'berhasil' },
+  { t: 'damai', j: 'perang' },
+  { t: 'aman', j: 'bahaya' },
+  { t: 'murung', j: 'ceria' },
+  { t: 'akrab', j: 'asing' },
+  { t: 'pelit', j: 'dermawan' },
+  { t: 'lurus', j: 'bengkok' },
+  { t: 'kental', j: 'encer' },
+  { t: 'banyak', j: 'sedikit' },
+  { t: 'sering', j: 'jarang' },
+  { t: 'curam', j: 'landai' },
+  { t: 'kaku', j: 'lentur' },
+  { t: 'rapi', j: 'berantakan' },
+  { t: 'tersenyum', j: 'cemberut' },
+  { t: 'subur', j: 'gersang' },
+  { t: 'segar', j: 'layu' },
+  { t: 'utara', j: 'selatan' },
+  { t: 'timur', j: 'barat' },
+  { t: 'hulu', j: 'hilir' },
+  { t: 'bulat', j: 'lonjong' },
+  { t: 'kokoh', j: 'rapuh' },
+  { t: 'berdiri', j: 'duduk' },
+  { t: 'lanjut', j: 'berhenti' },
+];
+
+const bersihKata = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+const jawabanAntonim = (s) => (Array.isArray(s.j) ? s.j : [s.j]);
+
+function ambilAntonim(n) {
+  const bank = [...BANK_ANTONIM];
+  const hasil = [];
+  while (hasil.length < n && bank.length) {
+    hasil.push(bank.splice(Math.floor(Math.random() * bank.length), 1)[0]);
+  }
+  return hasil;
+}
+
+function teksSoalAntonim(sesi) {
+  const s = sesi.soal[sesi.nomor];
+  return (
+    `🔀 *TEBAK ANTONIM* — soal ${sesi.nomor + 1}/${sesi.soal.length}\n\n` +
+    `Lawan kata (antonim) dari *${s.t.toUpperCase()}*?\n\n` +
+    `Jawab langsung di grup, siapa cepat dia dapat +${HADIAH_ANTONIM.poin} money.\n` +
+    `⏱ ${WAKTU.ANTONIM / 1000} detik.`
+  );
+}
+
+function kirimSoalAntonim(ctx, kunci, sesi) {
+  if (sesi.timer) clearTimeout(sesi.timer);
+  sesi.timer = setTimeout(() => {
+    sesi.timer = null;
+    if (!SESI.has(kunci)) return;
+    const s = sesi.soal[sesi.nomor];
+    kirim(ctx, `⏱ Waktu habis — jawabannya *${jawabanAntonim(s)[0]}*. Lanjut...`);
+    lanjutAntonim(ctx, kunci, sesi);
+  }, WAKTU.ANTONIM);
+  kirim(ctx, teksSoalAntonim(sesi));
+}
+
+function lanjutAntonim(ctx, kunci, sesi) {
+  sesi.nomor += 1;
+  if (sesi.nomor >= sesi.soal.length) { selesaiAntonim(ctx, kunci, sesi); return; }
+  setTimeout(() => {
+    if (SESI.get(kunci) === sesi) kirimSoalAntonim(ctx, kunci, sesi);
+  }, 1500);
+}
+
+async function selesaiAntonim(ctx, kunci, sesi) {
+  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+  const urut = [...sesi.skor.entries()].sort((a, b) => b[1] - a[1]);
+  bubar(kunci, sesi);
+
+  if (!urut.length) {
+    kirim(ctx, '🏁 *TEBAK ANTONIM* selesai — belum ada yang benar. Coba lagi ya.');
+    return;
+  }
+
+  const poin = urut[0][1];
+  const juara = urut.filter(([, n]) => n === poin).map(([jid]) => jid);
+  for (const jid of juara) {
+    await ubahSaldo(ctx.botData.id, jid, HADIAH_ANTONIM.juara);
+    try { await applyXpGain(ctx.botData.id, jid, HADIAH_ANTONIM.xp); } catch { /* non-critical */ }
+  }
+
+  const daftar = juara.map((jid) => `@${nomor(jid)}`).join(', ');
+  kirim(
+    ctx,
+    `🏆 *TEBAK ANTONIM* selesai!\n` +
+    `Juara: ${daftar} — ${poin} benar.\n` +
+    `Hadiah: +${rupiah(HADIAH_ANTONIM.juara)} money, +${HADIAH_ANTONIM.xp} XP tiap juara.`,
+    juara,
+  );
+}
+
+async function jawabAntonim(ctx, kunci, sesi) {
+  const teks = bersihKata(ctx.body);
+  if (!teks) return false;
+  const s = sesi.soal[sesi.nomor];
+  if (!jawabanAntonim(s).some((j) => bersihKata(j) === teks)) return false;
+
+  if (sesi.timer) { clearTimeout(sesi.timer); sesi.timer = null; }
+  sesi.skor.set(ctx.sender, (sesi.skor.get(ctx.sender) || 0) + 1);
+  await ubahSaldo(ctx.botData.id, ctx.sender, HADIAH_ANTONIM.poin);
+  try { await ctx.react('✅'); } catch { /* non-critical */ }
+  kirim(
+    ctx,
+    `✅ @${nomor(ctx.sender)} benar! *${jawabanAntonim(s)[0]}* (+${rupiah(HADIAH_ANTONIM.poin)} money).`,
+    [ctx.sender],
+  );
+  lanjutAntonim(ctx, kunci, sesi);
   return true;
 }
 
@@ -749,6 +963,9 @@ module.exports = async function arenaHandler(ctx) {
     if (sesi.game === 'kuis' && sesi.pemain.includes(sender)) {
       return jawabKuis(ctx, kunci, sesi);
     }
+    if (sesi.game === 'antonim') {
+      return jawabAntonim(ctx, kunci, sesi);
+    }
   }
 
   if (!isCmd) return false;
@@ -860,6 +1077,49 @@ module.exports = async function arenaHandler(ctx) {
     );
     setTimeout(() => {
       if (SESI.get(kunci) === baru) kirimSoal(ctx, kunci, baru);
+    }, 1500);
+    return true;
+  }
+
+  // ── .antonim — tebak lawan kata, siapa pun di grup boleh jawab ───────────
+  if (CMD_ANTONIM.has(command)) {
+    if (!isGroup) { await ctx.reply('❌ Tebak antonim dimainkan di grup, bukan japri.'); return true; }
+    const sub = String(ctx.args[0] || '').toLowerCase();
+
+    if (sesi) {
+      if (sesi.game === 'antonim' && sub === 'stop') {
+        if (sesi.host !== sender) { await ctx.reply('❌ Yang bisa menghentikan cuma host.'); return true; }
+        bubar(kunci, sesi);
+        await ctx.reply('✅ Tebak antonim dihentikan.');
+        return true;
+      }
+      if (sesi.game === 'antonim') {
+        await ctx.reply('⚠️ Tebak antonim sedang jalan — jawab langsung di grup (atau host ketik *' + ctx.prefix + 'antonim stop*).');
+        return true;
+      }
+      await ctx.reply(`⚠️ Masih ada game *${sesi.game}* jalan di grup ini.`);
+      return true;
+    }
+
+    const baru = {
+      game: 'antonim',
+      botId: ctx.botData.id,
+      jid: ctx.jid,
+      host: sender,
+      soal: ambilAntonim(5),
+      nomor: 0,
+      skor: new Map(),
+      timer: null,
+    };
+    SESI.set(kunci, baru);
+    await kirim(
+      ctx,
+      `🔀 *TEBAK ANTONIM* — 5 soal lawan kata.\n` +
+      `Siapa pun boleh jawab, yang paling cepat dia dapat.\n` +
+      `Host bisa hentikan dengan *${ctx.prefix}antonim stop*.`,
+    );
+    setTimeout(() => {
+      if (SESI.get(kunci) === baru) kirimSoalAntonim(ctx, kunci, baru);
     }, 1500);
     return true;
   }
