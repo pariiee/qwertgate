@@ -696,13 +696,27 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
         String(liveNumber || '').replace(/\D/g, ''),
         String(kred.meLid || '').split(':')[0].split('@')[0].replace(/\D/g, ''),
       ].filter(Boolean));
+      // Chat "Pesan ke diri sendiri" kadang datang dengan remoteJid berupa LID
+      // yang nggak ketemu di daftar identitas bot, jadi dikenali juga dari
+      // isinya: DM fromMe yang diawali prefiks perintah = perintah buat bot.
+      const teksMasuk = String(
+        message?.conversation ||
+        message?.extendedTextMessage?.text ||
+        message?.imageMessage?.caption ||
+        message?.videoMessage?.caption ||
+        message?.documentMessage?.caption || ''
+      ).trim();
+      const prefiksBot = String(botData?.prefix || '.').replace(/\s/g, '') || '.';
+      const diawaliPrefiks = teksMasuk !== '' && prefiksBot.split('').some(c => teksMasuk.startsWith(c));
       const keDiriSendiri = !tujuan.endsWith('@g.us') && (
         tujuan === String(kred.meLid || '') ||
         tujuan === String(kred.meJid || '') ||
-        (nomorTujuan !== '' && nomorDiri.has(nomorTujuan))
+        (nomorTujuan !== '' && nomorDiri.has(nomorTujuan)) ||
+        diawaliPrefiks
       );
       if (!keDiriSendiri) return;
       if (!key?.id || cachePesanKeluar?.has?.(key.id)) return;
+      if (diawaliPrefiks) console.log(`[Bot ${botId}] 🪞 self-chat: ${teksMasuk.slice(0, 60)}`);
     }
 
     // Skip pesan sistem (encryption handshake, dll) — bukan pesan user
