@@ -272,6 +272,8 @@ module.exports = async function (ctx) {
     const stG = getState(ctx.botData.id);
     const nomorG = ciG?.stanzaId ? stG.ids?.[ciG.stanzaId] : null;
     if (nomorG) {
+      // Balas anonim di grup = fitur premium, sama seperti kirim menfes.
+      if (!ctx.isOwner && !ctx.isPremium) { await ctx.reply(mess.onlyPremium); return true; }
       const teksBalasG = String(ctx.body || '').trim();
       if (!teksBalasG) return false; // reply tanpa teks (media saja) — bukan urusan plugin ini
       const entriG = stG.kirim?.[String(nomorG)];
@@ -359,6 +361,8 @@ module.exports = async function (ctx) {
 
   // ── .balasmenfess — jawaban anonim ke pengirim asli ──────────────────────────────
   if (cmd === 'balasmenfess' || cmd === 'balesmenfess') {
+    // Balas anonim di grup = fitur premium. Balasan lewat sesi japri tetap gratis.
+    if (isGroup && !ctx.isOwner && !ctx.isPremium) { await reply(mess.onlyPremium); return true; }
     let nomor = null;
     let sisaArgs = args;
 
@@ -539,7 +543,7 @@ module.exports = async function (ctx) {
     `💬 *MENFESS #${nomor}*\n\n` +
     `${pesan}\n\n` +
     '━━━━━━━━━━━━━━\n' +
-    '📮 *Cara membalas:* reply pesan ini untuk membalas secara anonim.\n' +
+    '📮 *Cara membalas:* reply pesan ini untuk membalas secara anonim _(khusus premium)_.\n' +
     `   Bisa juga: .balasmenfess ${nomor} <pesan>`;
 
   let sent = null;
