@@ -135,7 +135,7 @@ class SuperSus {
   async bukaLobi(groupJid, sender, nama) {
     const lama = this.game(groupJid);
     if (lama) {
-      return { pesan: `⚠️ Masih ada game berjalan (fase *${lama.fase}*). Selesaikan dulu atau ${'`'}.ss batal${'`'}.` };
+      return { pesan: `⚠️ Masih ada game berjalan (fase *${lama.fase}*). Selesaikan dulu atau ${'`'}.sus batal${'`'}.` };
     }
     const g = {
       id: ++this.urut,
@@ -157,16 +157,16 @@ class SuperSus {
       `🎮 *SUPERSUS — LOBI DIBUKA*\n\n` +
       `Host: ${this.tag(g.pemain[0])}\n` +
       `Pemain: *1* orang\n\n` +
-      `Gabung: *${'.ss join'}*\n` +
-      `Mulai : *${'.ss mulai'}* (minimal ${MIN_PEMAIN} pemain)\n` +
-      `Batal : *${'.ss batal'}*`,
+      `Gabung: *${'.sus join'}*\n` +
+      `Mulai : *${'.sus mulai'}* (minimal ${MIN_PEMAIN} pemain)\n` +
+      `Batal : *${'.sus batal'}*`,
       { mentions: [sender] });
     return null;
   }
 
   async gabung(groupJid, sender, nama) {
     const g = this.game(groupJid);
-    if (!g) return { pesan: 'Belum ada lobi. Buka dulu: *.ss buka*' };
+    if (!g) return { pesan: 'Belum ada lobi. Buka dulu: *.sus buka*' };
     if (g.fase !== 'lobi') return { pesan: 'Game sudah mulai, tunggu babak berikutnya ya.' };
     if (this.pemainDari(g, sender)) return { pesan: 'Kamu sudah ikut di lobi ini.' };
     if (g.pemain.length >= MAX_PEMAIN) return { pesan: `Lobi penuh (maks ${MAX_PEMAIN} pemain).` };
@@ -231,29 +231,29 @@ class SuperSus {
     if (p.peran === 'impostor') {
       return kepala + karakter +
         `\nTugas: habisi crew di malam hari.\n` +
-        `Aksi: *.ss bunuh <nomor>* (balas di chat pribadi ini)\n\n` +
+        `Aksi: *.sus bunuh <nomor>* (balas di chat pribadi ini)\n\n` +
         `Impostor lain: *${imp - 1}* orang.`;
     }
     if (p.peran === 'sheriff') {
       return kepala + karakter +
-        `\nTugas: tembak impostor.\nAksi: *.ss tembak <nomor>*\n\n` +
+        `\nTugas: tembak impostor.\nAksi: *.sus tembak <nomor>*\n\n` +
         `⚠️ Kalau salah tembak (kena crew), kamu yang mati.`;
     }
     if (p.peran === 'medic') {
       return kepala + karakter +
-        `\nTugas: lindungi pemain dari serangan malam.\nAksi: *.ss lindungi <nomor>*`;
+        `\nTugas: lindungi pemain dari serangan malam.\nAksi: *.sus lindungi <nomor>*`;
     }
     if (p.peran === 'detektif') {
       return kepala + karakter +
-        `\nTugas: periksa pemain.\nAksi: *.ss cek <nomor>*\n\n` +
+        `\nTugas: periksa pemain.\nAksi: *.sus cek <nomor>*\n\n` +
         (p.intel ? `🎭 Karaktermu membuat hasil cek langsung menampilkan *peran asli*.` : `Hasil cek cuma menunjukkan sisi: impostor atau bukan.`);
     }
-    return kepala + karakter + `\nTugas: cari impostor lewat diskusi dan voting. Ikuti *.ss vote <nomor>*.`;
+    return kepala + karakter + `\nTugas: cari impostor lewat diskusi dan voting. Ikuti *.sus vote <nomor>*.`;
   }
 
   async mulai(groupJid, sender, isAdmin) {
     const g = this.game(groupJid);
-    if (!g) return { pesan: 'Belum ada lobi. Buka dulu: *.ss buka*' };
+    if (!g) return { pesan: 'Belum ada lobi. Buka dulu: *.sus buka*' };
     if (g.fase !== 'lobi') return { pesan: 'Game sudah berjalan.' };
     const host = digit(g.host) === digit(sender);
     if (!host && !isAdmin) return { pesan: 'Hanya host atau admin grup yang bisa memulai.' };
@@ -375,7 +375,7 @@ class SuperSus {
     const daftar = hidup.map((p) => `${p.nomor}. ${p.nama}`).join('\n');
     await this.kirim(g.group,
       `🗣️ *RAPAT BABAK ${g.babak}*\n\n${daftar}\n\n` +
-      `Voting: *.ss vote <nomor>* atau *.ss skip*\n` +
+      `Voting: *.sus vote <nomor>* atau *.sus skip*\n` +
       `Waktu: *${Math.round(DURASI.rapat / 1000)} detik*`,
       { mentions: hidup.map((p) => p.pn) });
   }
@@ -550,19 +550,19 @@ class SuperSus {
     return (
       `🎮 *SUPERSUS* — crew vs impostor\n\n` +
       `*Siapkan lobi*\n` +
-      `• .ss buka — buka lobi (host)\n` +
-      `• .ss join — ikut main\n` +
-      `• .ss mulai — mulai game (min ${MIN_PEMAIN}, maks ${MAX_PEMAIN})\n` +
-      `• .ss status — lihat fase & pemain\n` +
-      `• .ss batal — batalkan game\n\n` +
+      `• .sus buka — buka lobi (host)\n` +
+      `• .sus join — ikut main\n` +
+      `• .sus mulai — mulai game (min ${MIN_PEMAIN}, maks ${MAX_PEMAIN})\n` +
+      `• .sus status — lihat fase & pemain\n` +
+      `• .sus batal — batalkan game\n\n` +
       `*Aksi malam (lewat DM bot)*\n` +
-      `• .ss bunuh <no> — impostor\n` +
-      `• .ss tembak <no> — sheriff\n` +
-      `• .ss lindungi <no> — medic\n` +
-      `• .ss cek <no> — detektif\n\n` +
+      `• .sus bunuh <no> — impostor\n` +
+      `• .sus tembak <no> — sheriff\n` +
+      `• .sus lindungi <no> — medic\n` +
+      `• .sus cek <no> — detektif\n\n` +
       `*Rapat*\n` +
-      `• .ss vote <no> — pilih tersangka\n` +
-      `• .ss skip — tidak memilih\n\n` +
+      `• .sus vote <no> — pilih tersangka\n` +
+      `• .sus skip — tidak memilih\n\n` +
       `*Karakter*\n` +
       `• .karakter — toko karakter (harga dari 2 juta)\n` +
       `• .karakter beli <id/nama> — beli pakai Money\n` +
