@@ -14,7 +14,7 @@ function runYtDlp(argv, timeoutMs = 180000) {
   return new Promise(resolve => {
     let out = '', err = '', done = false, ch;
     try {
-      ch = spawn('yt-dlp', argv);
+      ch = spawn('yt-dlp', ['--force-ipv4', ...argv]);
     } catch (e) {
       return resolve({ ok: false, out: '', err: String(e.message), missing: true });
     }

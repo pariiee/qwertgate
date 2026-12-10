@@ -136,7 +136,7 @@ function runYtDlp(argv, timeoutMs = 180000) {
   const { spawn } = require('child_process');
   return new Promise(resolve => {
     let out = '', err = '', done = false, ch;
-    try { ch = spawn('yt-dlp', argv); } catch (e) { return resolve({ ok: false, out: '', err: String(e.message), missing: true }); }
+    try { ch = spawn('yt-dlp', ['--force-ipv4', ...argv]); } catch (e) { return resolve({ ok: false, out: '', err: String(e.message), missing: true }); }
     const timer = setTimeout(() => { try { ch.kill('SIGKILL'); } catch {} finish({ ok: false, out, err: err + ' [timeout]' }); }, timeoutMs);
     const finish = r => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
     ch.stdout.on('data', d => { out += d; });
@@ -317,9 +317,10 @@ module.exports = async function toolsHandler(ctx) {
           .map(e => {
             const t = norm(e.title);
             const hit = tokens.filter(tk => t.includes(tk)).length;
-            return { ...e, _ratio: tokens.length ? hit / tokens.length : 0 };
+            const off = /official|lyric|audio|music video|topic/.test(t) ? 1 : 0;
+            return { ...e, _ratio: tokens.length ? hit / tokens.length : 0, _off: off };
           })
-          .sort((a, b) => (b._ratio - a._ratio) || (a.duration - b.duration));
+          .sort((a, b) => (b._ratio - a._ratio) || (b._off - a._off) || (a.duration - b.duration));
         kandidat = scored;
         pick = kandidat[0]
             || list.find(e => e && e.id && Number.isFinite(e.duration) && e.duration <= 3600)
