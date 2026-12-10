@@ -583,7 +583,7 @@ function teksTtt(sesi, catatan) {
   const giliran = sesi.giliran;
   return (
     `🎮 *TIC TAC TOE*\n` +
-    `❌ ${nomor(a)}   ⭕ ${nomor(b)}\n` +
+    `❌ ${sesi.nama?.[nomor(a)] || nomor(a)}   ⭕ ${sesi.nama?.[nomor(b)] || nomor(b)}\n` +
     papanTtt(sesi.papan) + '\n\n' +
     (catatan ? `${catatan}\n` : '') +
     `Giliran: ${TAMPIL[simbol[giliran]]} @${nomor(sesi.pemain[giliran])} — ketik nomor *1-9*.`
@@ -944,7 +944,6 @@ module.exports = async function arenaHandler(ctx) {
 
   // ── .ttt — lobi terbuka, yang mau ikut ketik .ttt lagi ────────────────────
   if (CMD_TTT.has(command)) {
-    console.log('[ttt] cmd', {bot: ctx.botData.id, jid: ctx.jid, sesiBot: sesi && sesi.botId, game: sesi && sesi.game, fase: sesi && sesi.fase});
     if (!isGroup) { await ctx.reply('❌ Tic tac toe dimainkan di grup.'); return true; }
     const sub = String(ctx.args[0] || '').toLowerCase();
 
@@ -957,11 +956,12 @@ module.exports = async function arenaHandler(ctx) {
         return true;
       }
       if (sesi.fase === 'lobi') {
-        console.log('[ttt] lobi hit', {kunci, pemain:sesi.pemain, sender, fase:sesi.fase});
         if (sesi.pemain.some(x=> nomor(x)===nomor(sender))) { await ctx.reply('⏳ Kamu sudah di lobi, tunggu lawan masuk ya.'); return true; }
         // pemain kedua masuk -> langsung mulai
         if (sesi.timer) clearTimeout(sesi.timer);
         sesi.pemain.push(sender);
+        sesi.nama = sesi.nama || {};
+        sesi.nama[nomor(sender)] = ctx.pushName || nomor(sender);
         sesi.botId = ctx.botData.id;
         sesi.fase = 'main';
         sesi.papan = Array(9).fill(null);
@@ -983,7 +983,11 @@ module.exports = async function arenaHandler(ctx) {
       return true;
     }
 
-    if (sesi) { await ctx.reply(`⚠️ Masih ada game *${sesi.game}* jalan di grup ini.`); return true; }
+    if (sesi) {
+      // game lain masih jalan -> dibatalkan, ttt boleh nimpa
+      bubar(kunci, sesi);
+      await ctx.reply(`♻️ Game *${sesi.game}* dibatalkan, lobi tic tac toe dibuka.`);
+    }
 
     // belum ada sesi -> buka lobi 1 menit
     const baru = {
@@ -992,6 +996,7 @@ module.exports = async function arenaHandler(ctx) {
       jid: ctx.jid,
       host: sender,
       pemain: [sender],
+      nama: { [nomor(sender)]: ctx.pushName || nomor(sender) },
       fase: 'lobi',
       papan: Array(9).fill(null),
       giliran: 0,
@@ -1002,10 +1007,9 @@ module.exports = async function arenaHandler(ctx) {
 
     await kirim(
       ctx,
-      `🎮 *TIC TAC TOE* — lobi dibuka oleh @${nomor(sender)}\n` +
+      `🎮 *TIC TAC TOE* — lobi dibuka oleh *${ctx.pushName || nomor(sender)}*\n` +
       `Yang mau ikut ketik *${ctx.prefix}ttt* — pemain kedua langsung masuk dan game mulai.\n` +
       `⏱ 60 detik.`,
-      [sender],
     );
     baru.timer = setTimeout(() => {
       baru.timer = null;
