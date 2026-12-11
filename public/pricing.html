@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-theme="light">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="color-scheme" content="only light" />
 <title>Harga Sewa Bot WhatsApp, Telegram & Discord — BotGenk</title>
 <meta name="description" content="Harga paket BotGenk: sewa bot WhatsApp, Telegram, dan Discord dengan slot bot, kuota pesan, dan masa aktif hingga 30 hari. Pilih paket lalu jalankan bot dalam hitungan menit." />
 <link rel="canonical" href="https://botgenk.biz.id/pricing" />
@@ -89,17 +90,27 @@
     <div id="step-bayar" style="display:none">
       <span class="pricing-modal-chip">SELESAIKAN PEMBAYARAN</span>
       <h3 id="bayar-judul2" class="pricing-modal-title">Selesaikan Pembayaran</h3>
-      <p class="pricing-modal-sub" id="bayar-kode"></p>
-      <div class="pricing-qr-wrap"><img id="bayar-qr" alt="QRIS" /></div>
-      <p class="pricing-modal-sub" id="bayar-info"></p>
-      <div class="bayar-actions pricing-modal-actions">
-        <a id="bayar-tautan" class="pricing-btn-primary" href="#" target="_blank" rel="noopener" style="display:none">Buka Halaman Bayar</a>
-        <button class="pricing-btn-secondary" id="btn-cek" data-act="cekStatus" type="button">Cek Status Pembayaran</button>
+      <p class="pricing-modal-sub">Scan QRIS di bawah. Status terpantau otomatis, tidak perlu klik apa pun.</p>
+
+      <div class="pricing-qr-wrap">
+        <img id="bayar-qr" alt="QRIS" />
+        <button class="pricing-btn-primary" id="btn-unduh-qr" data-act="unduhQR" type="button">Download QR</button>
       </div>
+
+      <div class="pricing-invoice">
+        <div class="pricing-inv-row"><span>Kode invoice</span><b id="bayar-kode">-</b></div>
+        <div class="pricing-inv-row"><span>Paket</span><b id="bayar-paket">-</b></div>
+        <div class="pricing-inv-row"><span>Nominal</span><b id="bayar-nominal">-</b></div>
+        <div class="pricing-inv-row"><span>Metode</span><b id="bayar-metode">-</b></div>
+        <div class="pricing-inv-row"><span>Status</span><b id="bayar-status" class="pricing-inv-status" data-state="pending">Menunggu pembayaran</b></div>
+      </div>
+
+      <p class="pricing-modal-sub" id="bayar-info"></p>
+      <div class="pricing-poll-note"><span class="pricing-poll-dot"></span>Status diperbarui otomatis tiap 3 detik</div>
     </div>
   </div>
 </div>
 
-<script src="/js/pricing.js?v=5.1" defer></script>
+<script src="/js/pricing.js?v=6.2" defer></script>
 </body>
 </html>

@@ -110,7 +110,7 @@
 /* Dua blok HARUS identik (§2). Tiga pemicu sekaligus: `prefers-color-scheme`
    dan `[data-theme="dark"]` (spec) plus `html.dark` (perilaku lama, dipakai
    24 tempat di page.css/theme.css/motion.css). */
-@media (prefers-color-scheme: dark){
+@media (min-width: 99999px) /* dark dimatikan: web selalu light */{
   :root:not([data-theme="light"]){
     --bg:#0c0d12;
     --ink:#f2f3f8;
@@ -932,7 +932,7 @@ html[data-theme="dark"] .overlay .modal .inp:focus{
   box-shadow:0 0 0 3px rgba(96,165,250,.25)!important;
 }
 
-@media(prefers-color-scheme:dark){
+@media (min-width: 99999px) /* dark dimatikan: web selalu light */{
   html:not([data-theme="light"]):not(.light) .overlay .modal{
     background:#151822!important;
     color:#f8fafc!important;
@@ -985,7 +985,7 @@ html[data-theme="dark"] .overlay .modal .btn-dark,
 html[data-theme="dark"] .overlay .modal .btn-primary{
   background:#f8fafc!important;color:#0f172a!important;border:none!important;font-weight:700!important;
 }
-@media(prefers-color-scheme:dark){
+@media (min-width: 99999px) /* dark dimatikan: web selalu light */{
   html:not([data-theme="light"]):not(.light) .overlay .modal .btn-dark,
   html:not([data-theme="light"]):not(.light) .overlay .modal .btn-primary{
     background:#f8fafc!important;color:#0f172a!important;border:none!important;font-weight:700!important;
@@ -1001,7 +1001,7 @@ html.dark .overlay .modal .btn-outline,
 html[data-theme="dark"] .overlay .modal .btn-outline{
   background:rgba(255,255,255,.05)!important;color:#f8fafc!important;border:1.5px solid rgba(255,255,255,.14)!important;
 }
-@media(prefers-color-scheme:dark){
+@media (min-width: 99999px) /* dark dimatikan: web selalu light */{
   html:not([data-theme="light"]):not(.light) .overlay .modal .btn-outline{
     background:rgba(255,255,255,.05)!important;color:#f8fafc!important;border:1.5px solid rgba(255,255,255,.14)!important;
   }
@@ -2224,7 +2224,7 @@ html:not(.dark):not([data-theme="dark"]) body:is(.page-dashboard,.page-admin,.pa
 }
 
 /* ── 3. Warna · gelap (hitam glass). Tiga pemicu, sama seperti palette.css ── */
-@media (prefers-color-scheme:dark){
+@media (min-width: 99999px) /* dark dimatikan: web selalu light */{
   html:not(.dark):not([data-theme]) body:is(.page-dashboard,.page-admin,.page-pricing,.page-command,.page-billing,.page-profil,.page-kuota,.page-log,.page-panduan,.page-bot,.page-saldo){
     --bg:#0c0d12;--ink:#f2f3f8;--mute:#9ca0b5;--accent:#a5b4fc;--accent2:#6366f1;
     --dark:#f2f3f8;--darkink:#0b0c14;--green:#34d399;--greenbg:rgba(52,211,153,.14);

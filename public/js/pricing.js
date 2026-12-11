@@ -133,6 +133,36 @@
     timerCek = null;
   }
 
+  function setStatus(pesan, state) {
+    const el = document.getElementById('bayar-status');
+    if (!el) return;
+    el.textContent = pesan;
+    el.dataset.state = state || 'pending';
+  }
+
+  // Unduh QR: coba blob biar nama file rapi, kalau CORS nolak ya buka tab baru.
+  async function unduhQR() {
+    const qr = document.getElementById('bayar-qr');
+    if (!qr || !qr.src) return showToast('Gambar QR belum tersedia', 'error');
+    const nama = 'qris-' + ((bayar && bayar.order) || 'invoice') + '.png';
+    try {
+      const res = await fetch(qr.src, { mode: 'cors' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = nama;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showToast('QR berhasil diunduh', 'success');
+    } catch {
+      window.open(qr.src, '_blank', 'noopener');
+    }
+  }
+
   async function pilihMetode(method) {
     if (!bayar) return;
     const d = await api('/api/billing/checkout', {
@@ -142,34 +172,52 @@
     if (!d?.ok) return showToast(d?.message || 'Gagal membuat tagihan', 'error');
 
     bayar.order = d.order_id;
+    const manual = method === 'manual';
     document.getElementById('step-metode').style.display = 'none';
     document.getElementById('step-bayar').style.display = '';
     document.getElementById('bayar-judul2').textContent =
-      method === 'manual' ? 'Bayar via QRIS Manual' : 'Bayar via QRIS Otomatis';
-    document.getElementById('bayar-kode').textContent = 'Kode tagihan: ' + d.order_id;
+      manual ? 'Bayar via QRIS Manual' : 'Bayar via QRIS Otomatis';
+    document.getElementById('bayar-kode').textContent = d.order_id;
+    document.getElementById('bayar-paket').textContent =
+      (d.plan_name || bayar.plan.name) + ' · ' + bayar.plan.days + ' hari';
+    document.getElementById('bayar-nominal').textContent = d.amount_text || rupiah(d.amount);
+    document.getElementById('bayar-metode').textContent =
+      manual ? 'QRIS Manual (statis)' : 'QRIS Otomatis';
+    setStatus('Menunggu pembayaran', 'pending');
     document.getElementById('bayar-info').textContent = (d.instruksi || []).join(' ');
 
     const qr = document.getElementById('bayar-qr');
-    qr.src = d.qris_image || '';
-    qr.style.display = d.qris_image ? '' : 'none';
+    const qrWrap = qr.parentElement;
+    const qrKosong = () => {
+      qr.style.display = 'none';
+      if (qrWrap.querySelector('.qr-fallback')) return;
+      const s = document.createElement('div');
+      s.className = 'qr-fallback';
+      s.textContent = 'Gambar QRIS belum tersedia. Hubungi admin untuk pembayaran.';
+      qrWrap.appendChild(s);
+    };
+    qr.onerror = qrKosong;
+    qr.onload = () => {
+      const f = qrWrap.querySelector('.qr-fallback');
+      if (f) f.remove();
+      qr.style.display = '';
+    };
+    if (d.qris_image) { qr.src = d.qris_image; qr.style.display = ''; }
+    else qrKosong();
 
-    const tautan = document.getElementById('bayar-tautan');
-    if (d.pay_url) { tautan.href = d.pay_url; tautan.style.display = ''; }
-    else tautan.style.display = 'none';
-
-    // Cek berkala cuma untuk jalur otomatis, dan jarang: tiap 20 detik,
-    // maksimal 15 kali. Server tetap punya cooldown sendiri, jadi tidak ada
-    // kemungkinan menghajar API QRISku.
-    if (method === 'gateway') mulaiCekBerkala();
+    // Status dipantau otomatis tiap 3 detik untuk dua metode sekaligus.
+    // Server tetap yang jaga: jalur otomatis dibatasi 20 detik per order.
+    mulaiCekBerkala();
   }
 
   function mulaiCekBerkala() {
     clearInterval(timerCek);
-    let sisa = 15;
+    let sisa = 400; // 400 x 3 detik = 20 menit, habis itu berhenti sendiri
     timerCek = setInterval(() => {
+      if (document.hidden) return;
       if (--sisa <= 0) { clearInterval(timerCek); return; }
       cekStatus(true);
-    }, 20000);
+    }, 3000);
   }
 
   async function cekStatus(senyap) {
@@ -179,12 +227,14 @@
 
     if (d.status === 'paid') {
       clearInterval(timerCek);
+      setStatus('Lunas - paket aktif', 'paid');
       showToast('Pembayaran diterima! Paket aktif.', 'success');
       closeBayar();
       await whoami();
       await loadPaket();
       return;
     }
+    setStatus(d.message || labelStatus(d.status), d.status);
     if (!senyap) showToast(d.message || 'Belum ada pembayaran masuk.', 'info');
   }
 
@@ -198,4 +248,12 @@
   window.closeBayar = closeBayar;
   window.pilihMetode = pilihMetode;
   window.cekStatus = () => cekStatus(false);
+  window.unduhQR = unduhQR;
+
+  function labelStatus(s) {
+    if (s === 'expired') return 'Kedaluwarsa';
+    if (s === 'cancelled' || s === 'failed') return 'Dibatalkan';
+    if (s === 'paid') return 'Lunas';
+    return 'Menunggu pembayaran';
+  }
 })();

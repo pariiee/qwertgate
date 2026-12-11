@@ -10,8 +10,10 @@ if (window.__HEAD_JS_LOADED__) {
 (function () {
   try {
     var simpan = localStorage.getItem('yb-theme');
-    if (simpan === 'dark' || simpan === 'light') {
-      document.documentElement.dataset.theme = simpan;
+    // Default web = light (tidak ikut tema HP). Halaman boleh pin tema
+    // dengan menulis data-theme="light" langsung di tag <html>.
+    if (!document.documentElement.dataset.theme) {
+      document.documentElement.dataset.theme = (simpan === 'dark') ? 'dark' : 'light';
       if (simpan === 'dark') document.documentElement.classList.add('dark');
     }
   } catch (e) { /* localStorage bisa dimatikan browser — ikut sistem saja */ }
