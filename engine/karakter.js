@@ -65,8 +65,14 @@ function cariKarakter(teks) {
 
 function bacaData(member) {
   try {
-    const d = JSON.parse(member?.hewan_json || '{}');
-    return d && typeof d === 'object' ? d : {};
+    const raw = member?.hewan_json;
+    if (!raw) return {};
+    // Driver bisa balikin objek langsung (kolom *_json sudah di-parse) atau
+    // string JSON mentah. Dua-duanya harus diterima, kalau tidak semua
+    // read-modify-write JSON (termasuk toko karakter) bacaannya kosong.
+    const d = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
+    return JSON.parse(JSON.stringify(d));
   } catch { return {}; }
 }
 
