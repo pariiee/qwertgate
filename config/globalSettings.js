@@ -29,8 +29,10 @@ function _save() {
   } catch { /* skip */ }
 }
 
-function getBotGlobalSetting(botId, key) {
-  return !!_store[`${botId}:${key}`];
+function getBotGlobalSetting(botId, key, dflt = false) {
+  const k = `${botId}:${key}`;
+  // Belum pernah diset -> pakai default. Dipakai `sambutan` yang defaultnya ON.
+  return (k in _store) ? !!_store[k] : !!dflt;
 }
 
 function setBotGlobalSetting(botId, key, value) {

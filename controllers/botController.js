@@ -237,7 +237,12 @@ async function getBot(req, res) {
     const [rows] = await pool.execute('SELECT * FROM bots WHERE id = ?', [req.params.id]);
     return res.json({
       ok: true,
-      bot: { ...denganSlug(rows[0]), is_running: rows[0].is_running === 1 },
+      bot: {
+        ...denganSlug(rows[0]),
+        is_running: rows[0].is_running === 1,
+        // Saklar sambutan owner disimpan di data/bot-global-settings.json
+        sambutan: require('../config/globalSettings').getBotGlobalSetting(rows[0].id, 'sambutan', true),
+      },
     });
   } catch (err) {
     console.error('[Bot] getBot error:', err);
@@ -373,6 +378,12 @@ async function updateBot(req, res) {
     const bot = await assertOwnership(req, res, req.params.id);
     if (!bot) return;
 
+    // sambutan bukan kolom DB — disimpan di globalSettings, diurus terpisah.
+    const adaSambutan = req.body.sambutan !== undefined;
+    if (adaSambutan) {
+      require('../config/globalSettings').setBotGlobalSetting(bot.id, 'sambutan', !!req.body.sambutan);
+    }
+
     const allowed = ['bot_name', 'bot_number', 'owner_number', 'owner_name', 'prefix', 'footer_text', 'description', 'telegram_token', 'discord_token', 'channel_id', 'qris_url', 'banner_url', 'main_groups', 'daily_limit', 'mode_akses'];
     const sets = [];
     const vals = [];
@@ -435,10 +446,12 @@ async function updateBot(req, res) {
       }
     }
 
-    if (sets.length === 0) return sendError(res, 400, 'Tidak ada field yang diubah');
+    if (sets.length === 0 && !adaSambutan) return sendError(res, 400, 'Tidak ada field yang diubah');
 
-    vals.push(req.params.id);
-    await pool.execute(`UPDATE bots SET ${sets.join(', ')} WHERE id = ?`, vals);
+    if (sets.length > 0) {
+      vals.push(req.params.id);
+      await pool.execute(`UPDATE bots SET ${sets.join(', ')} WHERE id = ?`, vals);
+    }
     if (req.body.mode_akses !== undefined) {
       require('../engine/modeAkses').setMode(bot.id, req.body.mode_akses);
     }

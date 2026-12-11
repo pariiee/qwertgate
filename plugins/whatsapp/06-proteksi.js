@@ -168,6 +168,7 @@ const FITUR_INFO = {
   pconly:      { emoji: '💬', label: 'Pconly',      desc: 'Bot hanya merespon di chat pribadi, abaikan grup',  scope: 'global' },
   didyoumean:  { emoji: '💡', label: 'Didyoumean',  desc: 'Saran command saat user typo (.meni → .menu)', scope: 'global' },
   fakemsg:     { emoji: '😁', label: 'Fakemsg',     desc: 'Owner react pesan pakai 😁 → pesan itu berubah jadi promosi', scope: 'global' },
+  sambutan:    { emoji: '📣', label: 'Sambutan Owner', desc: 'Sapaan otomatis saat owner bot muncul di grup', scope: 'global', defaultOn: true },
   // Fitur wajib ON — cuma buat kenal nama & kasih pesan yang ngerti, TIDAK
   // ditawarkan di daftar toggle dan TIDAK punya saklar (lihat WAJIB_ON).
   autolevelup: { emoji: '⬆️', label: 'Autolevelup', desc: 'Fitur wajib — selalu aktif, nggak bisa di-off',  scope: 'wajib' },
@@ -426,7 +427,8 @@ module.exports = async function proteksiHandler(ctx) {
         return true;
       }
       // Teruskan ke globalSettings
-      const current = getBotGlobalSetting(botData.id, fitur);
+      // defaultOn: fitur yang aktif sejak awal (sambutan), jadi .off yang pertama tetap jalan.
+      const current = getBotGlobalSetting(botData.id, fitur, !!info.defaultOn);
       if (enable && current) {
         await reply(`${emoji} *${label}* sudah *aktif* sejak tadi. Gunakan \`${p}off ${fitur}\` untuk mematikan.`);
         return true;

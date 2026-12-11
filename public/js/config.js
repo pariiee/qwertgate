@@ -163,6 +163,7 @@
     };
     setPfxVal(b.prefix ?? '.');
     setMode(b.mode_akses || 'public');
+    setSambutan(b.sambutan === false ? '0' : '1');
     const fFooter = document.getElementById('cfg-footer');
     if (fFooter) {
       fFooter.value = b.footer_text || '';
@@ -343,6 +344,17 @@
     if (inp) inp.value = val;
     const wrap = document.getElementById('cfg-mode-chips');
     if (wrap) wrap.querySelectorAll('.pfx-chip').forEach(c => c.classList.toggle('active', c.dataset.mode === val));
+  }
+  // Sambutan Owner: On/Off (chip di form Konfigurasi).
+  function setSambutan(arg) {
+    const raw = (arg && typeof arg === 'object')
+      ? (arg.dataset ? arg.dataset.sambutan : '')
+      : arg;
+    const on = String(raw) !== '0';
+    const inp = document.getElementById('cfg-sambutan');
+    if (inp) inp.value = on ? '1' : '0';
+    const wrap = document.getElementById('cfg-sambutan-chips');
+    if (wrap) wrap.querySelectorAll('.pfx-chip').forEach(c => c.classList.toggle('active', (c.dataset.sambutan === '1') === on));
   }
   let latestQr = '';
   let mintaPairing = false; // true = user pilih Pairing Code, jangan dibajak event QR
@@ -646,6 +658,7 @@
       banner_url: document.getElementById('cfg-banner').value.trim() || null,
       main_groups: mgList.length ? mgList.join(',') : null,
       mode_akses: (document.getElementById('cfg-mode') || {}).value === 'self' ? 'self' : 'public',
+      sambutan: (document.getElementById('cfg-sambutan') || {}).value !== '0',
       daily_limit: parseInt(document.getElementById('cfg-daily').value, 10) || 20
     };
     const d = await api('/api/bots/' + botId, { method: 'PATCH', body: JSON.stringify(body) });
@@ -751,7 +764,7 @@
 
   (async () => { await whoami(); await loadBot(); })();
 window.startBot = startBot; window.stopBot = stopBot; window.confirmStart = confirmStart;
-window.setMode = setMode;
+window.setMode = setMode; window.setSambutan = setSambutan;
 window.restartBot = restartBot; window.clearSession = clearSession; window.dismissQr = dismissQr;
 window.clearTerminal = clearTerminal; window.toggleToken = toggleToken;
 window.confirmDelete = confirmDelete; window.closeDel = closeDel; window.doDelete = doDelete;

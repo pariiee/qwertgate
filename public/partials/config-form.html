@@ -59,6 +59,16 @@
       <input type="hidden" id="cfg-mode" value="public" />
       <div class="hint">Public: balas semua orang. Self: cuma balas Owner, Developer, dan bot itu sendiri.</div>
     </div>
+
+    <div class="field f-full" id="w-sambutan">
+      <label>Sambutan Owner <small style="font-weight:600;color:#5E5C70">(sapaan otomatis saat owner muncul di grup)</small></label>
+      <div class="pfx-chips" id="cfg-sambutan-chips">
+        <button type="button" class="pfx-chip active" data-act="setSambutan" data-sambutan="1" style="width:auto!important;padding:0 14px!important">On</button>
+        <button type="button" class="pfx-chip" data-act="setSambutan" data-sambutan="0" style="width:auto!important;padding:0 14px!important">Off</button>
+      </div>
+      <input type="hidden" id="cfg-sambutan" value="1" />
+      <div class="hint">Kalau Off, bot nggak nyapa "Owner telah hadir". Bisa juga lewat CMD: <code>.off sambutan</code> / <code>.on sambutan</code>.</div>
+    </div>
     <div class="field" id="w-daily">
       <label for="cfg-daily">Limit Harian</label>
       <input class="inp" id="cfg-daily" type="number" min="1" max="9999" placeholder="20" />

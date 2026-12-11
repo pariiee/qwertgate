@@ -38,6 +38,10 @@ const restartingBots = new Set();
 // Kapan bot terakhir nyambung ke WA (ms epoch, 0 kalau belum pernah).
 // Dipakai .uptime/.runtime/.info — umur bot, bukan umur proses Node.
 const botConnectedAt = new Map();
+// Bot yang sesinya sudah benar-benar terbuka. Dipakai menolak QR telat dari
+// socket lama: dulu QR itu menimpa status bot yang sudah connected jadi
+// qr_pending dan QR-nya berputar terus di panel.
+const sesiTerhubung = new Set();
 
 // Bot yang minta pairing code (bukan QR) — diteruskan ke start ulang.
 const pairingBots = new Set();
@@ -444,6 +448,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
 
   // ── auth_qr ───────────────────────────────────────────────────────────────
   client.on('auth_qr', async ({ qr, ttlMs }) => {
+    if (sesiTerhubung.has(botId)) return; // sesi sudah jalan, QR ini basi
     await logBot(botId, 'info', `QR_DATA:${qr}`);
     try {
       const QRCode = require('qrcode');
@@ -472,6 +477,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       console.log(`[Bot ${botId}] ✅ Terhubung ke WhatsApp`);
       await logBot(botId, 'info', 'Bot terhubung ke WhatsApp');
       botConnectedAt.set(botId, Date.now());
+      sesiTerhubung.add(botId);
       await db.bot.setStatus(botId, 'connected', { isRunning: 1 });
       require('./watchdog').batalkanNotifMati(botId); // nyambung lagi -> kabar matinya dibatalkan
       broadcast(botId, 'status', { status: 'connected' });
@@ -509,6 +515,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
       // nomor keban) jangan menol-kan niat, supaya auto-reconnect & supervisor
       // masih boleh menyalakan lagi. Yang menol-kan cuma logout (sesi mati,
       // wajib scan ulang) dan tombol Stop.
+      sesiTerhubung.delete(botId);
       await db.bot.setStatus(botId, 'disconnected', isLogout ? { isRunning: 0 } : {});
       broadcast(botId, 'status', { status: 'disconnected', reason });
 
@@ -854,7 +861,7 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     // chat pribadi) nomor tidak ke-resolve, dan owner dianggap bukan owner.
     // Satu sumber kebenaran, satu hasil.
     // Cooldown: 45 menit per grup (biar tidak spam setiap chat)
-    if (ctx.isGroup && ctx.isOwner) {
+    if (ctx.isGroup && ctx.isOwner && getBotGlobalSetting(botId, 'sambutan', true)) {
       try {
         const cdKey  = `${botId}:${jid}`;
         const last   = ownerGreetCooldown.get(cdKey) || 0;
