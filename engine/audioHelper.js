@@ -10,11 +10,25 @@ if (!fs.existsSync(CACHE_DIR)) {
 
 const inflightAudioDownloads = new Map();
 
+// Cookies YouTube (opsional): dipakai kalau file-nya ada, supaya YouTube tidak
+// minta verifikasi "Sign in to confirm you're not a bot" dari IP VPS datacenter.
+// Format: Netscape cookies.txt hasil export dari browser yang sudah login YouTube.
+const COOKIE_YT = require('path').resolve(__dirname, '../data/cookies/youtube.txt');
+function ytArgs(argv) {
+  try {
+    const fs = require('fs');
+    if (fs.existsSync(COOKIE_YT) && fs.statSync(COOKIE_YT).size > 100) {
+      return ['--cookies', COOKIE_YT, ...argv];
+    }
+  } catch {}
+  return argv;
+}
+
 function runYtDlp(argv, timeoutMs = 180000) {
   return new Promise(resolve => {
     let out = '', err = '', done = false, ch;
     try {
-      ch = spawn('yt-dlp', ['--force-ipv4', ...argv]);
+      ch = spawn('yt-dlp', ['--force-ipv4', ...ytArgs(argv)]);
     } catch (e) {
       return resolve({ ok: false, out: '', err: String(e.message), missing: true });
     }

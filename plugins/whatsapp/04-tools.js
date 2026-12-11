@@ -130,13 +130,27 @@ function pickTopVideos(list, q, n = 3) {
   return scored.slice(0, n).map(s => s.v);
 }
 
+// Cookies YouTube (opsional): dipakai kalau file-nya ada, supaya YouTube tidak
+// minta verifikasi "Sign in to confirm you're not a bot" dari IP VPS datacenter.
+// Format: Netscape cookies.txt hasil export dari browser yang sudah login YouTube.
+const COOKIE_YT = require('path').resolve(__dirname, '../../data/cookies/youtube.txt');
+function ytArgs(argv) {
+  try {
+    const fs = require('fs');
+    if (fs.existsSync(COOKIE_YT) && fs.statSync(COOKIE_YT).size > 100) {
+      return ['--cookies', COOKIE_YT, ...argv];
+    }
+  } catch {}
+  return argv;
+}
+
 // Jalanin yt-dlp. missing=true kalau binary nggak ada (mis. di Windows lokal).
 // Dipakai bareng oleh `.play` dan `.ttsearch`.
 function runYtDlp(argv, timeoutMs = 180000) {
   const { spawn } = require('child_process');
   return new Promise(resolve => {
     let out = '', err = '', done = false, ch;
-    try { ch = spawn('yt-dlp', ['--force-ipv4', ...argv]); } catch (e) { return resolve({ ok: false, out: '', err: String(e.message), missing: true }); }
+    try { ch = spawn('yt-dlp', ['--force-ipv4', ...ytArgs(argv)]); } catch (e) { return resolve({ ok: false, out: '', err: String(e.message), missing: true }); }
     const timer = setTimeout(() => { try { ch.kill('SIGKILL'); } catch {} finish({ ok: false, out, err: err + ' [timeout]' }); }, timeoutMs);
     const finish = r => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
     ch.stdout.on('data', d => { out += d; });
