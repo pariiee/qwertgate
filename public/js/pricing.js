@@ -245,6 +245,20 @@
 
   window.klaimTrial = klaimTrial;
   window.bukaBayar = bukaBayar;
+  // Tombol X = cancel: pesanan ikut dibatalkan, polling berhenti.
+  async function cancelBayar() {
+    const orderId = bayar && bayar.order;
+    if (orderId) {
+      const d = await api('/api/billing/orders/' + encodeURIComponent(orderId) + '/cancel', { method: 'POST' });
+      if (d && d.status === 'paid') showToast('Pesanan sudah lunas, paket tetap aktif', 'info');
+      else if (d && d.ok) showToast('Pesanan dibatalkan', 'info');
+      else showToast((d && d.message) || 'Gagal membatalkan pesanan', 'error');
+    }
+    closeBayar();
+    if (bayar) bayar.order = null;
+  }
+
+  window.cancelBayar = cancelBayar;
   window.closeBayar = closeBayar;
   window.pilihMetode = pilihMetode;
   window.cekStatus = () => cekStatus(false);

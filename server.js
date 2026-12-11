@@ -455,6 +455,7 @@ app.post('/api/billing/trial',       apiLimiter, auth.requireAuth, billing.klaim
 app.get('/api/billing/orders',       apiLimiter, auth.requireAuth, billing.daftarOrder);
 app.get('/api/billing/orders/:orderId', apiLimiter, auth.requireAuth, billing.detailOrder);
 app.post('/api/billing/orders/:orderId/check', apiLimiter, auth.requireAuth, billing.cekOrder);
+app.post('/api/billing/orders/:orderId/cancel', apiLimiter, auth.requireAuth, billing.batalkanOrder);
 
 app.get('/api/wallet',               apiLimiter,   auth.requireAuth, wallet.ringkasan);
 app.get('/api/wallet/ledger',        apiLimiter,   auth.requireAuth, wallet.riwayat);

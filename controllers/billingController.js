@@ -514,9 +514,50 @@ async function cekOrder(req, res) {
   }
 }
 
+// ─── POST /api/billing/orders/:orderId/cancel ─────────────────────────────────
+// Tombol X di popup pembayaran = batalkan pesanan, bukan cuma menutup popup.
+//
+// Dua penjaga: hanya order milik user sendiri, dan order yang sudah lunas tidak
+// bisa dibatalkan (paketnya sudah aktif, statusnya tidak boleh dibohongi).
+//
+// 'cancelled' tetap bisa dilunasi kalau pembayaran telanjur masuk (lihat
+// tandaiLunas) — uang yang sudah diterima tidak boleh hangus.
+
+async function batalkanOrder(req, res) {
+  try {
+    const { orderId } = req.params;
+    const [rows] = await pool.execute(
+      'SELECT status FROM orders WHERE order_id = ? AND user_id = ?',
+      [orderId, req.user.id]
+    );
+    if (rows.length === 0) return sendError(res, 404, 'Order tidak ditemukan');
+    if (rows[0].status === 'paid')
+      return sendError(res, 409, 'Pesanan sudah lunas, tidak bisa dibatalkan');
+
+    const [upd] = await pool.execute(
+      "UPDATE orders SET status = 'cancelled' WHERE order_id = ? AND user_id = ? AND status IN ('pending','expired')",
+      [orderId, req.user.id]
+    );
+    if (upd.affectedRows === 0) {
+      // Bisa jadi lunas tepat sebelum tombol ditekan.
+      const [cek] = await pool.execute(
+        'SELECT status FROM orders WHERE order_id = ? AND user_id = ?',
+        [orderId, req.user.id]
+      );
+      const st = cek.length ? cek[0].status : rows[0].status;
+      if (st === 'paid') return sendError(res, 409, 'Pesanan sudah lunas, tidak bisa dibatalkan');
+      return res.json({ ok: true, status: st, message: 'Pesanan sudah tidak aktif' });
+    }
+    return res.json({ ok: true, status: 'cancelled', message: 'Pesanan dibatalkan' });
+  } catch (err) {
+    console.error('[Billing] batalkanOrder error:', err.message);
+    return sendError(res, 500, 'Gagal membatalkan pesanan');
+  }
+}
+
 /**
  * Tandai lunas + terapkan paket — hanya sekali. Penjaganya perpindahan status:
- * UPDATE ... WHERE status IN ('pending','expired'). affectedRows 0 = sudah
+ * UPDATE ... WHERE status IN ('pending','expired','cancelled'). affectedRows 0 = sudah
  * pernah diproses.
  *
  * DUA hal yang sengaja diperiksa SEBELUM status diubah:
@@ -577,7 +618,7 @@ async function tandaiLunas(orderId, data) {
     if (conn) await conn.beginTransaction();
 
     const [upd] = await q.execute(
-      "UPDATE orders SET status = 'paid', paid_at = NOW(), note = ? WHERE order_id = ? AND status IN ('pending','expired')",
+      "UPDATE orders SET status = 'paid', paid_at = NOW(), note = ? WHERE order_id = ? AND status IN ('pending','expired','cancelled')",
       [data?.payment_reference_id ? String(data.payment_reference_id).slice(0, 250) : null, orderId]
     );
     if (upd.affectedRows !== 1) {
@@ -596,7 +637,7 @@ async function tandaiLunas(orderId, data) {
     // Catat note kegagalan di orders di luar transaksi yang di-rollback agar terlihat oleh admin
     try {
       await pool.execute(
-        "UPDATE orders SET note = ? WHERE order_id = ? AND status IN ('pending','expired')",
+        "UPDATE orders SET note = ? WHERE order_id = ? AND status IN ('pending','expired','cancelled')",
         [`paket gagal diterapkan: ${err.message}`.slice(0, 250), orderId]
       );
     } catch (_) {}
@@ -1026,7 +1067,7 @@ async function beliAddon(req, res) {
 }
 
 module.exports = {
-  daftarPaket, checkout, beliAddon, daftarOrder, detailOrder, cekOrder, webhook, kuota, pengumuman,
+  daftarPaket, checkout, beliAddon, daftarOrder, detailOrder, cekOrder, batalkanOrder, webhook, kuota, pengumuman,
   adminOrders, adminKonfirmasi, adminTolak, adminSettings, adminSetPlans, adminSetSettings,
   adminTopupKuota, adminResetKuota,
   klaimTrial, klaimTrialSendiri, terapkanPaket, tandaiLunas,
