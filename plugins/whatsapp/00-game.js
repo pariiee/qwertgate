@@ -20,6 +20,7 @@
 const { rapikanError } = require('../../engine/pesanError');
 const { db }      = require('../../engine/store');
 const sharedStore = require('../../engine/gameStore');
+const { bagiHadiah } = require('../../engine/hadiah');
 
 // API YaPari v2 membungkus payload di `.data` (versi lama: `.results`). Terima keduanya.
 const hasilApi = (r) => (r && (r.result || r.data || r.results)) || {};
@@ -474,8 +475,13 @@ module.exports = async function gameHandler(ctx) {
         session.sisa.splice(i, 1);
         session.found.set(origIdx, { jawaban: jawabanAsli, finder: sender });
 
-        const r    = await giveReward(botData.id, sender, 150, 300);
-        const nama = ctx.pushName || sender.split('@')[0];
+        const h     = (await bagiHadiah(db, botData.id, [sender]))[0];
+        const nama  = ctx.pushName || sender.split('@')[0];
+        const hadiah = h
+          ? `💰 +${h.money} money · ⭐ +${h.xp} XP` +
+            (h.naik ? ` _(naik ke level ${h.level})_` : '') +
+            (h.energi ? ` · ⚡ +${h.energi}` : '')
+          : '⚠️ _belum dapat hadiah — daftar dulu: .daftar_';
 
         const board = buildBoard(session.jawaban, session.found);
         const sisa  = session.sisa.length;
@@ -483,7 +489,7 @@ module.exports = async function gameHandler(ctx) {
         await react('✅');
         await client.message.send(jid,
           `✅ *${nama}* menemukan jawaban!\n` +
-          `💡 *${jawabanAsli}* • ${r.emoji} +${r.amount} ${r.label}\n\n` +
+          `💡 *${jawabanAsli}* • ${hadiah}\n\n` +
           `📊 *Progress:* ${session.found.size}/${session.jawaban.length}\n\n` +
           `${board}\n\n` +
           (sisa > 0 ? `_Masih ${sisa} jawaban tersisa!_` : '')

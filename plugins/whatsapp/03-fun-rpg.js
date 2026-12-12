@@ -60,6 +60,22 @@ const STORE_ITEMS = [
   { id: 12, name: 'Kopi',           price: 250,   type: 'drink',  energi: 10, effect: '+10 Energi' },
   { id: 13, name: 'Susu Segar',     price: 600,   type: 'drink',  energi: 25, effect: '+25 Energi' },
   { id: 14, name: 'Minuman Energi', price: 1200,  type: 'drink',  energi: 50, effect: '+50 Energi' },
+  // ── Senjata per kelas ─────────────────────────────────────────────────────
+  // Level boleh sama antar kelas: gear yang kepasang nyimpen id itemnya,
+  // jadi bisa ganti gaya bertarung tanpa turun level.
+  { id: 15, name: 'Pedang Excalibur',    price: 180000,  type: 'weapon', lv: 5, kelas: 'fighter', effect: '+25 ATK' },
+  { id: 16, name: 'Tongkat Merlin',      price: 180000,  type: 'weapon', lv: 5, kelas: 'sihir',   effect: '+25 ATK' },
+  { id: 17, name: 'Buku Doa Suci',       price: 180000,  type: 'weapon', lv: 5, kelas: 'support', effect: '+25 ATK' },
+  { id: 18, name: 'Pedang Titan',        price: 500000,  type: 'weapon', lv: 6, kelas: 'fighter', effect: '+32 ATK' },
+  { id: 19, name: 'Tongkat Naga Api',    price: 500000,  type: 'weapon', lv: 6, kelas: 'sihir',   effect: '+32 ATK' },
+  { id: 20, name: 'Buku Heal Agung',     price: 500000,  type: 'weapon', lv: 6, kelas: 'support', effect: '+32 ATK' },
+  { id: 21, name: 'Pedang Dewa',         price: 1500000, type: 'weapon', lv: 7, kelas: 'fighter', effect: '+42 ATK' },
+  { id: 22, name: 'Tongkat Zeus',        price: 1500000, type: 'weapon', lv: 7, kelas: 'sihir',   effect: '+42 ATK' },
+  { id: 23, name: 'Buku Dewa Penyembuh', price: 1500000, type: 'weapon', lv: 7, kelas: 'support', effect: '+42 ATK' },
+  // ── Jubah (slot armor) ────────────────────────────────────────────────────
+  { id: 24, name: 'Jubah Pengelana',     price: 180000,  type: 'armor',  lv: 5, effect: '+20 DEF' },
+  { id: 25, name: 'Jubah Sihir',         price: 500000,  type: 'armor',  lv: 6, effect: '+26 DEF' },
+  { id: 26, name: 'Jubah Naga Suci',     price: 1500000, type: 'armor',  lv: 7, effect: '+34 DEF' },
 ];
 
 // ─── Bahan mentah, craft, skill, penjara ─────────────────────────────────────
@@ -130,8 +146,25 @@ const RESEP = [
 
 // Skill: 4 stat, beli pakai Money. Harga naik tiap level.
 const SKILL_NAMA = { atk: '⚔️ Attack', def: '🛡️ Defense', spd: '💨 Speed', hp: '❤️ Health' };
-const SKILL_MAKS = 50;
+const SKILL_MAKS = 100;
 const biayaSkill = (lv) => 200 * (Number(lv) + 1);
+
+/**
+ * Hitung berapa level skill yang kebeli sekaligus.
+ * Biaya naik tiap level, jadi dihitung satu-satu sampai uang habis / mentok maks.
+ *   hitungBeliSkill(0, 10, 4400) → { target: 10, dapat: 4, biaya: 4400 }
+ */
+function hitungBeliSkill(lvAwal, jumlahMinta, uang) {
+  const lv     = Math.max(0, Number(lvAwal) || 0);
+  const target = Math.min(Math.max(1, Number(jumlahMinta) || 1), Math.max(0, SKILL_MAKS - lv));
+  let biaya = 0, dapat = 0;
+  for (let i = 0; i < target; i++) {
+    const h = biayaSkill(lv + i);
+    if (biaya + h > (Number(uang) || 0)) break;
+    biaya += h; dapat++;
+  }
+  return { target, dapat, biaya };
+}
 
 // STORE_ITEMS nggak punya field emoji — ambil dari tipe-nya.
 const EMOJI_ITEM = { weapon: '🗡️', armor: '🛡️', potion: '🧪', magic: '📕', special: '🔑', drink: '🥤' };
@@ -190,14 +223,16 @@ const DUR_MAKS   = 100;
 const BIAYA_REPAIR = 0.10;   // 10% harga item
 
 /** Harga item store dengan type & lv tertentu — buat hitung biaya repair. */
-function hargaGear(type, lv) {
-  const item = STORE_ITEMS.find(i => i.type === type && i.lv === Number(lv));
+function hargaGear(type, lv, itemId) {
+  const id = Number(itemId) || 0;
+  const item = (id > 0 ? STORE_ITEMS.find(i => i.id === id) : null)
+    || STORE_ITEMS.find(i => i.type === type && i.lv === Number(lv));
   return item ? item.price : 0;
 }
 
 /** Biaya repair gear di level tertentu. 0 = nggak ada gear / level nggak dikenal. */
-function biayaRepair(type, lv) {
-  return Math.ceil(hargaGear(type, lv) * BIAYA_REPAIR);
+function biayaRepair(type, lv, itemId) {
+  return Math.ceil(hargaGear(type, lv, itemId) * BIAYA_REPAIR);
 }
 
 /**
@@ -253,9 +288,22 @@ function gearAktif(member, slot) {
 }
 
 /** Pasang/naikkan gear — mutasi objek `data` (hasil bacaJson). */
-function pasangGear(data, slot, lv, dur) {
-  const d = Math.min(DUR_MAKS, Math.max(0, Number(dur) || 0));
-  data[KEY_GEAR] = { ...(data[KEY_GEAR] || {}), [slot]: { lv: Number(lv) || 0, dur: d } };
+function pasangGear(data, slot, lv, dur, itemId) {
+  const d    = Math.min(DUR_MAKS, Math.max(0, Number(dur) || 0));
+  const lama = (data[KEY_GEAR] || {})[slot] || {};
+  const id   = itemId != null ? (Number(itemId) || 0) : (Number(lama.it) || 0);
+  const isi  = { lv: Number(lv) || 0, dur: d };
+  if (id > 0) isi.it = id;
+  data[KEY_GEAR] = { ...(data[KEY_GEAR] || {}), [slot]: isi };
+}
+
+/** Item gear yang sedang kepasang (null kalau belum punya / item lama tanpa id). */
+function gearItem(member, slot) {
+  const g = bacaGear(member)[slot];
+  if (!g) return null;
+  const id = Number(g.it) || 0;
+  if (id > 0) return STORE_ITEMS.find(i => i.id === id) || null;
+  return STORE_ITEMS.find(i => i.type === slot && i.lv === Number(g.lv)) || null;
 }
 
 /** Kurangi durability gear. Return dur baru (0 kalau udah habis/nggak ada gear). */
@@ -271,8 +319,10 @@ function kurangiDur(data, slot, kurang) {
 function statGear(member, slot) {
   const lv = gearLevel(member, slot);
   if (lv < 1) return 'Belum punya';
-  const dur = gearDur(member, slot);
-  return dur > 0 ? `Lv.${lv} (dur ${dur}%)` : `Lv.${lv} — 💥 RUSAK`;
+  const dur  = gearDur(member, slot);
+  const it   = gearItem(member, slot);
+  const nama = it ? it.name : (slot === 'weapon' ? 'Senjata' : 'Armor');
+  return dur > 0 ? `${nama} Lv.${lv} (dur ${dur}%)` : `${nama} Lv.${lv} — 💥 RUSAK`;
 }
 
 /** Baris gear yang baru berubah, buat ditempel ke pesan hasil pertarungan. */
@@ -1200,7 +1250,7 @@ module.exports = async function funRpgHandler(ctx) {
           `┌─⊷ STAT & GEAR\n` +
           `┃❤️ • Health: ${Number(m.healt) || 0}/100\n` +
           `┃⚡ • Energi: ${barEnergi(energiSekarang(m))}\n` +
-          `┃🗡️ • Sword: ${statGear(m, 'weapon')}\n` +
+          `┃🗡️ • Senjata: ${statGear(m, 'weapon')}\n` +
           `┃🛡️ • Armor: ${statGear(m, 'armor')}\n` +
           `┃🏦 • Bank: ${formatNum(m.bank_money || 0)}\n` +
           `┃💼 • Kerja: ${m.job ? `${m.job} (${Number(m.jobexp) || 0}%)` : 'Belum melamar'}\n` +
@@ -1245,7 +1295,7 @@ module.exports = async function funRpgHandler(ctx) {
           `─── STAT ───\n` +
           `❤️ Health : ${Number(m.healt) || 0}/100\n` +
           `⚡ Energi : ${barEnergi(energiSekarang(m))}\n` +
-          `🗡️ Sword  : ${statGear(m, 'weapon')}\n` +
+          `🗡️ Senjata : ${statGear(m, 'weapon')}\n` +
           `🛡️ Armor  : ${statGear(m, 'armor')}\n` +
           `🏦 Bank   : ${formatNum(m.bank_money || 0)}\n` +
           `💼 Kerja  : ${m.job ? `${m.job} (${Number(m.jobexp) || 0}%)` : 'Belum melamar'}`
@@ -1301,9 +1351,24 @@ module.exports = async function funRpgHandler(ctx) {
     }
 
     case 'store': {
-      const list = STORE_ITEMS.map(item =>
-        `${item.id}. *${item.name}* — ${formatNum(item.price)} 🪙\n   ${item.effect}${item.lv ? ` _(gear Lv.${item.lv})_` : ''}`
-      ).join('\n');
+      const barisItem = item =>
+        `${item.id}. *${item.name}* — ${formatNum(item.price)} 🪙\n   ${item.effect}` +
+        `${item.lv ? ` _(gear Lv.${item.lv})_` : ''}` +
+        `${item.kelas ? ` _(kelas: ${item.kelas})_` : ''}`;
+      const grup = [
+        ['⚔️ SENJATA — fighter: pedang · sihir: tongkat · support/heal: buku', i => i.type === 'weapon'],
+        ['🛡️ ARMOR & JUBAH', i => i.type === 'armor'],
+        ['🧪 RAMUAN & SIHIR', i => i.type === 'potion' || i.type === 'magic'],
+        ['🥤 MINUMAN ENERGI', i => i.type === 'drink'],
+        ['🔑 LAINNYA', i => i.type === 'special'],
+      ];
+      const list = grup
+        .map(([judul, filter]) => {
+          const isi = STORE_ITEMS.filter(filter).map(barisItem).join('\n');
+          return isi ? `*${judul}*\n${isi}` : '';
+        })
+        .filter(Boolean)
+        .join('\n\n');
       await reply(
         `🏪 *Toko RPG*\n\n${list}\n\n` +
         `Beli  : ${p}beli <nomor>\n` +
@@ -1339,9 +1404,10 @@ module.exports = async function funRpgHandler(ctx) {
           const slot   = item.type;
           const lvLama = gearLevel(member, slot);
           const rusak  = lvLama >= 1 && !gearAktif(member, slot);
-          if (item.lv > lvLama || rusak) {
-            pasangGear(data, slot, item.lv, DUR_MAKS);
-            info = `\n\n🗡️ *${item.name} langsung dipakai* (Lv.${item.lv}, dur ${DUR_MAKS}%).`;
+          const sama   = item.lv === lvLama && (gearItem(member, slot) || {}).id !== item.id;
+          if (item.lv > lvLama || rusak || sama) {
+            pasangGear(data, slot, item.lv, DUR_MAKS, item.id);
+            info = `\n\n${emojiItem(item)} *${item.name} langsung dipakai* (Lv.${item.lv}, dur ${DUR_MAKS}%).`;
           } else {
             info = `\n\n📦 Disimpan di inventory — gear Lv.${item.lv} nggak lebih bagus dari Lv.${lvLama} yang kamu pakai.`;
           }
@@ -1460,7 +1526,7 @@ module.exports = async function funRpgHandler(ctx) {
 
         await reply(
           `🎒 *Inventory*\n\n${daftar}\n\n` +
-          `🗡️ Sword : ${statGear(m, 'weapon')}\n` +
+          `🗡️ Senjata : ${statGear(m, 'weapon')}\n` +
           `🛡️ Armor : ${statGear(m, 'armor')}\n` +
           `⚡ Energi : ${barEnergi(energiSekarang(m))}`
         );
@@ -1489,12 +1555,13 @@ module.exports = async function funRpgHandler(ctx) {
         if (item.type === 'weapon' || item.type === 'armor') {
           const slot   = item.type;
           const lvLama = gearLevel(m, slot);
-          if (item.lv <= lvLama) {
-            await reply(`❌ ${slot === 'weapon' ? 'Pedang' : 'Armor'} kamu udah *Lv.${lvLama}* — lebih bagus dari *${item.name}* (Lv.${item.lv}).`);
+          const sama   = item.lv === lvLama && (gearItem(m, slot) || {}).id !== item.id;
+          if (item.lv < lvLama || (item.lv === lvLama && !sama)) {
+            await reply(`❌ ${slot === 'weapon' ? 'Senjata' : 'Armor'} kamu udah *Lv.${lvLama}* — lebih bagus dari *${item.name}* (Lv.${item.lv}).`);
             return true;
           }
-          pasangGear(data, slot, item.lv, DUR_MAKS);
-          txt = `🗡️ *${item.name}* dipasang — Lv.${item.lv}, dur *${DUR_MAKS}%*`;
+          pasangGear(data, slot, item.lv, DUR_MAKS, item.id);
+          txt = `${emojiItem(item)} *${item.name}* dipasang — Lv.${item.lv}, dur *${DUR_MAKS}%*`;
         } else if (item.type === 'drink') {
           const energi = energiSekarang(m);            // sudah termasuk regen
           if (energi >= ENERGI_MAKS) {
@@ -1543,12 +1610,14 @@ module.exports = async function funRpgHandler(ctx) {
         const rincian = perlu.map(slot => {
           const lv  = gearLevel(m, slot);
           const dur = gearDur(m, slot);
-          return { slot, lv, dur, biaya: biayaRepair(slot, lv) };
+          const it  = gearItem(m, slot);
+          return { slot, lv, dur, it, nama: it ? it.name : (slot === 'weapon' ? 'Senjata' : 'Armor'),
+                   biaya: biayaRepair(slot, lv, it ? it.id : 0) };
         });
         const total = rincian.reduce((s, r) => s + r.biaya, 0);
 
         if ((Number(m.money) || 0) < total) {
-          const list = rincian.map(r => `• ${r.slot === 'weapon' ? '🗡️ Sword' : '🛡️ Armor'} Lv.${r.lv} (dur ${r.dur}%) — *${formatNum(r.biaya)}* 🪙`).join('\n');
+          const list = rincian.map(r => `• ${r.slot === 'weapon' ? '🗡️' : '🛡️'} ${r.nama} Lv.${r.lv} (dur ${r.dur}%) — *${formatNum(r.biaya)}* 🪙`).join('\n');
           await reply(
             `❌ Money kamu nggak cukup buat benerin semua gear.\n\n${list}\n\n` +
             `Total butuh: *${formatNum(total)}* 🪙\nMoney kamu: *${formatNum(m.money || 0)}*`
@@ -1557,8 +1626,8 @@ module.exports = async function funRpgHandler(ctx) {
         }
 
         const list = rincian.map(r => {
-          const nama = r.slot === 'weapon' ? '🗡️ Sword' : '🛡️ Armor';
-          pasangGear(data, r.slot, r.lv, DUR_MAKS);
+          const nama = `${r.slot === 'weapon' ? '🗡️' : '🛡️'} ${r.nama}`;
+          pasangGear(data, r.slot, r.lv, DUR_MAKS, r.it ? r.it.id : 0);
           return `• ${nama} Lv.${r.lv} → dur *${DUR_MAKS}%* (_-${formatNum(r.biaya)}_ 🪙)`;
         }).join('\n');
 
@@ -1974,8 +2043,8 @@ module.exports = async function funRpgHandler(ctx) {
       if (sword < 1) {
         await reply(
           gearLevel(member, 'weapon') >= 1
-            ? `💥 *Pedangmu rusak!* Perbaiki dulu: ${p}repair`
-            : `⚔️ Kamu butuh *pedang* untuk masuk dungeon!\n\nBeli dulu di ${p}store`
+            ? `💥 *Senjatamu rusak!* Perbaiki dulu: ${p}repair`
+            : `⚔️ Kamu butuh *senjata* untuk masuk dungeon!\n\nBeli dulu di ${p}store`
         );
         return true;
       }
@@ -2165,8 +2234,8 @@ module.exports = async function funRpgHandler(ctx) {
       if (item.type === 'weapon' || item.type === 'armor') {
         const lvLama = gearLevel(member, item.type);
         if (item.lv > lvLama || (lvLama >= 1 && !gearAktif(member, item.type))) {
-          pasangGear(data, item.type, item.lv, DUR_MAKS);
-          info = `\n\n🗡️ Gear otomatis kepasang — Lv.${item.lv}, dur *${DUR_MAKS}%*.`;
+          pasangGear(data, item.type, item.lv, DUR_MAKS, item.id);
+          info = `\n\n${emojiItem(item)} *${item.name}* otomatis kepasang — Lv.${item.lv}, dur *${DUR_MAKS}%*.`;
         } else {
           info = `\n\n📦 Masuk tas — gear Lv.${item.lv} nggak lebih bagus dari Lv.${lvLama} yang kepasang.`;
         }
@@ -2205,29 +2274,43 @@ module.exports = async function funRpgHandler(ctx) {
           `乂 *⚔️ S K I L L* 乂\n\n${daftar()}\n\n` +
           `  ◦ 👛 Kantong : *${formatNum(Number(member.money) || 0)}*\n` +
           `  ◦ 📊 Total   : *${formatNum((Number(member.money) || 0) + (Number(member.bank_money) || 0))}*\n\n` +
-          `> *${p}skill <atk|def|spd|hp>* untuk naikin 1 level\n` +
+          `> *${p}skill <atk|def|spd|hp> [jumlah]* — boleh langsung 5 / 10 level\n` +
+          `> Contoh: *${p}skill atk 10*\n` +
           `> Maks level: *${SKILL_MAKS}*`
         );
         return true;
       }
 
       if (skill[kunci] >= SKILL_MAKS) { await reply(`❌ ${SKILL_NAMA[kunci]} sudah mentok *${SKILL_MAKS}*.`); return true; }
-      const harga = biayaSkill(skill[kunci]);
-      if ((Number(member.money) || 0) < harga) {
-        await reply(`❌ Money tidak cukup! Butuh *${formatNum(harga)}*, kamu punya *${formatNum(Number(member.money) || 0)}*.`);
+
+      const minta = parseInt(args[1], 10) || 1;
+      const uang  = Number(member.money) || 0;
+      const rencana = hitungBeliSkill(skill[kunci], minta, uang);
+
+      if (rencana.dapat < 1) {
+        const harga1 = biayaSkill(skill[kunci]);
+        await reply(
+          `❌ Money tidak cukup!\n\n` +
+          `Naik 1 level butuh *${formatNum(harga1)}*, kamu punya *${formatNum(uang)}*.`
+        );
         return true;
       }
 
-      skill[kunci] += 1;
+      const lvAwal = skill[kunci];
+      skill[kunci] += rencana.dapat;
       const data = bacaJson(member);
       data[KEY_SKILL] = skill;
-      await updateMember(botId, sender, { money: (Number(member.money) || 0) - harga, hewan_json: JSON.stringify(data) });
+      await updateMember(botId, sender, { money: uang - rencana.biaya, hewan_json: JSON.stringify(data) });
 
       await reply(
         `⚔️ *S K I L L  N A I K*\n\n` +
-        `${SKILL_NAMA[kunci]} → *${skill[kunci]}* (dari ${skill[kunci] - 1})\n` +
-        `💸 Biaya: *${formatNum(harga)}*\n` +
-        `👛 Kantong: *${formatNum((Number(member.money) || 0) - harga)}*`
+        `${SKILL_NAMA[kunci]} → *${skill[kunci]}* (dari ${lvAwal}, +${rencana.dapat} level)\n` +
+        `💸 Biaya: *${formatNum(rencana.biaya)}*\n` +
+        `👛 Kantong: *${formatNum(uang - rencana.biaya)}*` +
+        (rencana.dapat < rencana.target
+          ? `\n\n⚠️ Cuma kebeli *${rencana.dapat}* dari *${rencana.target}* level — uangnya kurang.`
+          : '') +
+        (skill[kunci] >= SKILL_MAKS ? `\n🎉 Mentok di maks *${SKILL_MAKS}*.` : '')
       );
       return true;
     }
@@ -3223,8 +3306,8 @@ module.exports = async function funRpgHandler(ctx) {
       if (sword < 1 || armor < 1) {
         await reply(
           `⚔️ *Kamu belum siap bertualang!*\n\n` +
-          `Butuh pedang *dan* tameng yang masih bisa dipakai (durability > 0).\n\n` +
-          `🗡️ Sword: ${statGear(member, 'weapon')}\n` +
+          `Butuh senjata *dan* armor yang masih bisa dipakai (durability > 0).\n\n` +
+          `🗡️ Senjata: ${statGear(member, 'weapon')}\n` +
           `🛡️ Armor: ${statGear(member, 'armor')}\n\n` +
           `Beli di: ${p}store  •  benerin: ${p}repair`
         );
@@ -3500,7 +3583,7 @@ module.exports._uji = {
   bacaBahan, bacaSkill, sisaPenjara, sisaCdJson, pilihBobot, biayaSkill, emojiItem,
   hitungTransferHari, catatTransfer, TRANSFER_LIMIT_HARIAN,
   KEY_BAHAN, KEY_SKILL, KEY_JAIL, KEY_CD, RESEP, KEJAHATAN, SPOT_BAHAN,
-  SKILL_MAKS, SKILL_NAMA, CMD_RISIKO,
+  SKILL_MAKS, SKILL_NAMA, CMD_RISIKO, hitungBeliSkill, gearItem, hargaGear,
   ENERGI_MAKS, ENERGI_REGEN_MENIT, DUR_MAKS, STORE_ITEMS,
 };
 
