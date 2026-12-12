@@ -4071,7 +4071,9 @@ ${rapikanError(e)}`);
           mime = res.headers.get('content-type')?.split(';')[0] || 'image/jpeg';
         } else {
           // Path lokal — resolve relatif ke root project
-          const absPath = path.resolve(__dirname, '..', qrisSource);
+          const absPath = path.isAbsolute(qrisSource)
+            ? qrisSource
+            : path.resolve(__dirname, '..', '..', qrisSource);
           if (!fs.existsSync(absPath)) throw new Error(`File tidak ditemukan: ${absPath}`);
           buf  = fs.readFileSync(absPath);
           const ext  = path.extname(absPath).toLowerCase();
@@ -4079,12 +4081,33 @@ ${rapikanError(e)}`);
           mime = mimeMap[ext] || 'image/jpeg';
         }
 
-        await client.message.send(jid, {
-          type:     'image',
-          media:    buf,
-          mimetype: mime,
-          caption:  `💳 *Pembayaran via QRIS*\n\nScan QR di atas untuk melakukan pembayaran.\n\n${botData.footer_text || ''}`.trim(),
-        });
+        const caption = `💳 *Pembayaran via QRIS*\n\nScan QR di atas untuk melakukan pembayaran.\n\n${botData.footer_text || ''}`.trim();
+        let terkirim = false, errAkhir = null;
+
+        // Upload media ke WA kadang gagal sesaat — coba ulang sebelum nyerah.
+        for (let coba = 1; coba <= 3 && !terkirim; coba++) {
+          try {
+            await client.message.send(jid, { type: 'image', media: buf, mimetype: mime, caption });
+            terkirim = true;
+          } catch (e) {
+            errAkhir = e;
+            console.error(`[pay] kirim QRIS gagal (coba ${coba}/3):`, e && (e.message || e));
+            if (coba < 3) await new Promise(r => setTimeout(r, 1500));
+          }
+        }
+
+        // Masih gagal? Kirim sebagai dokumen gambar biar QRIS tetap sampai.
+        if (!terkirim) {
+          try {
+            await client.message.send(jid, { type: 'document', media: buf, mimetype: mime, fileName: 'qris.jpg', caption });
+            terkirim = true;
+          } catch (e) {
+            console.error(`[pay] kirim QRIS via dokumen gagal:`, e && (e.message || e));
+            errAkhir = errAkhir || e;
+          }
+        }
+
+        if (!terkirim) throw errAkhir;
       } catch (e) {
         await reply(`❌ Gagal mengirim gambar QRIS: ${rapikanError(e)}`);
       }
