@@ -4276,10 +4276,10 @@ ${rapikanError(e)}`);
         await react(mess.reactLoading);
 
         const sessionKey = `${botData.id}:${sender}`;
-        const conversationId = gptSessions.get(sessionKey);
+        const sesiGpt = gptSessions.get(sessionKey);
 
         const params = { prompt };
-        if (conversationId) params.conversationId = conversationId;
+        if (sesiGpt) params.sessionId = sesiGpt; // API pakai sessionId (bukan conversationId)
 
         const { data } = await axios.get(`${process.env.BASE_API}api/ai/chatgpt`, {
           params,
@@ -4287,7 +4287,8 @@ ${rapikanError(e)}`);
           timeout: 30000,
         });
         const response = (data?.result ?? data?.results)?.response;
-        const newConvId = (data?.result ?? data?.results)?.conversationId;
+        const newConvId = (data?.result ?? data?.results)?.sessionId
+                       || (data?.result ?? data?.results)?.conversationId;
         if (!response) throw new Error('Tidak ada hasil dari API');
 
         // Simpan conversationId untuk sesi berikutnya

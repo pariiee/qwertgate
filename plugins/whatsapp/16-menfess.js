@@ -515,7 +515,9 @@ module.exports = async function (ctx) {
       const cPesan = pesanJp.slice(kIdx + 1).trim();
       if (cNama && cPesan && cNama.length <= 40) { namaKustom = cNama; pesanJp = cPesan; }
     }
-    const mediaJp = deteksiMedia(ctx.msg?.message || {});
+    // Media menempel di pesan yang DI-REPLY, bukan di pesan perintahnya (yang isinya teks).
+    const kutipJp = ciMf?.quotedMessage || null;
+    const mediaJp = deteksiMedia(kutipJp || {});
     if (!pesanJp && !mediaJp) { await reply('Pesan menfes-nya jangan kosong ya 😅'); return true; }
 
     const namaTampil = namaKustom || 'Rahasia';
@@ -523,7 +525,8 @@ module.exports = async function (ctx) {
     let sentJp = null;
     try {
       if (mediaJp) {
-        sentJp = await unduhDanKirimMedia(ctx, tujuanJp, mediaJp, ctx.msg?.message || {}, teksJp);
+        const ctxMedia = { ...ctx, msg: { ...ctx.msg, message: kutipJp } };
+        sentJp = await unduhDanKirimMedia(ctxMedia, tujuanJp, mediaJp, kutipJp, teksJp);
         // Stiker nggak punya caption: kirim teks anonim sebagai pesan kedua biar
         // penerima tahu itu menfes dan bisa reply.
         if (mediaJp === 'sticker') await client.message.send(tujuanJp, teksJp);
