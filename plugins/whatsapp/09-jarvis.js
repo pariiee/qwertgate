@@ -29,6 +29,12 @@ const MAX_ROUNDS = 6;
 const MAX_BYTES  = 200 * 1024;
 const MAX_REPLY  = 3500;
 
+// Buang watermark/footer yang nempel dari router AI (mis. "_qwen-3.8-27b · Served via Baruna Router_")
+const FOOTER_RE = /^.*(?:served via|baruna ?router|barunarouter).*$/gim;
+function bersihkan(t) {
+  return String(t || '').replace(FOOTER_RE, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // Folder yang nggak pernah dibaca AI
 const SKIP_DIRS = new Set(['node_modules', '.git', 'sessions', 'assets', '.pm2', 'logs']);
 const BAD_PATH  = /(^|[\\/])\.env|\.db$|\.sqlite$|\.pem$|id_rsa/i;
@@ -212,7 +218,7 @@ module.exports = async function jarvisHandler(ctx) {
 
       const calls = m.tool_calls || [];
       if (!calls.length) {
-        const text = (m.content || '').trim();
+        const text = bersihkan(m.content);
         if (text) await reply(`🤖 *Jarvis*\n\n${text.slice(0, MAX_REPLY)}`);
         else if (!ranCommand) await reply('🤖 Jarvis nggak ngasih jawaban.');
         await react('✅').catch(() => {});
