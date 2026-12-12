@@ -273,6 +273,23 @@ module.exports = async function jarvisHandler(ctx) {
       }
     }
 
+    // Loop tool habis: paksa satu jawaban akhir tanpa tools biar nggak mentok
+    try {
+      messages.push({ role: 'user', content: 'Jawab sekarang langsung ke Pak pakai info yang sudah terkumpul. Jangan panggil tool lagi.' });
+      const fin = await axios.post(`${base}/chat/completions`, {
+        model, messages, temperature: 0.5,
+      }, {
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        timeout: 90000,
+      });
+      const ftext = bersihkan(fin.data?.choices?.[0]?.message?.content || '');
+      if (ftext) {
+        await reply(`🤖 *Jarvis*\n\n${ftext.slice(0, MAX_REPLY)}`);
+        await react('✅').catch(() => {});
+        return true;
+      }
+    } catch { /* lanjut ke pesan gagal di bawah */ }
+
     await reply('🤖 Jarvis kehabisan putaran (max 6). Coba perintah yang lebih spesifik.');
     await react('✅').catch(() => {});
   } catch (e) {
