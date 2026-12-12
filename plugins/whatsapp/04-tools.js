@@ -4801,8 +4801,8 @@ ${rapikanError(e)}`);
         let errAkhir = null;
         for (let coba = 1; coba <= 2; coba++) {
           try {
-            const res = await axios.get(`${process.env.BASE_API}api/ai/notrack`, {
-              params: { message },
+            const res = await axios.get(`${process.env.BASE_API}api/ai/chatgpt`, {
+              params: { prompt: message },
               headers: { 'X-API-Key': process.env.KEY_API },
               timeout: 45000,
             });
@@ -4817,9 +4817,16 @@ ${rapikanError(e)}`);
           }
         }
         if (!data) throw errAkhir || new Error('Tidak ada hasil dari API');
-        const responses = (data?.result ?? data?.results)?.responses;
-        if (!responses?.length) throw new Error('Tidak ada hasil dari API');
-        const text = responses.map(r => r.response).join('\n');
+        if (data?.success === false) {
+          throw new Error(data?.message || data?.error?.message || 'Tidak ada hasil dari API');
+        }
+        const hasil = data?.result;
+        const text = typeof hasil?.response === 'string'
+          ? hasil.response
+          : Array.isArray(hasil?.responses)
+            ? hasil.responses.map((r) => r.response).filter(Boolean).join('\n')
+            : '';
+        if (!text) throw new Error('Tidak ada hasil dari API');
         await react(mess.reactSuccess);
         await reply(`🤖 *AI*\n\n${text}`);
       } catch (e) {
