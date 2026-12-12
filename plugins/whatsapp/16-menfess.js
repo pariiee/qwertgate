@@ -80,7 +80,7 @@ const SESI_MS = 3 * 60 * 1000;
 
 function wrapPesanAnonim(teks, nama) {
   const from = nama ? `\n👤 *From:* ${nama}` : '';
-  return `💌 *Pesan Anonim*\n\n${teks}\n\n━━━━━━━━━━━━━━${from}\n📮 Balas pesan ini untuk menjawab secara anonim.`;
+  return `💌 *Pesan Anonim*\n\n${teks}\n\n━━━━━━━━━━━━━━${from}\n📮 jadi Reply pesan ini untuk menjawab secara anonim.`;
 }
 
 function wrapJawabanAnonim(teks, nama) {
@@ -439,13 +439,29 @@ module.exports = async function (ctx) {
   const ciMf = ctx.msg?.message?.extendedTextMessage?.contextInfo
             || ctx.msg?.message?.imageMessage?.contextInfo
             || ctx.msg?.message?.videoMessage?.contextInfo;
-  let target = (Array.isArray(ctx.mentioned) && ctx.mentioned[0]) ? ctx.mentioned[0] : null;
+  // Nomor eksplisit di teks MENANG atas reply/mention: user yang menyebut nomor
+  // tujuan jelas maksudnya ke situ. Dulu reply ke stiker sendiri bikin target
+  // ketuker jadi diri sendiri walau nomornya sudah diketik.
+  let rawMention = null;
+  let target = null;
+  {
+    const mRaw = pesan.match(/@(\+?\d[\d\s\-().]{7,19}\d)/);
+    const mBare = mRaw ? null : pesan.match(/^(\+?\d[\d\s\-().]{7,19}\d)(?=\s|$)/);
+    const mNum = mRaw || mBare;
+    if (mNum) {
+      const digits = mNum[1].replace(/\D/g, '');
+      if (digits.length >= 9 && digits.length <= 15) {
+        rawMention = mNum[0];
+        target = `${digits}@s.whatsapp.net`;
+      }
+    }
+  }
+  if (!target && Array.isArray(ctx.mentioned) && ctx.mentioned[0]) target = ctx.mentioned[0];
   if (!target && ciMf?.participant && ciMf.participant !== sender) target = ciMf.participant;
 
   // Fallback nomor polos (bukan entity mention WA) jadi target japri:
   //  (a) "@<nomor>" di mana saja  -> `.menfes @62xxx halo`
   //  (b) "<nomor>" di AWAL pesan   -> `.menfes 62xxx halo` (tanpa @)
-  let rawMention = null;
   if (!target) {
     const mRaw = pesan.match(/@(\+?\d[\d\s\-().]{7,19}\d)/);
     if (mRaw) {
@@ -499,13 +515,21 @@ module.exports = async function (ctx) {
       const cPesan = pesanJp.slice(kIdx + 1).trim();
       if (cNama && cPesan && cNama.length <= 40) { namaKustom = cNama; pesanJp = cPesan; }
     }
-    if (!pesanJp) { await reply('Pesan menfes-nya jangan kosong ya 😅'); return true; }
+    const mediaJp = deteksiMedia(ctx.msg?.message || {});
+    if (!pesanJp && !mediaJp) { await reply('Pesan menfes-nya jangan kosong ya 😅'); return true; }
 
     const namaTampil = namaKustom || 'Rahasia';
     const teksJp = wrapPesanAnonim(pesanJp, namaTampil);
     let sentJp = null;
     try {
-      sentJp = await client.message.send(tujuanJp, teksJp);
+      if (mediaJp) {
+        sentJp = await unduhDanKirimMedia(ctx, tujuanJp, mediaJp, ctx.msg?.message || {}, teksJp);
+        // Stiker nggak punya caption: kirim teks anonim sebagai pesan kedua biar
+        // penerima tahu itu menfes dan bisa reply.
+        if (mediaJp === 'sticker') await client.message.send(tujuanJp, teksJp);
+      } else {
+        sentJp = await client.message.send(tujuanJp, teksJp);
+      }
     } catch {
       await reply('❌ Gagal mengirim DM ke orang itu (nomornya mungkin salah, atau bot-nya diblokir).');
       return true;
