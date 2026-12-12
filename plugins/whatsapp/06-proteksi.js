@@ -164,7 +164,7 @@ const FITUR_INFO = {
   // Global scope — dikelola engine, toggle via .on/.off diteruskan ke engine
   nyimak:      { emoji: '🤫', label: 'Nyimak',      desc: 'Bot diam total, tidak balas command',           scope: 'global' },
   autoread:    { emoji: '👀', label: 'Autoread',    desc: 'Centang biru semua pesan otomatis',            scope: 'global' },
-  gconly:      { emoji: '👥', label: 'Gconly',      desc: 'Bot hanya merespon di grup, abaikan chat pribadi', scope: 'global' },
+  gconly:      { emoji: '👥', label: 'Gconly',      desc: 'Bot hanya merespon di grup; premium tetap bisa di chat pribadi', scope: 'global' },
   pconly:      { emoji: '💬', label: 'Pconly',      desc: 'Bot hanya merespon di chat pribadi, abaikan grup',  scope: 'global' },
   didyoumean:  { emoji: '💡', label: 'Didyoumean',  desc: 'Saran command saat user typo (.meni → .menu)', scope: 'global' },
   fakemsg:     { emoji: '😁', label: 'Fakemsg',     desc: 'Owner react pesan pakai 😁 → pesan itu berubah jadi promosi', scope: 'global' },

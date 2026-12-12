@@ -1044,7 +1044,8 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
           // gconly aktif: itu akun bot sendiri, bukan DM orang lain.
           const nomorSendiri = String(botData?.bot_number || '').replace(/\D/g, '');
           const dariDiriSendiri = !!nomorSendiri && nomorPengirim(ctx.sender) === nomorSendiri;
-          if (!dariDiriSendiri) {
+          // Premium tetap dilayani di chat pribadi walau gconly aktif.
+          if (!dariDiriSendiri && !ctx.isPremium) {
             console.log(`[Bot ${botId}] 🚧 gconly: command dari chat pribadi diabaikan: ${logLine}`);
             return;
           }
