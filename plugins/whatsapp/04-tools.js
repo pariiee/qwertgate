@@ -430,7 +430,9 @@ module.exports = async function toolsHandler(ctx) {
 
     // Cek cache lokal berdasarkan YouTube ID — hemat bandwidth & respon instan
     if (pick?.id) {
-      const cacheAudio = path.join(CACHE_DIR, `${pick.id}.mp3`);
+      const cacheOgg   = path.join(CACHE_DIR, `${pick.id}.ogg`);
+      const cacheAudio = fs.existsSync(cacheOgg) ? cacheOgg : path.join(CACHE_DIR, `${pick.id}.mp3`);
+      const cacheMime  = cacheAudio.endsWith('.ogg') ? 'audio/ogg; codecs=opus' : 'audio/mpeg';
       const cacheMeta  = path.join(CACHE_DIR, `${pick.id}.json`);
       if (fs.existsSync(cacheAudio) && fs.existsSync(cacheMeta)) {
         try {
@@ -438,7 +440,7 @@ module.exports = async function toolsHandler(ctx) {
           return {
             ok: true,
             buf: fs.readFileSync(cacheAudio),
-            mime: 'audio/mpeg',
+            mime: cacheMime,
             title: meta.title || pick.title,
             artist: meta.artist || pick.uploader,
             dur: meta.dur || '',
@@ -471,9 +473,34 @@ module.exports = async function toolsHandler(ctx) {
     }
 
     async function ubahKeMp3(rawBuf) {
-      const tmpIn  = path.join(os.tmpdir(), `play_in_${Date.now()}`);
-      const tmpOut = path.join(os.tmpdir(), `play_out_${Date.now()}.mp3`);
+      const bersih = f => { try { fs.unlinkSync(f); } catch {} };
+      // 1) Sumber sudah MP3 → kirim apa adanya, tanpa encode.
+      if (rawBuf.length > 3 && (rawBuf.slice(0, 3).toString('ascii') === 'ID3'
+          || (rawBuf[0] === 0xFF && (rawBuf[1] & 0xE0) === 0xE0))) {
+        return { finalBuf: rawBuf, mime: 'audio/mpeg' };
+      }
+      const tmpIn = path.join(os.tmpdir(), `play_in_${Date.now()}`);
       fs.writeFileSync(tmpIn, rawBuf);
+      // 2) WebM/Opus (khas ytmp3) → remux ke OGG dengan copy, ±0,6 dtk
+      //    dibanding encode MP3 yang makan ±12 dtk.
+      if (rawBuf.length > 4 && rawBuf[0] === 0x1A && rawBuf[1] === 0x45 && rawBuf[2] === 0xDF && rawBuf[3] === 0xA3) {
+        const tmpOgg = path.join(os.tmpdir(), `play_out_${Date.now()}.ogg`);
+        try {
+          await new Promise((resolve, reject) => {
+            const ff = spawn('ffmpeg', ['-y', '-i', tmpIn, '-vn', '-c:a', 'copy', '-f', 'ogg', tmpOgg]);
+            ff.on('error', reject);
+            ff.on('close', code => code !== 0 ? reject(new Error(`ffmpeg exit ${code}`)) : resolve());
+          });
+          const oggBuf = fs.readFileSync(tmpOgg);
+          if (oggBuf.length > 1000) {
+            bersih(tmpIn); bersih(tmpOgg);
+            return { finalBuf: oggBuf, mime: 'audio/ogg; codecs=opus' };
+          }
+        } catch { /* lanjut encode mp3 */ }
+        bersih(tmpOgg);
+      }
+      // 3) Format lain (m4a dsb) → encode MP3 128k.
+      const tmpOut = path.join(os.tmpdir(), `play_out_${Date.now()}.mp3`);
       let finalBuf = rawBuf, ffOk = false;
       try {
         await new Promise((resolve, reject) => {
@@ -484,9 +511,9 @@ module.exports = async function toolsHandler(ctx) {
         finalBuf = fs.readFileSync(tmpOut);
         ffOk = true;
       } catch { /* kirim apa adanya */ }
-      try { fs.unlinkSync(tmpIn); } catch {}
-      try { fs.unlinkSync(tmpOut); } catch {}
-      return { finalBuf, ffOk };
+      bersih(tmpIn);
+      bersih(tmpOut);
+      return { finalBuf, mime: ffOk ? 'audio/mpeg' : 'audio/mp4' };
     }
 
     // yt-dlp bisa diblokir YouTube walau pencarian berhasil. Endpoint youtube
@@ -495,24 +522,40 @@ module.exports = async function toolsHandler(ctx) {
     async function unduhAudioViaApi(target) {
       const axios = require('axios');
       const url = target.url || `https://www.youtube.com/watch?v=${target.id}`;
-      const meta = await axios.get(`${process.env.BASE_API}api/download/youtube`, {
-        params: { url },
+      const cfg = {
         headers: { 'X-API-Key': process.env.KEY_API },
         timeout: 90000,
         validateStatus: () => true,
-      });
-      if (meta.status !== 200 || meta.data?.success === false) {
-        const error = new Error(meta.data?.message || 'Metadata YouTube tidak bisa diambil dari API.');
-        error.response = meta;
-        throw error;
+      };
+      let d = null;
+
+      // Jalur utama: ytmp3 pakai id. /download/youtube sering balas 500
+      // "Video memerlukan login or memiliki batasan usia." untuk video yang
+      // sebenarnya bebas, sedangkan ytmp3 untuk id yang sama tetap kasih
+      // daftar audio (webm/opus) yang bisa diambil lewat ytfile.
+      if (target.id) {
+        const r = await axios.get(`${process.env.BASE_API}api/download/ytmp3`, { ...cfg, params: { id: target.id } });
+        if (r.status === 200 && r.data?.success !== false) d = (r.data?.result ?? r.data?.results) || null;
       }
 
-      const d = (meta.data?.result ?? meta.data?.results) ?? meta.data?.result;
+      // Cadangan: metadata lengkap dari endpoint youtube.
+      if (!d) {
+        const meta = await axios.get(`${process.env.BASE_API}api/download/youtube`, { ...cfg, params: { url } });
+        if (meta.status !== 200 || meta.data?.success === false) {
+          const error = new Error(meta.data?.message || 'Metadata YouTube tidak bisa diambil dari API.');
+          error.response = meta;
+          throw error;
+        }
+        d = (meta.data?.result ?? meta.data?.results) ?? meta.data?.result;
+      }
+
       const videos = Array.isArray(d?.videos) ? d.videos : [];
       const video = videos.find(v => v.has_audio && /360|480/.test(String(v.quality || '')))
         || videos.find(v => v.has_audio);
       const audios = Array.isArray(d?.audios) ? d.audios : [];
-      const audio = audios.find(a => String(a.bitrate || '').includes('128')) || d?.audio;
+      const audio = audios.find(a => /128|131/.test(String(a.bitrate || a.quality || '')))
+        || audios[0]
+        || d?.audio;
       const rawUrl = audio?.url || video?.url || video?.download_url;
       if (!rawUrl) throw new Error('Tidak ada media bersuara dari API YouTube.');
 
@@ -528,11 +571,11 @@ module.exports = async function toolsHandler(ctx) {
       const rawBuf = Buffer.from(file.data);
       if (rawBuf.length < 1000) throw new Error('File audio dari server kosong atau tidak valid.');
 
-      const { finalBuf, ffOk } = await ubahKeMp3(rawBuf);
+      const { finalBuf, mime } = await ubahKeMp3(rawBuf);
       return {
         ok: true,
         buf: finalBuf,
-        mime: ffOk ? 'audio/mpeg' : 'audio/mp4',
+        mime: mime || 'audio/mp4',
         title: d?.title || target.title,
         artist: d?.channel || target.uploader,
         dur: d?.duration_str || target.duration_string || '',
@@ -554,6 +597,11 @@ module.exports = async function toolsHandler(ctx) {
     }
 
     const doDownload = async () => {
+      // Tanpa cookies, yt-dlp dari IP VPS kena bot-check YouTube dan buang
+      // puluhan detik sebelum jatuh ke API. Langsung ke API kalau begitu.
+      const cookieYt = path.resolve(__dirname, '../../data/cookies/youtube.txt');
+      if (!fs.existsSync(cookieYt)) return await unduhKandidatViaApi();
+
       try {
         // 2) Unduh audio lokal (URL-nya terikat IP server ini)
         const tmpl = path.join(os.tmpdir(), `play_${Date.now()}.%(ext)s`);
@@ -565,8 +613,8 @@ module.exports = async function toolsHandler(ctx) {
         const rawBuf = fs.readFileSync(filePath);
         try { fs.unlinkSync(filePath); } catch {}
 
-        // 3) Convert ke MP3 biar pasti playable di WA
-        const { finalBuf, ffOk } = await ubahKeMp3(rawBuf);
+        // 3) Siapkan audio yang playable di WA (MP3 apa adanya / OGG remux)
+        const { finalBuf, mime } = await ubahKeMp3(rawBuf);
 
         const fmtDur = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
         const durStr = pick.duration_string || (pick.duration ? fmtDur(pick.duration) : '');
@@ -574,7 +622,8 @@ module.exports = async function toolsHandler(ctx) {
         // Simpan ke cache disk lokal untuk pemanggilan berulang
         if (pick?.id && finalBuf) {
           try {
-            fs.writeFileSync(path.join(CACHE_DIR, `${pick.id}.mp3`), finalBuf);
+            const extCache = /ogg/.test(mime || '') ? 'ogg' : 'mp3';
+            fs.writeFileSync(path.join(CACHE_DIR, `${pick.id}.${extCache}`), finalBuf);
             fs.writeFileSync(path.join(CACHE_DIR, `${pick.id}.json`), JSON.stringify({
               title: pick.title, artist: pick.uploader, dur: durStr, ts: Date.now()
             }));
@@ -589,7 +638,7 @@ module.exports = async function toolsHandler(ctx) {
         }
 
         return {
-          ok: true, buf: finalBuf, mime: ffOk ? 'audio/mpeg' : 'audio/mp4',
+          ok: true, buf: finalBuf, mime: mime || 'audio/mp4',
           title: pick.title, artist: pick.uploader, dur: durStr,
         };
       } catch (eYt) {
@@ -4746,11 +4795,28 @@ ${rapikanError(e)}`);
       try {
         const axios = require('axios');
         await react(mess.reactLoading);
-        const { data } = await axios.get(`${process.env.BASE_API}api/ai/notrack`, {
-          params: { message },
-          headers: { 'X-API-Key': process.env.KEY_API },
-          timeout: 30000,
-        });
+        // Server AI kadang lambat (normal 4-12 detik). Timeout 30 detik tanpa
+        // retry bikin satu momen lambat langsung jadi "koneksi ke servernya timeout".
+        let data = null;
+        let errAkhir = null;
+        for (let coba = 1; coba <= 2; coba++) {
+          try {
+            const res = await axios.get(`${process.env.BASE_API}api/ai/notrack`, {
+              params: { message },
+              headers: { 'X-API-Key': process.env.KEY_API },
+              timeout: 45000,
+            });
+            data = res.data;
+            break;
+          } catch (err) {
+            errAkhir = err;
+            const status = err?.response?.status;
+            const bisaUlang = !status || status >= 500 || status === 429;
+            if (coba === 2 || !bisaUlang) throw err;
+            await new Promise((r) => setTimeout(r, 1200));
+          }
+        }
+        if (!data) throw errAkhir || new Error('Tidak ada hasil dari API');
         const responses = (data?.result ?? data?.results)?.responses;
         if (!responses?.length) throw new Error('Tidak ada hasil dari API');
         const text = responses.map(r => r.response).join('\n');
