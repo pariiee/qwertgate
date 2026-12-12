@@ -13,6 +13,7 @@ require('dotenv').config();
 const { db } = require('./store');
 const { jadwalkanNotifMati } = require('./watchdog');
 const { activeBots, activeGroupsPerBot, activeChannelsPerBot } = require('../controllers/botController');
+const { daftarOwner } = require('./owner');
 const { botIdentities } = require('./runtime');
 const groupDirectory = require('./groupDirectory');
 const { isPendingSewa } = require('./pendingSewa');
@@ -813,8 +814,8 @@ async function startWhatsAppBot(botData, usePairingCode = false) {
     ctx.isOwner = false;
     ctx.isAdmin = false;
     try {
-      const ownerNum = botData.owner_number?.replace(/\D/g, '');
-      if (senderNum && senderNum === ownerNum) ctx.isOwner = true;
+      const daftarNomorOwner = daftarOwner(botData);
+      if (senderNum && daftarNomorOwner.includes(senderNum)) ctx.isOwner = true;
       if (ctx.isGroup) {
         const meta = await client.group.queryGroupMetadata(jid).catch(() => null);
         if (meta?.participants) {

@@ -122,15 +122,15 @@
     const inpOwner = document.getElementById('cfg-owner');
     const hintOwner = document.querySelector('#w-owner .hint');
     if (isDc) {
-      if (lblOwner) lblOwner.textContent = 'Owner Discord ID';
+      if (lblOwner) lblOwner.textContent = 'Owner Discord ID Utama';
       if (inpOwner) inpOwner.placeholder = 'Contoh: 123456789012345678';
       if (hintOwner) hintOwner.textContent = 'User ID akun Discord kamu untuk hak akses Owner';
     } else if (isTg) {
-      if (lblOwner) lblOwner.textContent = 'Owner Telegram ID';
+      if (lblOwner) lblOwner.textContent = 'Owner Telegram ID Utama';
       if (inpOwner) inpOwner.placeholder = 'Contoh: 123456789';
       if (hintOwner) hintOwner.textContent = 'Telegram user ID untuk akses command owner';
     } else {
-      if (lblOwner) lblOwner.textContent = 'Nomor Owner';
+      if (lblOwner) lblOwner.textContent = 'Nomor Owner Utama';
       if (inpOwner) inpOwner.placeholder = '628xxxxxxxxxx';
       if (hintOwner) hintOwner.textContent = 'Akses command owner-only';
     }
@@ -149,7 +149,9 @@
 
     document.getElementById('cfg-name').value    = b.bot_name || '';
     document.getElementById('cfg-botnum').value  = b.bot_number || '';
-    document.getElementById('cfg-owner').value   = b.owner_number || '';
+    // owner_number = daftar dipisah koma; yang pertama owner utama.
+    const daftarOwner = String(b.owner_number || '').split(',').map((x) => x.trim()).filter(Boolean);
+    isiOwner(daftarOwner[0] || '', daftarOwner[1] || '');
     document.getElementById('cfg-ownername').value = b.owner_name || '';
     const hiddenPfx = document.getElementById('cfg-prefix');
     const chipWrap = document.getElementById('cfg-pfx-chips');
@@ -627,7 +629,11 @@
       err.classList.add('show');
       return;
     }
-    const ownerVal = document.getElementById('cfg-owner').value.trim();
+    const owner2El = document.getElementById('cfg-owner2');
+    const ownerVal = [
+      document.getElementById('cfg-owner').value.trim(),
+      (owner2El ? owner2El.value.trim() : '')
+    ].filter(Boolean).join(',');
     if (!ownerVal) {
       const isDc = botData?.platform === 'discord';
       const isTg = botData?.platform === 'telegram';
@@ -763,6 +769,41 @@
   }
 
   (async () => { await whoami(); await loadBot(); })();
+  // ── Owner kedua (opsional) ────────────────────────────────────────────────
+  // Owner pertama selalu jadi owner utama; owner kedua cuma tambahan.
+  function isiOwner(utama, kedua) {
+    const elU = document.getElementById('cfg-owner');
+    const elK = document.getElementById('cfg-owner2');
+    const wrap2 = document.getElementById('w-owner2');
+    const btn = document.getElementById('btn-add-owner');
+    if (elU) elU.value = utama || '';
+    if (elK) elK.value = kedua || '';
+    const ada = !!String(kedua || '').trim();
+    if (wrap2) wrap2.style.display = ada ? 'flex' : 'none';
+    if (btn) btn.style.display = ada ? 'none' : 'inline-block';
+  }
+
+  function bukaOwner2() {
+    const wrap2 = document.getElementById('w-owner2');
+    const btn = document.getElementById('btn-add-owner');
+    if (wrap2) wrap2.style.display = 'flex';
+    if (btn) btn.style.display = 'none';
+    const elK = document.getElementById('cfg-owner2');
+    if (elK) elK.focus();
+  }
+
+  function tutupOwner2() {
+    const elK = document.getElementById('cfg-owner2');
+    const wrap2 = document.getElementById('w-owner2');
+    const btn = document.getElementById('btn-add-owner');
+    if (elK) elK.value = '';
+    if (wrap2) wrap2.style.display = 'none';
+    if (btn) btn.style.display = 'inline-block';
+  }
+
+  document.getElementById('btn-add-owner')?.addEventListener('click', bukaOwner2);
+  document.getElementById('btn-hapus-owner2')?.addEventListener('click', tutupOwner2);
+
 window.startBot = startBot; window.stopBot = stopBot; window.confirmStart = confirmStart;
 window.setMode = setMode; window.setSambutan = setSambutan;
 window.restartBot = restartBot; window.clearSession = clearSession; window.dismissQr = dismissQr;

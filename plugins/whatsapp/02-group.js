@@ -11,6 +11,7 @@
  */
 
 const { rapikanError } = require('../../engine/pesanError');
+const { daftarOwner } = require('../../engine/owner');
 const { randomBytes } = require('crypto');
 const { getMuteGrup, setMuteGrup, daftarMuteGrup } = require('../../config/globalSettings');
 const mess             = require('../../config/mess');
@@ -196,6 +197,7 @@ antideleteLoad();
 // Disimpan ke disk, tulis-nya di-debounce biar nggak nge-fsync tiap pesan.
 const TOPCHAT_FILE    = path.join(__dirname, '..', 'data', 'topchat-store.json');
 const TOPCHAT_NAMA    = path.join(__dirname, '..', 'data', 'topchat-nama.json');
+const TOPCHAT_MINGGU  = path.join(__dirname, '..', 'data', 'topchat-minggu.txt');
 const TOPCHAT_SAVE_MS = 5000;
 let _tcDirty = false, _tcTimer = null;
 
@@ -229,6 +231,7 @@ function topchatLoad() {
 // kehitung, itu sebab kedua angka `.listtotalpesan` kelihatan sedikit.
 function topchatCount(grupJid, senderJid, nama) {
   if (!grupJid || !senderJid) return;
+  topchatCekMinggu();
   // Simpan nama terakhir yang kelihatan — pushName cuma ikut di event pesan,
   // nggak ada di metadata grup, jadi harus ditangkap sambil jalan.
   if (nama) {
@@ -245,7 +248,33 @@ function topchatCount(grupJid, senderJid, nama) {
     if (_tcTimer.unref) _tcTimer.unref();
   }
 }
+// Topchat di-reset tiap Senin 00:00 WIB. Penanda minggu disimpan di disk supaya
+// restart di tengah minggu tidak mengosongkan angka yang belum seumur seminggu.
+function topchatMingguIni() {
+  const wib = new Date(Date.now() + 7 * 3600e3);
+  const d = new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); // Senin = 0
+  return d.toISOString().slice(0, 10);
+}
+
+let _tcMinggu = null;
+function topchatCekMinggu() {
+  const kini = topchatMingguIni();
+  if (_tcMinggu === kini) return false;
+  let tersimpan = '';
+  try { tersimpan = fs.readFileSync(TOPCHAT_MINGGU, 'utf8').trim(); } catch { /* belum ada */ }
+  _tcMinggu = kini;
+  if (tersimpan === kini) return false;
+  // Minggu baru: kosongkan hitungan, nama boleh ikut dibuang (diisi lagi sambil jalan).
+  topchatStore.clear();
+  topchatNama.clear();
+  topchatSave();
+  try { fs.writeFileSync(TOPCHAT_MINGGU, kini); } catch { /* statistik, bukan jalur kritis */ }
+  return true;
+}
+
 topchatLoad();
+topchatCekMinggu();
 
 // JSON nggak kenal Buffer: mediaKey/fileSha256 balik jadi {type:'Buffer',data:[…]}
 // dan downloadMediaMessage nolak itu. Balikin ke Buffer sebelum dipakai.
@@ -289,7 +318,10 @@ module.exports = async function groupHandler(ctx) {
         let deleterNum = String(deleterRaw).split('@')[0].split(':')[0];
         try { if (resolveDeleter) deleterNum = String(await resolveDeleter(deleterRaw)).split('@')[0].split(':')[0]; } catch { /* pakai yang mentah */ }
 
-        const ownerNum = String(ctx.botData?.owner_number || process.env.OWNER_NUMBER || '').replace(/\D/g, '');
+        const daftarOwnerBot = [
+          ...daftarOwner(ctx.botData),
+          String(process.env.OWNER_NUMBER || '').replace(/\D/g, '')
+        ].filter(Boolean);
 
         // fromMe = bot sendiri yang hapus -> skip. Ini yang bikin "ga ada reaksi"
         // pas owner/dev beres-beres chat pakai nomor bot.
@@ -298,7 +330,7 @@ module.exports = async function groupHandler(ctx) {
         // di sini yang dihakimi `deleterNum` (peserta yang hapus), dan biasanya
         // itu = pengirim balasan otomatis bot, jadi ctx.isDev TIDAK kepakai.
         if (deleterNum && ctx.isDev) return false;
-        if (deleterNum && ownerNum && deleterNum === ownerNum) return false;
+        if (deleterNum && daftarOwnerBot.includes(deleterNum)) return false;
 
         // Admin grup (termasuk owner/dev kalau admin di grup itu) memang berhak
         // hapus — nggak perlu diomelin. Dicek per-nomor karena ctx.isAdmin dihitung

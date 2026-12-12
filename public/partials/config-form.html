@@ -35,6 +35,14 @@
       <label for="cfg-owner">Nomor Owner <span class="req">*</span></label>
       <input class="inp" id="cfg-owner" type="text" required placeholder="628xxxxxxxxxx" />
       <div class="hint">Akses command owner-only</div>
+      <button type="button" id="btn-add-owner" style="align-self:flex-start;margin-top:8px;background:none;border:0;padding:0;color:#7A63F0;font-weight:700;font-size:12.5px;cursor:pointer">+ Tambah owner kedua</button>
+    </div>
+
+    <div class="field" id="w-owner2" style="display:none">
+      <label for="cfg-owner2">Nomor Owner Kedua</label>
+      <input class="inp" id="cfg-owner2" type="text" placeholder="628xxxxxxxxxx" />
+      <div class="hint">Hak aksesnya sama dengan owner utama. Perlu slot Owner tambahan kalau paketmu masih 1.</div>
+      <button type="button" id="btn-hapus-owner2" style="align-self:flex-start;margin-top:8px;background:none;border:0;padding:0;color:#5E5C70;font-weight:700;font-size:12.5px;cursor:pointer">Hapus owner kedua</button>
     </div>
 
     <div class="field f-full" id="w-prefix">

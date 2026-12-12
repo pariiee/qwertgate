@@ -7,6 +7,7 @@
  */
 
 const fs = require('fs');
+const { nomorOwnerId } = require('./owner');
 const { db } = require('./store');
 const { botIdentities } = require('./runtime');
 const groupDirectory = require('./groupDirectory');
@@ -674,7 +675,7 @@ async function handleDiscordInteraction(client, interaction, botData, botId) {
       return ctx.reply('✅ Pengumuman berhasil disiarkan.');
     }
     if (subCmd === 'broadcast') {
-      const isOwner = interaction.user.id === botData.owner_number || interaction.member?.permissions?.has('Administrator');
+      const isOwner = nomorOwnerId(botData, interaction.user.id) || interaction.member?.permissions?.has('Administrator');
       if (!isOwner) return ctx.reply('Perintah broadcast hanya bisa dijalankan oleh Admin atau Owner bot.');
       const pesan = interaction.options.getString('pesan');
       if (!pesan) return ctx.reply('Isi pesan broadcast tidak boleh kosong.');
@@ -851,7 +852,7 @@ async function startDiscordBot(botData) {
 
   client.on('messageCreate', async (message) => {
     if (message.guild && !message.author?.bot && DISCORD_LINK_PATTERN.test(message.content)) {
-      const isOwnerOrAdmin = message.member?.permissions?.has('Administrator') || message.author.id === botData.owner_number;
+      const isOwnerOrAdmin = message.member?.permissions?.has('Administrator') || nomorOwnerId(botData, message.author.id);
       if (!isOwnerOrAdmin) {
         await message.delete().catch(() => {});
         return message.channel.send({

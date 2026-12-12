@@ -8,6 +8,7 @@
  */
 
 const { DEV_NUMBERS, DEV_IDS, hanyaDigit } = require('./modeAkses');
+const { daftarOwnerId } = require('./owner');
 
 function extractTextFromPayload(content) {
   if (!content) return '';
@@ -162,11 +163,9 @@ function buildUniversalContext({ platform, bot, chatId, senderId, pushName, text
   const senderStr = String(senderId || '');
   const nomorSender = hanyaDigit(senderStr.split('@')[0]);
   const isDev = DEV_IDS.has(senderStr) || (Boolean(nomorSender) && DEV_NUMBERS.has(nomorSender));
-  const ownerBot = String(botData?.owner_number || '');
-  const isOwner = Boolean(ownerBot) && (
-    senderStr === ownerBot ||
-    (Boolean(nomorSender) && nomorSender === hanyaDigit(ownerBot))
-  );
+  const daftarOwnerBot = daftarOwnerId(botData);
+  const isOwner = daftarOwnerBot.some((o) => senderStr === o) ||
+    (Boolean(nomorSender) && daftarOwnerBot.some((o) => nomorSender === hanyaDigit(o)));
   const isPremium = false;
   const role = isDev ? 'dev' : isOwner ? 'owner' : isPremium ? 'premium' : 'user';
 

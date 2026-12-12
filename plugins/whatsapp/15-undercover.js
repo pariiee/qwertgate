@@ -88,6 +88,7 @@ if (typeof pengawas.unref === 'function') pengawas.unref();
 /* ── util ──────────────────────────────────────────────────────────────────── */
 const angka = (v) => Number(String(v ?? '').replace(/\D/g, '')) || 0;
 const digit = (j) => String(j || '').replace(/\D/g, '');
+const { daftarOwner } = require('../../engine/owner');
 
 async function adminGrup(client, groupJid, sender) {
   try {
@@ -112,7 +113,7 @@ async function balas(ctx, hasil) {
 }
 
 async function bolehAdmin(ctx, sender) {
-  if (digit(sender) && digit(sender) === digit(ctx.botData?.owner_number)) return true;
+  if (digit(sender) && daftarOwner(ctx.botData).includes(digit(sender))) return true;
   return adminGrup(ctx.client, ctx.jid, sender);
 }
 

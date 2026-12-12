@@ -21,6 +21,7 @@
  */
 
 const { db } = require('../../engine/store');
+const { daftarOwner } = require('../../engine/owner');
 const { Werewolf } = require('../../engine/werewolf');
 const { getClient, activeBots } = require('../../engine/runtime');
 
@@ -155,8 +156,7 @@ module.exports = async function werewolf(ctx) {
     case 'mulai':
     case 'start': {
       if (!ctx.isGroup) return balas(ctx, { pesan: 'Mulai cuma bisa di grup.' });
-      const isAdmin = sender === ctx.botData?.owner_number
-        || digit(sender) === digit(ctx.botData?.owner_number)
+      const isAdmin = daftarOwner(ctx.botData).includes(digit(sender))
         || await adminGrup(ctx.client, jid, sender);
       return balas(ctx, await ww.mulai(jid, sender, isAdmin));
     }
@@ -164,7 +164,7 @@ module.exports = async function werewolf(ctx) {
     case 'batal':
     case 'stop': {
       if (!ctx.isGroup) return balas(ctx, { pesan: 'Batal cuma bisa di grup.' });
-      const isAdmin = digit(sender) === digit(ctx.botData?.owner_number)
+      const isAdmin = daftarOwner(ctx.botData).includes(digit(sender))
         || await adminGrup(ctx.client, jid, sender);
       return balas(ctx, await ww.batal(jid, sender, isAdmin));
     }

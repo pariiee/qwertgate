@@ -6,6 +6,7 @@
  */
 
 const { rapikanError } = require('../../engine/pesanError');
+const { ownerUtama } = require('../../engine/owner');
 const mess = require('../../config/mess');
 const os = require('os');
 const { proto } = require('zapo-js');
@@ -574,7 +575,7 @@ module.exports = async function infoHandler(ctx) {
     }
 
     case 'owner': {
-      const num = (botData.owner_number || '').replace(/\D/g, '');
+      const num = ownerUtama(botData);
       if (!num) {
         await reply('👑 *Owner Bot*\n\nNomor owner belum diset di konfigurasi.');
         return true;

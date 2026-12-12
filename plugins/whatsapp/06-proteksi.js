@@ -12,6 +12,7 @@
 const fs   = require('fs');
 const path = require('path');
 const { db }   = require('../../engine/store');
+const { daftarOwner } = require('../../engine/owner');
 const { getBotGlobalSetting, setBotGlobalSetting } = require('../../config/globalSettings');
 
 const SETTINGS_FILE = path.join(__dirname, '..', 'sessions', 'proteksi-settings.json');
@@ -102,8 +103,7 @@ async function isAdminOrOwner(ctx) {
       );
       if (p?.isAdmin || p?.isSuperAdmin) return true;
     }
-    const ownerNum = botData.owner_number?.replace(/\D/g, '');
-    if (ownerNum && sender.includes(ownerNum)) return true;
+    if (daftarOwner(botData).some((o) => sender.includes(o))) return true;
   } catch { /* skip */ }
   return false;
 }
@@ -420,9 +420,8 @@ module.exports = async function proteksiHandler(ctx) {
 
     // Cek permission: fitur global hanya owner bot
     if (info.scope === 'global') {
-      const ownerNum  = botData.owner_number?.replace(/\D/g, '');
       const senderNum = sender.split('@')[0].split(':')[0];
-      if (senderNum !== ownerNum) {
+      if (!daftarOwner(botData).includes(senderNum)) {
         await reply(`❌ Fitur *${label}* hanya bisa diubah oleh *owner bot*.`);
         return true;
       }

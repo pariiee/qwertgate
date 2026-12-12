@@ -10,6 +10,7 @@
  */
 
 const { rapikanError } = require('../../engine/pesanError');
+const { daftarOwner } = require('../../engine/owner');
 const path = require('path');
 const fs   = require('fs');
 const os   = require('os');
@@ -93,12 +94,12 @@ function formatSisa(ms) {
 }
 
 async function isOwner(ctx) {
-  if (!ctx.botData.owner_number) return false;
-  const ownerNum = ctx.botData.owner_number.replace(/\D/g, '');
+  const daftar = daftarOwner(ctx.botData);
+  if (!daftar.length) return false;
   const senderRaw = ctx.sender.split('@')[0].split(':')[0];
 
-  // Grup biasa: sender = 628xxx@s.whatsapp.net → langsung cocok
-  if (senderRaw === ownerNum) return true;
+  // Grup biasa: sender = 628xxx@s.whatsapp.net → cocok dengan owner mana pun
+  if (daftar.includes(senderRaw)) return true;
 
   // Grup LID: sender = 238xxx@lid → resolve via participants
   if (ctx.isGroup && ctx.client) {
@@ -110,7 +111,7 @@ async function isOwner(ctx) {
         );
         if (p?.phoneNumber) {
           const pNum = String(p.phoneNumber).replace(/\D/g, '');
-          if (pNum === ownerNum) return true;
+          if (daftar.includes(pNum)) return true;
         }
       }
     } catch { /* skip */ }
@@ -1697,10 +1698,10 @@ module.exports = async function ownerHandler(ctx) {
         return true;
       }
 
-      const ownerNum = (botData.owner_number || '').replace(/\D/g, '');
+      const daftarNomor = daftarOwner(botData);
       const lines = rows.map((r, i) => {
         const phone  = r.jid.split('@')[0];
-        const isOwner = ownerNum && phone === ownerNum;
+        const isOwner = daftarNomor.includes(phone);
         const isPrem  = r.premium === 1 && (!r.premium_expired || new Date(r.premium_expired) > new Date());
         const badge   = isOwner ? ' (owner)' : isPrem ? ' (premium)' : ' (user)';
         return `${i + 1}. ${r.name || phone}${badge}`;

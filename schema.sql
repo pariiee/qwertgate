@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS bots (
   platform       ENUM('whatsapp', 'telegram') NOT NULL DEFAULT 'whatsapp',
   bot_name       VARCHAR(100) NOT NULL,
   bot_number     VARCHAR(20) DEFAULT NULL,
-  owner_number   VARCHAR(20) DEFAULT NULL,
+  owner_number   VARCHAR(100) DEFAULT NULL,
   owner_name     VARCHAR(100) DEFAULT NULL,
   prefix         VARCHAR(5) NOT NULL DEFAULT '!',
   footer_text    VARCHAR(255) DEFAULT 'Powered by BotGenk',

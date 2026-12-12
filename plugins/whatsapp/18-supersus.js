@@ -46,6 +46,7 @@ function pasangPengawas(botId) {
 
 const bare = (j) => String(j || '').split('@')[0].split(':')[0];
 const digit = (j) => bare(j).replace(/\D/g, '');
+const { daftarOwner } = require('../../engine/owner');
 const rupiah = (n) => Number(n || 0).toLocaleString('id-ID');
 const angka = (x) => {
   const n = parseInt(String(x || '').replace(/[^\d]/g, ''), 10);
@@ -75,7 +76,7 @@ async function adminGrup(client, groupJid, sender) {
 }
 
 async function bolehAdmin(ctx, sender) {
-  if (digit(sender) && digit(sender) === digit(ctx.botData?.owner_number)) return true;
+  if (digit(sender) && daftarOwner(ctx.botData).includes(digit(sender))) return true;
   return adminGrup(ctx.client, ctx.jid, sender);
 }
 

@@ -7,6 +7,7 @@
  */
 
 const { db } = require('./store');
+const { nomorOwnerId } = require('./owner');
 const { activeBots } = require('../controllers/botController');
 const { botIdentities } = require('./runtime');
 const groupDirectory = require('./groupDirectory');
@@ -51,7 +52,7 @@ const COMMANDS = {
   '/ping': (bot, chatId) => bot.sendMessage(chatId, '🏓 Pong!'),
 
   '/bcgc': async (bot, chatId, botData, msg) => {
-    const isOwner = String(msg?.from?.id) === String(botData.owner_number);
+    const isOwner = nomorOwnerId(botData, msg?.from?.id);
     if (!isOwner) return bot.sendMessage(chatId, '❌ Perintah broadcast hanya untuk Owner bot.');
     const text = (msg?.text || '').replace(/^\/bcgc(@\w+)?\s*/i, '').trim();
     if (!text) return bot.sendMessage(chatId, 'Penggunaan: /bcgc <pesan>');
@@ -232,7 +233,7 @@ async function handleMessage(tgBot, msg, botData, botId) {
 
     const LINK_TG = /(?:https?:\/\/|www\.)[^\s]+|t\.me\/[^\s]+|chat\.whatsapp\.com\/[^\s]+/i;
     if (LINK_TG.test(text)) {
-      const isOwner = String(msg.from?.id) === String(botData.owner_number);
+      const isOwner = nomorOwnerId(botData, msg.from?.id);
       if (!isOwner) {
         await tgBot.deleteMessage(chatId, msg.message_id).catch(() => {});
         return tgBot.sendMessage(chatId, `⚠️ <b>${msg.from?.first_name || 'Member'}</b>, dilarang mengirim tautan atau link asing di grup ini!`, { parse_mode: 'HTML' })
